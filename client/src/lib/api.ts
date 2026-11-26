@@ -10,7 +10,7 @@ function getToken(): string | null {
 function sanitizePayloadDates(obj: any): any {
   if (!obj || typeof obj !== 'object') return obj;
   if (Array.isArray(obj)) return obj.map(sanitizePayloadDates);
-  
+
   const result: Record<string, any> = {};
   for (const key of Object.keys(obj)) {
     const val = obj[key];
@@ -434,6 +434,7 @@ export const salesApi = {
     const query = params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : '';
     return request<{
       meetings: import('@/types').Client[];
+      clientMeetings?: import('@/types').ClientMeeting[];
       callLogs: import('@/types').SalesCallLog[];
       contracts: import('@/types').Contract[];
       salesReps: import('@/types').User[];
@@ -453,12 +454,21 @@ export const salesApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  logCall: (leadId: string, data: { notes?: string; outcome: string; meeting_date?: string; meeting_attendees?: string[]; meeting_notes?: string }) => {
+  logCall: (leadId: string, data: {
+    notes?: string;
+    outcome: string;
+    meeting_date?: string;
+    meeting_attendees?: string[];
+    meeting_notes?: string;
+    meeting_title?: string;
+    brief_questions?: import('@/types').BriefQuestionItem[];
+    brief_answers?: import('@/types').BriefAnswersMap;
+  }) => {
     const payload = { ...data };
     if (payload.meeting_date) {
       payload.meeting_date = toCairoISOString(payload.meeting_date);
     }
-    return request<{ lead: import('@/types').Client }>(`/sales/leads/${leadId}/calls`, {
+    return request<{ lead: import('@/types').Client; meeting?: import('@/types').ClientMeeting | null }>(`/sales/leads/${leadId}/calls`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -646,18 +656,79 @@ export const rolesApi = {
 // Client Onboarding / Directory API
 export const clientOnboardingApi = {
   get: (clientId: string) =>
-    request<{ client: import('@/types').Client; onboarding: import('@/types').ClientOnboarding }>(`/client-onboarding/${clientId}`),
-  
+    request<{
+      client: import('@/types').Client;
+      onboarding: import('@/types').ClientOnboarding;
+      can_view_social_credentials: boolean;
+      can_edit_brief_questions?: boolean;
+      meetings?: import('@/types').ClientMeeting[];
+    }>(`/client-onboarding/${clientId}`),
+
   update: (clientId: string, data: Partial<import('@/types').ClientOnboarding>) =>
-    request<{ onboarding: import('@/types').ClientOnboarding }>(`/client-onboarding/${clientId}`, {
+    request<{
+      onboarding: import('@/types').ClientOnboarding;
+      can_view_social_credentials: boolean;
+      can_edit_brief_questions?: boolean;
+    }>(`/client-onboarding/${clientId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
 
   updateStep: (clientId: string, stepNum: number, body: { stepData: any; completedSteps?: number[]; currentStep?: number }) =>
-    request<{ onboarding: import('@/types').ClientOnboarding }>(`/client-onboarding/${clientId}/step/${stepNum}`, {
+    request<{
+      onboarding: import('@/types').ClientOnboarding;
+      can_view_social_credentials?: boolean;
+    }>(`/client-onboarding/${clientId}/step/${stepNum}`, {
       method: 'PUT',
       body: JSON.stringify(body),
+    }),
+
+  getBriefTemplate: () =>
+    request<{
+      questions: import('@/types').BriefQuestionItem[];
+      can_edit: boolean;
+    }>('/client-onboarding/brief-template'),
+
+  updateBriefTemplate: (questions: import('@/types').BriefQuestionItem[]) =>
+    request<{
+      questions: import('@/types').BriefQuestionItem[];
+    }>('/client-onboarding/brief-template', {
+      method: 'PUT',
+      body: JSON.stringify({ questions }),
+    }),
+
+  resetBriefTemplate: () =>
+    request<{
+      questions: import('@/types').BriefQuestionItem[];
+    }>('/client-onboarding/brief-template/reset', {
+      method: 'POST',
+    }),
+
+  syncClientDefaults: (clientId: string) =>
+    request<{
+      onboarding: import('@/types').ClientOnboarding;
+      added_count: number;
+    }>(`/client-onboarding/${clientId}/brief-questions/sync-defaults`, {
+      method: 'POST',
+    }),
+
+  resetClientBriefQuestions: (clientId: string) =>
+    request<{
+      onboarding: import('@/types').ClientOnboarding;
+    }>(`/client-onboarding/${clientId}/brief-questions/reset`, {
+      method: 'POST',
+    }),
+
+  getCredentialsAccess: () =>
+    request<{
+      can_view: boolean;
+      policy?: import('@/types').SocialCredentialsAccessPolicy;
+    }>('/client-onboarding/credentials-access'),
+
+  updateCredentialsAccess: (policy: import('@/types').SocialCredentialsAccessPolicy) =>
+    request<{ policy: import('@/types').SocialCredentialsAccessPolicy }>('/client-onboarding/credentials-access', {
+      method: 'PUT',
+      body: JSON.stringify(policy),
     }),
 
   uploadAsset: (clientId: string, file: File, category: string) => {
@@ -674,39 +745,77 @@ export const clientOnboardingApi = {
     }),
 };
 
-// Social Media Integration API
-export const socialApi = {
-  addAccountByUrl: (clientId: string, profileUrl: string, platform?: string) =>
-    request<{ success: boolean; account: import('@/types').ClientSocialAccount }>(`/social/clients/${clientId}/accounts/add-link`, {
+// Client Meetings & Pre-Meeting Briefs API
+export const clientMeetingsApi = {
+  list: (params?: { clientId?: string; status?: string; upcoming?: boolean }) => {
+    const q = new URLSearchParams();
+    if (params?.clientId) q.set('clientId', params.clientId);
+    if (params?.status) q.set('status', params.status);
+    if (params?.upcoming) q.set('upcoming', 'true');
+    const qs = q.toString();
+    return request<{
+      meetings: import('@/types').ClientMeeting[];
+      can_edit_brief_questions: boolean;
+      migration_required?: boolean;
+    }>(`/client-meetings${qs ? `?${qs}` : ''}`);
+  },
+
+  get: (meetingId: string) =>
+    request<{
+      meeting: import('@/types').ClientMeeting;
+      client: import('@/types').Client | null;
+      client_brief_questions: import('@/types').BriefQuestionItem[];
+      client_master_answers: import('@/types').BriefAnswersMap;
+      can_edit_brief_questions: boolean;
+    }>(`/client-meetings/${meetingId}`),
+
+  create: (data: {
+    client_id: string;
+    title?: string;
+    meeting_type?: import('@/types').ClientMeetingType;
+    scheduled_at: string;
+    location_or_link?: string;
+    notes?: string;
+    attendee_ids?: string[];
+    brief_questions?: import('@/types').BriefQuestionItem[];
+    brief_answers?: import('@/types').BriefAnswersMap;
+    prefill_from_client?: boolean;
+  }) =>
+    request<{
+      meeting: import('@/types').ClientMeeting;
+      can_edit_brief_questions: boolean;
+    }>('/client-meetings', {
       method: 'POST',
-      body: JSON.stringify({ profile_url: profileUrl, platform }),
+      body: JSON.stringify(data),
     }),
-  getAccounts: (clientId: string) =>
-    request<{ accounts: import('@/types').ClientSocialAccount[] }>(`/social/clients/${clientId}/accounts`),
-  disconnectAccount: (accountId: string) =>
-    request(`/social/accounts/${accountId}`, { method: 'DELETE' }),
-  syncMetrics: (clientId: string) =>
-    request<{ success: boolean; results: any }>(`/social/clients/${clientId}/sync`, { method: 'POST' }),
-  getAnalytics: (clientId: string) =>
-    request<import('@/types').SocialAnalyticsData>(`/social/clients/${clientId}/analytics`),
-  updatePost: (postId: string, data: Partial<{ caption: string; like_count: number; comments_count: number; views_count: number; media_url: string; permalink: string }>) =>
-    request<{ success: boolean; post: import('@/types').SocialRecentPost }>(`/social/posts/${postId}`, {
+
+  update: (
+    meetingId: string,
+    data: {
+      title?: string;
+      meeting_type?: import('@/types').ClientMeetingType;
+      scheduled_at?: string;
+      location_or_link?: string;
+      notes?: string;
+      attendee_ids?: string[];
+      status?: import('@/types').ClientMeetingStatus;
+      brief_questions?: import('@/types').BriefQuestionItem[];
+      brief_answers?: import('@/types').BriefAnswersMap;
+      sync_answers_to_client_brief?: boolean;
+      sync_questions_to_client_brief?: boolean;
+    }
+  ) =>
+    request<{
+      meeting: import('@/types').ClientMeeting;
+      can_edit_brief_questions: boolean;
+    }>(`/client-meetings/${meetingId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
-  deletePost: (postId: string) =>
-    request(`/social/posts/${postId}`, { method: 'DELETE' }),
-  addCustomPost: (clientId: string, data: { platform: string; account_id?: string; caption: string; permalink?: string; media_url?: string; like_count?: number; comments_count?: number; views_count?: number }) =>
-    request<{ success: boolean; post: import('@/types').SocialRecentPost }>(`/social/clients/${clientId}/posts/custom`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  getSettings: () =>
-    request<{ instagram_session_id: string; has_active_cookie: boolean }>('/social/settings'),
-  updateSettings: (instagram_session_id: string) =>
-    request<{ success: boolean; message: string; has_active_cookie: boolean }>('/social/settings', {
-      method: 'PUT',
-      body: JSON.stringify({ instagram_session_id }),
+
+  delete: (meetingId: string) =>
+    request<{ message: string }>(`/client-meetings/${meetingId}`, {
+      method: 'DELETE',
     }),
 };
 
@@ -748,7 +857,106 @@ export const reportsApi = {
     fd.append('folder', folder);
     return uploadFile('/reports/upload', fd) as Promise<{ url: string }>;
   },
+  exportClientMonthlyReport: async (
+    clientId: string,
+    month: string,
+    format: 'xlsx' | 'docx' | 'pdf',
+    lang: 'en' | 'ar',
+    fallbackFilename?: string
+  ) => {
+    const qs = new URLSearchParams({ month, format, lang }).toString();
+    return downloadAuthorizedFile(
+      `/reports/monthly/${clientId}/export?${qs}`,
+      fallbackFilename || `client_report_${month}.${format}`
+    );
+  },
+  fetchClientMonthlyReportHtml: async (
+    clientId: string,
+    month: string,
+    lang: 'en' | 'ar'
+  ): Promise<string> => {
+    const qs = new URLSearchParams({ month, format: 'html', lang }).toString();
+    const res = await fetchWithAuth(`/reports/monthly/${clientId}/export?${qs}`);
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `HTTP ${res.status}`);
+    }
+    return res.text();
+  },
+  exportAllMonthlyReports: async (month: string, lang: 'en' | 'ar') => {
+    const qs = new URLSearchParams({ month, lang }).toString();
+    return downloadAuthorizedFile(
+      `/reports/monthly/export-all?${qs}`,
+      `monthly_reports_${month}.xlsx`
+    );
+  },
 };
+
+async function fetchWithAuth(endpoint: string, init: RequestInit = {}): Promise<Response> {
+  const token = getToken();
+  const buildHeaders = (authToken: string | null): Record<string, string> => ({
+    'Cache-Control': 'no-cache, no-store, must-revalidate',
+    Pragma: 'no-cache',
+    ...(init.headers as Record<string, string>),
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+  });
+
+  let res = await fetch(`${API_BASE}${endpoint}`, {
+    cache: 'no-store',
+    ...init,
+    headers: buildHeaders(token),
+  });
+
+  if (res.status === 401) {
+    if (!isRefreshing) {
+      isRefreshing = true;
+      refreshPromise = attemptTokenRefresh().finally(() => {
+        isRefreshing = false;
+        refreshPromise = null;
+      });
+    }
+    const refreshed = await (refreshPromise || Promise.resolve(false));
+    if (refreshed) {
+      res = await fetch(`${API_BASE}${endpoint}`, {
+        cache: 'no-store',
+        ...init,
+        headers: buildHeaders(getToken()),
+      });
+    }
+  }
+
+  return res;
+}
+
+async function downloadAuthorizedFile(endpoint: string, fallbackFilename: string): Promise<void> {
+  const res = await fetchWithAuth(endpoint);
+  if (!res.ok) {
+    const errData = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+    const err = new Error(errData.error || `HTTP ${res.status}`) as Error & { code?: string };
+    if (errData.code) err.code = errData.code;
+    throw err;
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get('content-disposition') || '';
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const asciiMatch = disposition.match(/filename="([^"]+)"/i);
+  const filename = utf8Match
+    ? decodeURIComponent(utf8Match[1])
+    : asciiMatch
+      ? asciiMatch[1]
+      : fallbackFilename;
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 
 

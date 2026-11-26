@@ -1,9 +1,26 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
+import { ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator } from '../middleware/roleCheck';
 import multer from 'multer';
 import { calculateMonthlyDeliverables } from '../lib/report_deliverables';
 import { populateDynamicDeliverables } from '../lib/deliverables';
+import {
+  buildAllClientsMonthlyReportData,
+  buildClientMonthlyReportData,
+  normalizeReportMonth,
+} from '../services/reportExporters/reportData';
+import {
+  generateAllClientsMonthlyExcel,
+  generateClientMonthlyExcel,
+} from '../services/reportExporters/excelExporter';
+import { generateClientMonthlyWord } from '../services/reportExporters/wordExporter';
+import {
+  generateClientMonthlyPdf,
+  PdfChromeUnavailableError,
+  renderClientMonthlyReportHtml,
+} from '../services/reportExporters/pdfExporter';
+import { ReportLang } from '../services/reportExporters/labels';
 
 const router = Router();
 
@@ -346,11 +363,11 @@ router.get('/monthly', authMiddleware, reportsManagerOnly, async (req: AuthReque
           report: rep
             ? {
                 ...rep,
-                // If report counts are 0, offer autoCounts as dynamic fallback
-                num_posts: rep.num_posts || autoCounts.num_posts,
-                num_reels: rep.num_reels || autoCounts.num_reels,
-                num_stories: rep.num_stories || autoCounts.num_stories,
-                num_photos: rep.num_photos || autoCounts.num_photos,
+                // Only fall back to autoCounts if report column is null/undefined, preserving explicit 0s
+                num_posts: rep.num_posts ?? autoCounts.num_posts,
+                num_reels: rep.num_reels ?? autoCounts.num_reels,
+                num_stories: rep.num_stories ?? autoCounts.num_stories,
+                num_photos: rep.num_photos ?? autoCounts.num_photos,
                 auto_counts: autoCounts,
               }
             : null,
@@ -386,6 +403,9 @@ router.post(
         num_reels,
         num_stories,
         num_photos,
+        views,
+        interactions,
+        messages,
         ad_spend,
         roas,
         notes,
@@ -428,14 +448,13 @@ router.post(
         );
       }
 
-      // Prepare upsert payload
+      // Prepare upsert payload (preserve fields managed in ClosedClientReport when omitted)
       const payload: any = {
         client_id,
         report_month: reportDate,
         num_posts: num_posts !== undefined && num_posts !== '' ? parseInt(num_posts, 10) : 0,
         num_reels: num_reels !== undefined && num_reels !== '' ? parseInt(num_reels, 10) : 0,
         num_stories: num_stories !== undefined && num_stories !== '' ? parseInt(num_stories, 10) : 0,
-        num_photos: num_photos !== undefined && num_photos !== '' ? parseInt(num_photos, 10) : 0,
         meta_insights_image_url: metaInsightsUrl,
         ads_screenshot_url: adsScreenshotUrl,
         ad_spend: ad_spend !== undefined && ad_spend !== '' ? parseFloat(ad_spend) : 0,
@@ -444,6 +463,18 @@ router.post(
         created_by: req.user!.id,
         updated_at: new Date().toISOString(),
       };
+      if (num_photos !== undefined && num_photos !== '') {
+        payload.num_photos = parseInt(num_photos, 10);
+      }
+      if (views !== undefined && views !== '') {
+        payload.views = parseInt(views, 10);
+      }
+      if (interactions !== undefined && interactions !== '') {
+        payload.interactions = parseInt(interactions, 10);
+      }
+      if (messages !== undefined && messages !== '') {
+        payload.messages = parseInt(messages, 10);
+      }
 
       const { data, error } = await supabaseAdmin
         .from('client_reports')
@@ -459,6 +490,121 @@ router.post(
       res.status(201).json({ report: data });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to save monthly report' });
+    }
+  }
+);
+
+function buildAttachmentDisposition(baseName: string, ext: string): string {
+  const asciiFallback =
+    baseName
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'client_report';
+  const utf8Name = encodeURIComponent(`${baseName}.${ext}`);
+  return `attachment; filename="${asciiFallback}.${ext}"; filename*=UTF-8''${utf8Name}`;
+}
+
+// GET /api/reports/monthly/export-all — Export all closed clients monthly summary (.xlsx)
+router.get(
+  '/monthly/export-all',
+  authMiddleware,
+  reportsManagerOnly,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const month = normalizeReportMonth(req.query.month ? String(req.query.month) : undefined);
+      const lang: ReportLang = req.query.lang === 'ar' ? 'ar' : 'en';
+
+      const data = await buildAllClientsMonthlyReportData(month, lang);
+      const buffer = await generateAllClientsMonthlyExcel(data);
+
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader(
+        'Content-Disposition',
+        buildAttachmentDisposition(`monthly_reports_${month}`, 'xlsx')
+      );
+      res.send(buffer);
+    } catch (err: any) {
+      console.error('Failed to export all monthly reports:', err);
+      res.status(500).json({ error: err.message || 'Failed to export monthly summary' });
+    }
+  }
+);
+
+// GET /api/reports/monthly/:clientId/export — Export single client monthly report (xlsx, docx, pdf, html)
+router.get(
+  '/monthly/:clientId/export',
+  authMiddleware,
+  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const clientId = String(req.params.clientId);
+      const month = normalizeReportMonth(req.query.month ? String(req.query.month) : undefined);
+      const format = String(req.query.format || 'pdf').toLowerCase();
+      const lang: ReportLang = req.query.lang === 'ar' ? 'ar' : 'en';
+
+      if (!['xlsx', 'docx', 'pdf', 'html'].includes(format)) {
+        res.status(400).json({ error: 'Unsupported export format. Use xlsx, docx, or pdf.' });
+        return;
+      }
+
+      const includeImages = format !== 'xlsx';
+      const data = await buildClientMonthlyReportData(clientId, month, lang, includeImages);
+      const fileBase = `${data.client.name}_${month}`;
+
+      if (format === 'xlsx') {
+        const buffer = await generateClientMonthlyExcel(data);
+        res.setHeader(
+          'Content-Type',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        );
+        res.setHeader('Content-Disposition', buildAttachmentDisposition(fileBase, 'xlsx'));
+        res.send(buffer);
+        return;
+      }
+
+      if (format === 'docx') {
+        const buffer = await generateClientMonthlyWord(data);
+        res.setHeader(
+          'Content-Type',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        );
+        res.setHeader('Content-Disposition', buildAttachmentDisposition(fileBase, 'docx'));
+        res.send(buffer);
+        return;
+      }
+
+      if (format === 'html') {
+        const html = renderClientMonthlyReportHtml(data);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(html);
+        return;
+      }
+
+      // format === 'pdf'
+      try {
+        const buffer = await generateClientMonthlyPdf(data);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', buildAttachmentDisposition(fileBase, 'pdf'));
+        res.send(buffer);
+      } catch (pdfErr: any) {
+        if (pdfErr instanceof PdfChromeUnavailableError) {
+          res.status(503).json({
+            code: pdfErr.code,
+            error: pdfErr.message,
+          });
+          return;
+        }
+        throw pdfErr;
+      }
+    } catch (err: any) {
+      if (err.message === 'Client not found') {
+        res.status(404).json({ error: 'Client not found' });
+        return;
+      }
+      console.error('Failed to export client monthly report:', err);
+      res.status(500).json({ error: err.message || 'Failed to export client monthly report' });
     }
   }
 );

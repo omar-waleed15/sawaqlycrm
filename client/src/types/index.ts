@@ -756,6 +756,68 @@ export interface OnboardingContentStrategy {
   creative_notes?: string;
 }
 
+export type SocialCredentialPlatform = 'facebook' | 'instagram' | 'tiktok';
+
+export interface SocialPlatformCredential {
+  email?: string;
+  password?: string;
+}
+
+export interface OnboardingSocialCredentials {
+  facebook?: SocialPlatformCredential;
+  instagram?: SocialPlatformCredential;
+  tiktok?: SocialPlatformCredential;
+}
+
+export interface SocialCredentialsAccessPolicy {
+  allowed_roles: string[];
+  allowed_user_ids: string[];
+}
+
+export type BriefQuestionType = 'text' | 'textarea' | 'age_gender_pair' | 'select';
+
+export interface BriefQuestionItem {
+  id: string;
+  label_en: string;
+  label_ar: string;
+  placeholder_en?: string;
+  placeholder_ar?: string;
+  helper_text_en?: string;
+  helper_text_ar?: string;
+  type: BriefQuestionType;
+  options?: string[];
+  required?: boolean;
+  is_active?: boolean;
+  is_system?: boolean;
+  legacy_binding?: string;
+  sort_order: number;
+}
+
+export type BriefAnswerValue = string | { age_range?: string; gender?: string };
+export type BriefAnswersMap = Record<string, BriefAnswerValue>;
+
+export type ClientMeetingType = 'discovery' | 'onboarding' | 'monthly_review' | 'follow_up' | 'other';
+export type ClientMeetingStatus = 'scheduled' | 'completed' | 'cancelled';
+
+export interface ClientMeeting {
+  id: string;
+  client_id: string;
+  title: string;
+  meeting_type: ClientMeetingType;
+  scheduled_at: string;
+  location_or_link?: string | null;
+  notes?: string | null;
+  attendee_ids: string[];
+  status: ClientMeetingStatus;
+  brief_questions: BriefQuestionItem[];
+  brief_answers: BriefAnswersMap;
+  brief_customized: boolean;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  client?: Client;
+}
+
 export interface ClientOnboarding {
   id?: string;
   client_id: string;
@@ -768,61 +830,9 @@ export interface ClientOnboarding {
   competitor_analysis?: OnboardingCompetitorAnalysis;
   social_media_audit?: OnboardingSocialMediaAudit;
   content_strategy?: OnboardingContentStrategy;
+  social_credentials?: OnboardingSocialCredentials;
+  brief_questions?: BriefQuestionItem[];
+  brief_answers?: BriefAnswersMap;
   created_at?: string;
   updated_at?: string;
-}
-
-export interface ClientSocialAccount {
-  id: string;
-  client_id: string;
-  platform: 'facebook' | 'instagram' | 'tiktok' | 'youtube' | 'linkedin';
-  account_id: string;
-  account_name: string;
-  profile_url?: string;
-  avatar_url?: string;
-  meta_page_id?: string;
-  connected_at?: string;
-  updated_at?: string;
-}
-
-export interface SocialAnalyticsSummary {
-  total_followers: number;
-  total_likes: number;
-  total_comments: number;
-  total_posts: number;
-  monthly_reach?: number;
-  monthly_impressions?: number;
-  monthly_likes?: number;
-  monthly_comments?: number;
-  monthly_shares?: number;
-}
-
-export interface SocialPostComment {
-  id: string;
-  text: string;
-  username: string;
-  timestamp: string;
-}
-
-export interface SocialRecentPost {
-  id: string;
-  platform: 'facebook' | 'instagram' | 'tiktok' | 'youtube' | 'linkedin';
-  account_name: string;
-  caption: string;
-  permalink: string;
-  media_url?: string | null;
-  media_type?: string;
-  like_count: number;
-  comments_count: number;
-  views_count?: number;
-  timestamp: string;
-  comments?: SocialPostComment[];
-}
-
-export interface SocialAnalyticsData {
-  connected: boolean;
-  accounts?: ClientSocialAccount[];
-  summary: SocialAnalyticsSummary;
-  recent_posts: SocialRecentPost[];
-  analytics_history: any[];
 }

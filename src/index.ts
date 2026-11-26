@@ -24,7 +24,7 @@ import notesRoutes from './routes/notes';
 import campaignsRoutes from './routes/campaigns';
 import rolesRoutes from './routes/roles';
 import clientOnboardingRoutes from './routes/client_onboarding';
-import socialIntegrationRoutes from './routes/social_integration';
+import clientMeetingsRoutes from './routes/client_meetings';
 import reportsRoutes from './routes/reports';
 
 dotenv.config();
@@ -71,7 +71,7 @@ app.use('/api/notes', notesRoutes);
 app.use('/api/campaigns', campaignsRoutes);
 app.use('/api/roles', rolesRoutes);
 app.use('/api/client-onboarding', clientOnboardingRoutes);
-app.use('/api/social', socialIntegrationRoutes);
+app.use('/api/client-meetings', clientMeetingsRoutes);
 app.use('/api/reports', reportsRoutes);
 
 // 404 handler

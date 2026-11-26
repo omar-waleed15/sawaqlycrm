@@ -410,10 +410,10 @@ router.get('/:id/reports', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeam
             const dynamicCounts = await (0, report_deliverables_1.calculateMonthlyDeliverables)(clientId, ym);
             return {
                 ...rep,
-                num_posts: (rep.num_posts !== undefined && rep.num_posts !== 0) ? rep.num_posts : dynamicCounts.num_posts,
-                num_reels: (rep.num_reels !== undefined && rep.num_reels !== 0) ? rep.num_reels : dynamicCounts.num_reels,
-                num_stories: (rep.num_stories !== undefined && rep.num_stories !== 0) ? rep.num_stories : dynamicCounts.num_stories,
-                num_photos: (rep.num_photos !== undefined && rep.num_photos !== 0) ? rep.num_photos : dynamicCounts.num_photos,
+                num_posts: rep.num_posts ?? dynamicCounts.num_posts,
+                num_reels: rep.num_reels ?? dynamicCounts.num_reels,
+                num_stories: rep.num_stories ?? dynamicCounts.num_stories,
+                num_photos: rep.num_photos ?? dynamicCounts.num_photos,
                 dynamic_counts: dynamicCounts,
             };
         }));

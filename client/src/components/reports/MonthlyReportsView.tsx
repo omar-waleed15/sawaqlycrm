@@ -32,9 +32,11 @@ import {
   Image as ImageIcon,
   Archive,
   BarChart2,
+  FileSpreadsheet,
 } from 'lucide-react';
 import MonthlyReportModal from './MonthlyReportModal';
 import ImageLightboxModal from './ImageLightboxModal';
+import ReportExportMenu from './ReportExportMenu';
 
 interface ClientWithReport {
   id: string;
@@ -85,6 +87,22 @@ export default function MonthlyReportsView() {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxTitle, setLightboxTitle] = useState('');
+  const [exportingAll, setExportingAll] = useState(false);
+
+  const handleExportAllExcel = async () => {
+    if (exportingAll) return;
+    setExportingAll(true);
+    try {
+      await reportsApi.exportAllMonthlyReports(
+        selectedMonth,
+        locale === 'ar' ? 'ar' : 'en'
+      );
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : t('reports.exportFailed'));
+    } finally {
+      setExportingAll(false);
+    }
+  };
 
   const fetchMonthlyReports = async (month: string) => {
     setLoading(true);
@@ -274,6 +292,22 @@ export default function MonthlyReportsView() {
           <span className="text-xs text-muted-foreground font-medium hidden md:inline">
             {formatMonthTitle(selectedMonth)}
           </span>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={exportingAll || loading || clients.length === 0}
+            onClick={handleExportAllExcel}
+            className="h-9 text-xs font-semibold gap-1.5 bg-card border-border"
+          >
+            {exportingAll ? (
+              <Loader2 className="size-3.5 animate-spin text-emerald-600" />
+            ) : (
+              <FileSpreadsheet className="size-3.5 text-emerald-600" />
+            )}
+            {t('reports.exportAllExcel')}
+          </Button>
         </div>
       </div>
 
@@ -420,6 +454,12 @@ export default function MonthlyReportsView() {
                       {/* Header Actions */}
                       {hasReport ? (
                         <div className="flex items-center gap-0.5">
+                          <ReportExportMenu
+                            clientId={client.id}
+                            clientName={client.name}
+                            month={selectedMonth}
+                            compact
+                          />
                           <Button
                             size="icon"
                             variant="ghost"
@@ -440,14 +480,22 @@ export default function MonthlyReportsView() {
                           </Button>
                         </div>
                       ) : (
-                        <Button
-                          size="sm"
-                          className="h-8 text-xs font-semibold px-3 gap-1 bg-[#1D61E7] hover:bg-blue-700 text-white rounded-lg shadow-xs"
-                          onClick={() => handleOpenModal(client)}
-                        >
-                          <Plus className="size-3.5" />
-                          {t('reports.createMonthlyReport')}
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <ReportExportMenu
+                            clientId={client.id}
+                            clientName={client.name}
+                            month={selectedMonth}
+                            compact
+                          />
+                          <Button
+                            size="sm"
+                            className="h-8 text-xs font-semibold px-3 gap-1 bg-[#1D61E7] hover:bg-blue-700 text-white rounded-lg shadow-xs"
+                            onClick={() => handleOpenModal(client)}
+                          >
+                            <Plus className="size-3.5" />
+                            {t('reports.createMonthlyReport')}
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </div>

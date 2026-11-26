@@ -18,6 +18,8 @@ import { cn } from '@/lib/utils';
 import { usersApi } from '@/lib/api';
 import { User } from '@/types';
 import Modal from '@/components/Modal';
+import { SocialCredentialsAccessPanel } from '@/components/onboarding/SocialCredentialsAccessControl';
+import GlobalBriefTemplatePanel from '@/components/onboarding/GlobalBriefTemplatePanel';
 
 export default function SettingsPage() {
   const { user, setUser } = useAuth();
@@ -384,6 +386,24 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
         )}
+
+        {/* Owner-only Client Social Credentials Access Control */}
+        <Card>
+          <CardHeader className="border-b">
+            <div className="flex items-center gap-2">
+              <Lock className="size-4 text-indigo-600 dark:text-indigo-400" />
+              <CardTitle className="text-base text-start">
+                {t('onboarding.credentialsAccess.title')}
+              </CardTitle>
+            </div>
+            <p className="text-xs text-muted-foreground text-start mt-1">
+              {t('onboarding.credentialsAccess.subtitle')}
+            </p>
+          </CardHeader>
+          <CardContent className="pt-5">
+            <SocialCredentialsAccessPanel />
+          </CardContent>
+        </Card>
       </div>
     );
   };
@@ -849,6 +869,10 @@ export default function SettingsPage() {
                 </div>
               </CardContent>
             </Card>
+
+            {(user?.role === 'owner' || user?.role === 'team_leader') && (
+              <GlobalBriefTemplatePanel />
+            )}
           </div>
 
           {/* System Health Sidebar */}

@@ -4,6 +4,7 @@ const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
 const roleCheck_1 = require("../middleware/roleCheck");
+const briefQuestions_1 = require("../lib/briefQuestions");
 const router = (0, express_1.Router)();
 // GET /api/sales/dashboard — Fetch personal sales stats, targets, call logs, phone list, historical deals
 router.get('/dashboard', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
@@ -265,7 +266,7 @@ function parseCairoTimeToISO(dateStr) {
 // POST /api/sales/leads/:leadId/calls — Log a call outcome and comments (owner or sales)
 router.post('/leads/:leadId/calls', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
     const { leadId } = req.params;
-    const { notes, outcome, meeting_date, meeting_attendees, meeting_notes } = req.body;
+    const { notes, outcome, meeting_date, meeting_attendees, meeting_notes, meeting_title, brief_questions, brief_answers } = req.body;
     const salesRepId = req.user.id;
     if (!outcome) {
         res.status(400).json({ error: 'Call outcome is required' });
@@ -336,7 +337,68 @@ router.post('/leads/:leadId/calls', auth_1.authMiddleware, roleCheck_1.ownerOrSa
             res.status(500).json({ error: updateErr.message });
             return;
         }
-        // 4. Auto-generate Reminder for each invited team member
+        // 4. Create client_meetings record & auto-generate Reminder for each invited team member
+        let createdMeeting = null;
+        if (outcome === 'meeting_scheduled' && meeting_date) {
+            const canEditQuestions = req.user?.role === 'owner' || req.user?.role === 'team_leader';
+            try {
+                const [{ data: existingOnboarding }, defaultTemplate] = await Promise.all([
+                    supabase_1.supabaseAdmin.from('client_onboarding').select('*').eq('client_id', leadId).maybeSingle(),
+                    (0, briefQuestions_1.getDefaultBriefQuestions)(),
+                ]);
+                const baseQuestions = existingOnboarding &&
+                    Array.isArray(existingOnboarding.brief_questions) &&
+                    existingOnboarding.brief_questions.length > 0
+                    ? (0, briefQuestions_1.sanitizeBriefQuestions)(existingOnboarding.brief_questions)
+                    : existingOnboarding
+                        ? briefQuestions_1.DEFAULT_BRIEF_QUESTIONS.map((q) => ({ ...q }))
+                        : defaultTemplate;
+                let finalMeetingQuestions = baseQuestions;
+                let briefCustomized = false;
+                if (brief_questions !== undefined) {
+                    const incomingQuestions = (0, briefQuestions_1.sanitizeBriefQuestions)(brief_questions);
+                    if (JSON.stringify(incomingQuestions) !== JSON.stringify(baseQuestions)) {
+                        if (!canEditQuestions) {
+                            res.status(403).json({
+                                error: 'Access denied. Only Owner and Team Leader can edit pre-meeting brief questions.',
+                            });
+                            return;
+                        }
+                        finalMeetingQuestions = incomingQuestions;
+                        briefCustomized = true;
+                    }
+                }
+                const baseAnswers = (0, briefQuestions_1.buildMergedBriefAnswers)(existingOnboarding, finalMeetingQuestions);
+                const finalMeetingAnswers = {
+                    ...baseAnswers,
+                    ...(0, briefQuestions_1.sanitizeBriefAnswers)(brief_answers),
+                };
+                const { data: meetingRow } = await supabase_1.supabaseAdmin
+                    .from('client_meetings')
+                    .insert({
+                    client_id: leadId,
+                    title: typeof meeting_title === 'string' && meeting_title.trim()
+                        ? meeting_title.trim()
+                        : `${lead.company || lead.name} — Discovery Meeting`,
+                    meeting_type: 'discovery',
+                    scheduled_at: updates.meeting_date || parseCairoTimeToISO(meeting_date),
+                    location_or_link: meeting_notes || null,
+                    notes: notes || null,
+                    attendee_ids: Array.isArray(meeting_attendees) ? meeting_attendees : [],
+                    status: 'scheduled',
+                    brief_questions: finalMeetingQuestions,
+                    brief_answers: finalMeetingAnswers,
+                    brief_customized: briefCustomized,
+                    created_by: salesRepId,
+                })
+                    .select()
+                    .single();
+                createdMeeting = meetingRow || null;
+            }
+            catch (meetingCreateErr) {
+                console.error('Failed to create client_meetings row for scheduled meeting:', meetingCreateErr);
+            }
+        }
         if (outcome === 'meeting_scheduled' && Array.isArray(meeting_attendees) && meeting_attendees.length > 0) {
             const senderName = req.user?.name || 'A team member';
             let meetingDateFormatted = 'Scheduled Date';
@@ -367,7 +429,7 @@ router.post('/leads/:leadId/calls', auth_1.authMiddleware, roleCheck_1.ownerOrSa
                 console.error('Failed to auto-create meeting reminders:', remErr);
             }
         }
-        res.json({ lead: updatedLead });
+        res.json({ lead: updatedLead, meeting: createdMeeting });
     }
     catch (err) {
         res.status(500).json({ error: 'Failed to log call' });
@@ -527,8 +589,27 @@ router.get('/calendar-events', auth_1.authMiddleware, roleCheck_1.ownerOrSales, 
                 .in('role', ['sales', 'owner', 'team_leader']);
             salesReps = reps || [];
         }
+        // 5. Fetch structured client_meetings for Pre-Meeting Brief deep links
+        let clientMeetings = [];
+        try {
+            const { data: cmData } = await supabase_1.supabaseAdmin
+                .from('client_meetings')
+                .select('*, client:clients(id, name, company, phone, pipeline_stage, sales_rep_id)')
+                .order('scheduled_at', { ascending: true });
+            clientMeetings = (cmData || []).filter((cm) => {
+                if (isOwner && (!req.query.userId || req.query.userId === 'all'))
+                    return true;
+                return (cm.created_by === targetUserId ||
+                    cm.client?.sales_rep_id === targetUserId ||
+                    (Array.isArray(cm.attendee_ids) && cm.attendee_ids.includes(targetUserId)));
+            });
+        }
+        catch {
+            clientMeetings = [];
+        }
         res.json({
             meetings: meetings || [],
+            clientMeetings,
             callLogs: callLogs || [],
             contracts,
             salesReps

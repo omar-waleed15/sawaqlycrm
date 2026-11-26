@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useState, useMemo, useCallback } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
-import { salesApi } from '@/lib/api';
-import { Client, SalesCallLog, Contract, User } from '@/types';
+import { clientMeetingsApi, salesApi } from '@/lib/api';
+import { Client, ClientMeeting, SalesCallLog, Contract, User } from '@/types';
 import Modal from '@/components/Modal';
+import PreMeetingBriefModal from '@/components/onboarding/PreMeetingBriefModal';
 import { Button } from '@/components/ui/button';
 import { formatCairoDate, formatCairoTime, getCairoDateString, toCairoISOString } from '@/lib/dateUtils';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -25,6 +27,9 @@ import {
   FileText,
   DollarSign,
   Filter,
+  ClipboardList,
+  FolderKanban,
+  Loader2,
 } from 'lucide-react';
 
 const getLocalDateString = (d: Date) => {
@@ -56,10 +61,12 @@ export default function SalesCalendarPage() {
   }, [user, router]);
 
   const isOwnerOrTL = user?.role === 'owner';
+  const canEditBriefQuestions = user?.role === 'owner' || user?.role === 'team_leader';
 
   // Calendar State
   const [currentMonth, setCurrentMonth] = useState<Date>(() => new Date());
   const [meetings, setMeetings] = useState<Client[]>([]);
+  const [clientMeetings, setClientMeetings] = useState<ClientMeeting[]>([]);
   const [callLogs, setCallLogs] = useState<SalesCallLog[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [salesReps, setSalesReps] = useState<User[]>([]);
@@ -82,6 +89,8 @@ export default function SalesCalendarPage() {
   const [newCallOutcome, setNewCallOutcome] = useState('meeting_scheduled');
   const [newCallDate, setNewCallDate] = useState('');
   const [newCallNotes, setNewCallNotes] = useState('');
+  const [activeBriefMeetingId, setActiveBriefMeetingId] = useState<string | null>(null);
+  const [openingBrief, setOpeningBrief] = useState(false);
 
   // Load Sales Calendar Data
   const loadCalendarData = useCallback(async () => {
@@ -93,6 +102,7 @@ export default function SalesCalendarPage() {
         userId: isOwnerOrTL && selectedRepId !== 'all' ? selectedRepId : undefined,
       });
       setMeetings(res.meetings || []);
+      setClientMeetings(res.clientMeetings || []);
       setCallLogs(res.callLogs || []);
       setContracts(res.contracts || []);
       setSalesReps(res.salesReps || []);
@@ -103,6 +113,38 @@ export default function SalesCalendarPage() {
       setLoading(false);
     }
   }, [user, isOwnerOrTL, selectedRepId]);
+
+  const handleOpenMeetingBrief = async (targetClient: Client) => {
+    const existing = clientMeetings.find(
+      (cm) => cm.client_id === targetClient.id && cm.status === 'scheduled'
+    ) || clientMeetings.find((cm) => cm.client_id === targetClient.id);
+
+    if (existing) {
+      setActiveBriefMeetingId(existing.id);
+      return;
+    }
+
+    setOpeningBrief(true);
+    try {
+      const res = await clientMeetingsApi.create({
+        client_id: targetClient.id,
+        title: `${targetClient.company || targetClient.name} — Meeting`,
+        meeting_type: targetClient.pipeline_stage === 'won' ? 'onboarding' : 'discovery',
+        scheduled_at: targetClient.meeting_date || new Date().toISOString(),
+        location_or_link: targetClient.meeting_notes || undefined,
+        attendee_ids: targetClient.meeting_attendees || [],
+        prefill_from_client: true,
+      });
+      if (res.meeting?.id) {
+        setClientMeetings((prev) => [res.meeting, ...prev]);
+        setActiveBriefMeetingId(res.meeting.id);
+      }
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to open pre-meeting brief');
+    } finally {
+      setOpeningBrief(false);
+    }
+  };
 
   useEffect(() => {
     loadCalendarData();
@@ -544,6 +586,32 @@ export default function SalesCalendarPage() {
                     <Clock className="size-3.5" /> Meeting Scheduled: {formatCairoDate(leadDetail.meeting_date, locale)} at {formatCairoTime(leadDetail.meeting_date)}
                   </p>
                 )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <Link href={`/dashboard/closed-clients/${leadDetail.id}/onboarding`}>
+                    <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1">
+                      <FolderKanban className="size-3.5 text-indigo-500" />
+                      {t('meetings.clientBriefBtn')}
+                    </Button>
+                  </Link>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={openingBrief}
+                    onClick={() => handleOpenMeetingBrief(leadDetail)}
+                    className="h-7 text-xs gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                  >
+                    {openingBrief ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <ClipboardList className="size-3.5" />
+                    )}
+                    {canEditBriefQuestions
+                      ? t('meetings.prepareEditBriefBtn')
+                      : t('meetings.preMeetingBriefBtn')}
+                  </Button>
+                </div>
               </div>
 
               {/* Log Call & Update Stage Form */}
@@ -635,6 +703,13 @@ export default function SalesCalendarPage() {
           )}
         </Modal>
       )}
+
+      <PreMeetingBriefModal
+        isOpen={Boolean(activeBriefMeetingId)}
+        meetingId={activeBriefMeetingId}
+        onClose={() => setActiveBriefMeetingId(null)}
+        onSaved={() => loadCalendarData()}
+      />
     </div>
   );
 }

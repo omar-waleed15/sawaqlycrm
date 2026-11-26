@@ -2,8 +2,9 @@
 
 import { useState, useMemo } from 'react';
 import { closedClientsApi } from '@/lib/api';
-import { ClientReport } from '@/types';
+import { Client, ClientReport } from '@/types';
 import { useLanguage } from '@/lib/i18n';
+import ReportExportMenu from '@/components/reports/ReportExportMenu';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -20,11 +21,12 @@ import {
 
 interface ClosedClientReportProps {
   clientId: string;
+  client?: Client;
   reports: ClientReport[];
   onRefresh: () => void;
 }
 
-export default function ClosedClientReport({ clientId, reports, onRefresh }: ClosedClientReportProps) {
+export default function ClosedClientReport({ clientId, client, reports, onRefresh }: ClosedClientReportProps) {
   const { t, locale } = useLanguage();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingReport, setEditingReport] = useState<ClientReport | null>(null);
@@ -248,6 +250,12 @@ export default function ClosedClientReport({ clientId, reports, onRefresh }: Clo
                       <td className="text-center px-3 py-3 text-foreground">{r.num_photos}</td>
                       <td className="text-center px-3 py-3">
                         <div className="flex items-center justify-center gap-1">
+                          <ReportExportMenu
+                            clientId={clientId}
+                            clientName={client?.name}
+                            month={r.report_month}
+                            compact
+                          />
                           <button onClick={() => resetForm(r)} className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title={t('common.edit')}>
                             <Edit className="size-3.5" />
                           </button>
@@ -272,6 +280,12 @@ export default function ClosedClientReport({ clientId, reports, onRefresh }: Clo
                   <div className="flex items-center justify-between border-b pb-2 border-border/60">
                     <h5 className="font-bold text-sm text-foreground">{formatMonth(r.report_month)}</h5>
                     <div className="flex items-center gap-1">
+                      <ReportExportMenu
+                        clientId={clientId}
+                        clientName={client?.name}
+                        month={r.report_month}
+                        compact
+                      />
                       <button onClick={() => resetForm(r)} className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title={t('common.edit')}>
                         <Edit className="size-4" />
                       </button>

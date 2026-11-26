@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
 import { clientsApi, clientOnboardingApi } from '@/lib/api';
-import { Client, ClientOnboarding } from '@/types';
+import { Client, ClientMeeting, ClientOnboarding } from '@/types';
+import { FALLBACK_DEFAULT_BRIEF_QUESTIONS } from '@/components/onboarding/briefHelpers';
 import OnboardingProgress, { ONBOARDING_STEPS } from '@/components/onboarding/OnboardingProgress';
 import Step1ClientBrief from '@/components/onboarding/Step1ClientBrief';
 import Step2AdvancedData from '@/components/onboarding/Step2AdvancedData';
@@ -52,6 +53,10 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
 
   const [client, setClient] = useState<Client | null>(null);
   const [onboarding, setOnboarding] = useState<ClientOnboarding | null>(null);
+  const [canViewSocialCredentials, setCanViewSocialCredentials] = useState(false);
+  const [canEditBriefQuestions, setCanEditBriefQuestions] = useState(false);
+  const [clientMeetings, setClientMeetings] = useState<ClientMeeting[]>([]);
+  const [saveError, setSaveError] = useState('');
 
   const [currentStep, setCurrentStep] = useState(1);
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
@@ -59,38 +64,20 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isInitialMount = useRef(true);
   const hasLoadedOnce = useRef(false);
+  const editVersionRef = useRef(0);
 
-  // Fetch initial onboarding & client data
+  const userRole = user?.role;
+
+  // Refresh callback (used when pre-meeting modal syncs back to client brief)
   const loadData = useCallback(async () => {
-    if (activeClientId === 'new') {
-      // New Client Mode
-      setClient({
-        id: 'new',
-        name: '',
-        company: '',
-        status: 'active',
-        pipeline_stage: 'won',
-        created_at: new Date().toISOString(),
-      });
-      setOnboarding({
-        client_id: 'new',
-        current_step: 1,
-        completed_steps: [],
-        client_overview: {
-          business_name: '',
-          company_status: 'Active Client',
-        },
-      });
-      setLoading(false);
-      hasLoadedOnce.current = true;
-      return;
+    if (activeClientId === 'new') return;
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
     }
-
     try {
-      setLoading(true);
       const res = await clientOnboardingApi.get(activeClientId);
       const bName = res.onboarding?.client_overview?.business_name?.trim();
-
       if (res.client) {
         if (bName && (res.client.name === 'New Client' || res.client.name === 'عميل جديد' || !res.client.name)) {
           res.client.name = bName;
@@ -99,27 +86,118 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
         setClient(res.client);
       }
       setOnboarding(res.onboarding);
-      if (!hasLoadedOnce.current) {
-        setCurrentStep(res.onboarding?.current_step || 1);
-        hasLoadedOnce.current = true;
-      }
+      setCanViewSocialCredentials(Boolean(res.can_view_social_credentials));
+      setCanEditBriefQuestions(
+        Boolean(res.can_edit_brief_questions) ||
+          userRole === 'owner' ||
+          userRole === 'team_leader'
+      );
+      setClientMeetings(res.meetings || []);
       setCompletedSteps(res.onboarding?.completed_steps || []);
-    } catch (err: any) {
-      console.error('Failed to load onboarding:', err);
-      setErrorMsg(err.message || 'Failed to load client directory');
-    } finally {
-      setLoading(false);
+    } catch (err: unknown) {
+      console.error('Failed to reload onboarding:', err);
     }
-  }, [activeClientId]);
+  }, [activeClientId, userRole]);
+
+  const effectiveCanViewSocialCredentials =
+    user?.role === 'owner' || canViewSocialCredentials;
+  const effectiveCanEditBriefQuestions =
+    canEditBriefQuestions || user?.role === 'owner' || user?.role === 'team_leader';
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+
+    if (activeClientId === 'new') {
+      Promise.all([
+        clientOnboardingApi.getBriefTemplate().catch(() => null),
+        clientOnboardingApi.getCredentialsAccess().catch(() => null),
+      ])
+        .then(([templateRes, accessRes]) => {
+          if (!active) return;
+          const defaultQuestions =
+            templateRes?.questions && templateRes.questions.length > 0
+              ? templateRes.questions
+              : FALLBACK_DEFAULT_BRIEF_QUESTIONS;
+          setClient({
+            id: 'new',
+            name: '',
+            company: '',
+            status: 'active',
+            pipeline_stage: 'won',
+            created_at: new Date().toISOString(),
+          });
+          setOnboarding({
+            client_id: 'new',
+            current_step: 1,
+            completed_steps: [],
+            client_overview: {
+              business_name: '',
+              company_status: 'Active Client',
+            },
+            social_credentials: {},
+            brief_questions: defaultQuestions,
+            brief_answers: {},
+          });
+          setCanViewSocialCredentials(Boolean(accessRes?.can_view));
+          setCanEditBriefQuestions(
+            Boolean(templateRes?.can_edit) ||
+              userRole === 'owner' ||
+              userRole === 'team_leader'
+          );
+          setClientMeetings([]);
+          hasLoadedOnce.current = true;
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    } else {
+      clientOnboardingApi
+        .get(activeClientId)
+        .then((res) => {
+          if (!active) return;
+          const bName = res.onboarding?.client_overview?.business_name?.trim();
+          if (res.client) {
+            if (bName && (res.client.name === 'New Client' || res.client.name === 'عميل جديد' || !res.client.name)) {
+              res.client.name = bName;
+              res.client.company = bName;
+            }
+            setClient(res.client);
+          }
+          setOnboarding(res.onboarding);
+          setCanViewSocialCredentials(Boolean(res.can_view_social_credentials));
+          setCanEditBriefQuestions(
+            Boolean(res.can_edit_brief_questions) ||
+              userRole === 'owner' ||
+              userRole === 'team_leader'
+          );
+          setClientMeetings(res.meetings || []);
+          if (!hasLoadedOnce.current) {
+            setCurrentStep(res.onboarding?.current_step || 1);
+            hasLoadedOnce.current = true;
+          }
+          setCompletedSteps(res.onboarding?.completed_steps || []);
+        })
+        .catch((err: unknown) => {
+          if (!active) return;
+          console.error('Failed to load onboarding:', err);
+          setErrorMsg(err instanceof Error ? err.message : 'Failed to load client directory');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [activeClientId, userRole]);
 
   // Execute Save
   const saveOnboarding = async (dataToSave = onboarding, stepToMark = currentStep, targetStep = currentStep) => {
     if (!dataToSave) return;
+    const saveStartVersion = editVersionRef.current;
     setSaving(true);
+    setSaveError('');
 
     try {
       let targetId = activeClientId;
@@ -167,20 +245,33 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
       const updatedCompleted = Array.from(new Set([...completedSteps, stepToMark]));
       setCompletedSteps(updatedCompleted);
 
+      const { social_credentials: rawSocialCredentials, brief_questions: rawBriefQuestions, ...restData } = dataToSave;
       const payload: Partial<ClientOnboarding> = {
-        ...dataToSave,
+        ...restData,
+        ...(effectiveCanViewSocialCredentials && rawSocialCredentials !== undefined
+          ? { social_credentials: rawSocialCredentials }
+          : {}),
+        ...(effectiveCanEditBriefQuestions && rawBriefQuestions !== undefined
+          ? { brief_questions: rawBriefQuestions }
+          : {}),
         client_id: targetId,
         current_step: targetStep,
         completed_steps: updatedCompleted,
       };
 
       const res = await clientOnboardingApi.update(targetId, payload);
+      if (res.can_view_social_credentials !== undefined) {
+        setCanViewSocialCredentials(Boolean(res.can_view_social_credentials));
+      }
       if (res.onboarding) {
-        setOnboarding(res.onboarding);
+        if (editVersionRef.current === saveStartVersion) {
+          setOnboarding(res.onboarding);
+        }
         setLastSavedAt(new Date());
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to save onboarding:', err);
+      setSaveError(err instanceof Error ? err.message : 'Failed to save changes');
     } finally {
       setSaving(false);
     }
@@ -188,6 +279,7 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
 
   // Debounced Auto-save when onboarding object changes
   const triggerAutoSave = (updatedData: ClientOnboarding) => {
+    editVersionRef.current += 1;
     setOnboarding(updatedData);
 
     // Keep header name synced with overview business name
@@ -272,13 +364,26 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
       <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-8 py-4">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href={activeClientId === 'new' ? '/dashboard/closed-clients' : `/dashboard/closed-clients/${activeClientId}`}>
+            <Link
+              href={
+                activeClientId === 'new'
+                  ? '/dashboard/closed-clients'
+                  : client.pipeline_stage !== 'won'
+                    ? user?.role === 'sales'
+                      ? '/dashboard/sales-calendar'
+                      : '/dashboard/clients'
+                    : `/dashboard/closed-clients/${activeClientId}`
+              }
+            >
               <Button
                 variant="ghost"
                 size="sm"
                 className="rounded-full text-slate-500 hover:text-slate-900 dark:hover:text-white"
               >
-                <ArrowLeft className="size-4 mr-1 rtl:ml-1 rtl:mr-0 rtl:rotate-180" /> {activeClientId === 'new' ? t('onboarding.backToClosedClients') : t('onboarding.backToPortal')}
+                <ArrowLeft className="size-4 mr-1 rtl:ml-1 rtl:mr-0 rtl:rotate-180" />{' '}
+                {activeClientId === 'new' || client.pipeline_stage !== 'won'
+                  ? t('common.back') || t('onboarding.backToClosedClients')
+                  : t('onboarding.backToPortal')}
               </Button>
             </Link>
             <div className="h-5 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block" />
@@ -329,6 +434,11 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
 
       {/* Main Form Content Container */}
       <div className="max-w-5xl mx-auto px-4 md:px-8 pt-8">
+        {saveError && (
+          <div className="mb-4 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-300">
+            {saveError}
+          </div>
+        )}
         <div className="mb-6 flex items-center justify-between">
           <div>
             <span className="text-xs font-bold font-mono uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
@@ -345,6 +455,10 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
           {currentStep === 1 && (
             <Step1ClientBrief
               onboarding={onboarding}
+              canViewSocialCredentials={effectiveCanViewSocialCredentials}
+              canEditBriefQuestions={effectiveCanEditBriefQuestions}
+              meetings={clientMeetings}
+              onRefreshOnboarding={loadData}
               onChange={(updated) => triggerAutoSave(updated)}
             />
           )}

@@ -30,7 +30,9 @@ CREATE TABLE IF NOT EXISTS public.client_ideas (id uuid PRIMARY KEY DEFAULT gen_
 
 CREATE TABLE IF NOT EXISTS public.client_messages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), content text NOT NULL, created_at timestamptz DEFAULT now(), client_id uuid NOT NULL, sender_id uuid NOT NULL);
 
-CREATE TABLE IF NOT EXISTS public.client_onboarding (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), current_step int4 DEFAULT 1, client_id uuid NOT NULL, completed_steps _int4 DEFAULT '{}'::integer[], client_overview jsonb DEFAULT '{}'::jsonb, brand_assets jsonb DEFAULT '{}'::jsonb, business_discovery jsonb DEFAULT '{}'::jsonb, target_audience jsonb DEFAULT '{}'::jsonb, competitor_analysis jsonb DEFAULT '{}'::jsonb, social_media_audit jsonb DEFAULT '{}'::jsonb, content_strategy jsonb DEFAULT '{}'::jsonb, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+CREATE TABLE IF NOT EXISTS public.client_onboarding (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), current_step int4 DEFAULT 1, client_id uuid NOT NULL, completed_steps _int4 DEFAULT '{}'::integer[], client_overview jsonb DEFAULT '{}'::jsonb, brand_assets jsonb DEFAULT '{}'::jsonb, business_discovery jsonb DEFAULT '{}'::jsonb, target_audience jsonb DEFAULT '{}'::jsonb, competitor_analysis jsonb DEFAULT '{}'::jsonb, social_media_audit jsonb DEFAULT '{}'::jsonb, content_strategy jsonb DEFAULT '{}'::jsonb, social_credentials jsonb DEFAULT '{}'::jsonb, brief_questions jsonb DEFAULT NULL, brief_answers jsonb DEFAULT '{}'::jsonb, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+
+CREATE TABLE IF NOT EXISTS public.client_meetings (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), client_id uuid NOT NULL, title text NOT NULL, meeting_type text NOT NULL DEFAULT 'discovery'::text, scheduled_at timestamptz NOT NULL, location_or_link text, notes text, attendee_ids _uuid DEFAULT '{}'::uuid[], status text NOT NULL DEFAULT 'scheduled'::text, brief_questions jsonb DEFAULT '[]'::jsonb, brief_answers jsonb DEFAULT '{}'::jsonb, brief_customized bool NOT NULL DEFAULT false, created_by uuid, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
 
 CREATE TABLE IF NOT EXISTS public.client_reports (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), messages int4 DEFAULT 0, num_posts int4 DEFAULT 0, num_reels int4 DEFAULT 0, num_stories int4 DEFAULT 0, num_photos int4 DEFAULT 0, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(), notes text, client_id uuid, report_month date NOT NULL, views int4 DEFAULT 0, interactions int4 DEFAULT 0);
 
@@ -103,6 +105,8 @@ ALTER TABLE public.client_ideas DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.client_messages DISABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.client_onboarding DISABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.client_meetings DISABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.client_reports DISABLE ROW LEVEL SECURITY;
 

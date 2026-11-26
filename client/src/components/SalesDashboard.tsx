@@ -1,10 +1,13 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { salesApi, attachmentsApi, usersApi, projectsApi, tasksApi, contractsApi, clientsApi } from '@/lib/api';
+import Link from 'next/link';
+import { salesApi, attachmentsApi, usersApi, projectsApi, tasksApi, contractsApi, clientsApi, clientMeetingsApi } from '@/lib/api';
 import { SalesDashboardData, Client, SalesCallLog, User, Project, Contract, Task } from '@/types';
+import { useAuth } from '@/lib/auth';
 import Modal from '@/components/Modal';
 import StageUpdateModal from '@/components/StageUpdateModal';
+import PreMeetingBriefModal from '@/components/onboarding/PreMeetingBriefModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -42,7 +45,9 @@ import {
   Clock,
   Mail,
   MapPin,
-  ExternalLink
+  ExternalLink,
+  ClipboardList,
+  FolderKanban
 } from 'lucide-react';
 
 function formatCurrency(amount: number, locale: string = 'en'): string {
@@ -73,8 +78,12 @@ interface SalesDashboardProps {
 }
 
 export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {}) {
+  const { user } = useAuth();
   const { t, locale } = useLanguage();
+  const canEditBriefQuestions = user?.role === 'owner' || user?.role === 'team_leader';
   const [data, setData] = useState<SalesDashboardData | null>(null);
+  const [activeBriefMeetingId, setActiveBriefMeetingId] = useState<string | null>(null);
+  const [openingMeetingBrief, setOpeningMeetingBrief] = useState(false);
   const [loading, setLoading] = useState(true);
   const [expandedLeads, setExpandedLeads] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'leads' | 'closed'>('leads');
@@ -1211,6 +1220,62 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                       <span>{t('sales.meeting')}: {formatCairoDateTime(detailDeal.meeting_date, locale, { dateStyle: 'medium', timeStyle: 'short' })}</span>
                     </div>
                   )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <Link href={`/dashboard/closed-clients/${detailDeal.id}/onboarding`}>
+                      <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1">
+                        <FolderKanban className="size-3.5 text-indigo-500" />
+                        {t('meetings.clientBriefBtn')}
+                      </Button>
+                    </Link>
+
+                    {(detailDeal.pipeline_stage === 'meeting_scheduled' || Boolean(detailDeal.meeting_date)) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={openingMeetingBrief}
+                        onClick={async () => {
+                          setOpeningMeetingBrief(true);
+                          try {
+                            const res = await clientMeetingsApi.list({ clientId: detailDeal.id });
+                            const existing =
+                              res.meetings.find((m) => m.status === 'scheduled') ||
+                              res.meetings[0];
+                            if (existing) {
+                              setActiveBriefMeetingId(existing.id);
+                              return;
+                            }
+                            const created = await clientMeetingsApi.create({
+                              client_id: detailDeal.id,
+                              title: `${detailDeal.company || detailDeal.name} — Meeting`,
+                              meeting_type: detailDeal.pipeline_stage === 'won' ? 'onboarding' : 'discovery',
+                              scheduled_at: detailDeal.meeting_date || new Date().toISOString(),
+                              location_or_link: detailDeal.meeting_notes || undefined,
+                              attendee_ids: detailDeal.meeting_attendees || [],
+                              prefill_from_client: true,
+                            });
+                            if (created.meeting?.id) {
+                              setActiveBriefMeetingId(created.meeting.id);
+                            }
+                          } catch (err: unknown) {
+                            alert(err instanceof Error ? err.message : 'Failed to open pre-meeting brief');
+                          } finally {
+                            setOpeningMeetingBrief(false);
+                          }
+                        }}
+                        className="h-7 text-xs gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                      >
+                        {openingMeetingBrief ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <ClipboardList className="size-3.5" />
+                        )}
+                        {canEditBriefQuestions
+                          ? t('meetings.prepareEditBriefBtn')
+                          : t('meetings.preMeetingBriefBtn')}
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Timeline of Logs */}
@@ -1488,6 +1553,13 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
             setDetailDeal(prev => prev ? ({ ...prev, pipeline_stage: stageModalTarget.stage as any }) : null);
           }
         }}
+      />
+
+      <PreMeetingBriefModal
+        isOpen={Boolean(activeBriefMeetingId)}
+        meetingId={activeBriefMeetingId}
+        onClose={() => setActiveBriefMeetingId(null)}
+        onSaved={() => fetchDashboard(true)}
       />
     </div>
   );

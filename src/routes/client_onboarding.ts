@@ -1,7 +1,30 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator } from '../middleware/roleCheck';
+import {
+  ownerOnly,
+  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+} from '../middleware/roleCheck';
+import {
+  decryptSocialCredentials,
+  encryptSocialCredentials,
+  hasAnySocialCredentials,
+} from '../lib/crypto';
+import {
+  canAccessSocialCredentials,
+  getSocialCredentialsAccessPolicy,
+  saveSocialCredentialsAccessPolicy,
+} from '../lib/credentialsAccess';
+import {
+  DEFAULT_BRIEF_QUESTIONS,
+  applyBriefAnswersToLegacyColumns,
+  buildMergedBriefAnswers,
+  getDefaultBriefQuestions,
+  mergeNewDefaultQuestions,
+  sanitizeBriefAnswers,
+  sanitizeBriefQuestions,
+  saveDefaultBriefQuestions,
+} from '../lib/briefQuestions';
 import multer from 'multer';
 
 const router = Router();
@@ -22,22 +45,151 @@ const STEP_KEY_MAP: Record<number, string> = {
   7: 'content_strategy',
 };
 
+/**
+ * Strip or decrypt social_credentials on an onboarding record based on caller permission.
+ */
+function canEditBriefQuestions(user: AuthRequest['user']): boolean {
+  return user?.role === 'owner' || user?.role === 'team_leader';
+}
+
+/**
+ * Resolve brief_questions & brief_answers on an onboarding response.
+ * Existing records without brief_questions fall back to built-in 13 defaults
+ * so global template edits only affect new clients unless explicitly synced.
+ */
+function prepareOnboardingResponse(
+  onboarding: Record<string, any>,
+  canView: boolean,
+  resolvedQuestions = Array.isArray(onboarding?.brief_questions) && onboarding.brief_questions.length > 0
+    ? sanitizeBriefQuestions(onboarding.brief_questions)
+    : DEFAULT_BRIEF_QUESTIONS.map((q) => ({ ...q }))
+) {
+  const sanitized: Record<string, any> = {
+    ...onboarding,
+    brief_questions: resolvedQuestions,
+    brief_answers: buildMergedBriefAnswers(onboarding, resolvedQuestions),
+  };
+  if (canView) {
+    sanitized.social_credentials = decryptSocialCredentials(onboarding?.social_credentials);
+  } else {
+    delete sanitized.social_credentials;
+  }
+  return sanitized;
+}
+
+// GET /api/client-onboarding/brief-template — Load global default Client Brief questions
+router.get(
+  '/brief-template',
+  authMiddleware,
+  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const questions = await getDefaultBriefQuestions();
+      res.json({
+        questions,
+        can_edit: canEditBriefQuestions(req.user),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed to load default brief questions' });
+    }
+  }
+);
+
+// PUT /api/client-onboarding/brief-template — Save global default Client Brief questions (owner or team_leader only)
+router.put(
+  '/brief-template',
+  authMiddleware,
+  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    if (!canEditBriefQuestions(req.user)) {
+      res.status(403).json({ error: 'Access denied. Only Owner and Team Leader can edit brief questions.' });
+      return;
+    }
+
+    try {
+      const questions = await saveDefaultBriefQuestions(req.body?.questions);
+      res.json({ questions });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Failed to save default brief questions' });
+    }
+  }
+);
+
+// POST /api/client-onboarding/brief-template/reset — Reset global default brief questions to built-in 13
+router.post(
+  '/brief-template/reset',
+  authMiddleware,
+  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    if (!canEditBriefQuestions(req.user)) {
+      res.status(403).json({ error: 'Access denied. Only Owner and Team Leader can reset brief questions.' });
+      return;
+    }
+
+    try {
+      const questions = await saveDefaultBriefQuestions(DEFAULT_BRIEF_QUESTIONS);
+      res.json({ questions });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed to reset default brief questions' });
+    }
+  }
+);
+
+// GET /api/client-onboarding/credentials-access — Check viewer permission (and return full policy to owner)
+router.get(
+  '/credentials-access',
+  authMiddleware,
+  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const policy = await getSocialCredentialsAccessPolicy();
+      const canView = canAccessSocialCredentials(req.user, policy);
+      res.json({
+        can_view: canView,
+        ...(req.user?.role === 'owner' ? { policy } : {}),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed to load credentials access policy' });
+    }
+  }
+);
+
+// PUT /api/client-onboarding/credentials-access — Configure who can see client FB/IG/TT passwords (owner only)
+router.put(
+  '/credentials-access',
+  authMiddleware,
+  ownerOnly,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const policy = await saveSocialCredentialsAccessPolicy(req.body);
+      res.json({ policy });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed to save credentials access policy' });
+    }
+  }
+);
+
 // GET /api/client-onboarding/:clientId
 router.get('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
   const clientId = req.params.clientId as string;
 
   try {
-    // 1. Fetch client info
-    const { data: client, error: clientErr } = await supabaseAdmin
-      .from('clients')
-      .select('*, sales_rep:profiles!clients_sales_rep_id_fkey(id, name)')
-      .eq('id', clientId)
-      .single();
+    // 1. Fetch client info & credentials access policy
+    const [{ data: client, error: clientErr }, policy] = await Promise.all([
+      supabaseAdmin
+        .from('clients')
+        .select('*, sales_rep:profiles!clients_sales_rep_id_fkey(id, name)')
+        .eq('id', clientId)
+        .single(),
+      getSocialCredentialsAccessPolicy(),
+    ]);
 
     if (clientErr || !client) {
       res.status(404).json({ error: 'Client not found' });
       return;
     }
+
+    const canView = canAccessSocialCredentials(req.user, policy);
 
     // 2. Fetch onboarding record
     let { data: onboarding, error: onboardingErr } = await supabaseAdmin
@@ -52,7 +204,10 @@ router.get('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManage
     }
 
     // If no onboarding record exists yet, create an initial default empty record
+    // using the current global default brief questions template.
+    let resolvedNewDefaults: ReturnType<typeof sanitizeBriefQuestions> | undefined;
     if (!onboarding) {
+      resolvedNewDefaults = await getDefaultBriefQuestions();
       const initialOverview = {
         business_name: client.company || client.name || '',
         email: client.email || '',
@@ -61,16 +216,33 @@ router.get('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManage
         company_status: client.status === 'active' ? 'Active Client' : 'Discovery',
       };
 
-      const { data: newOnboarding, error: createErr } = await supabaseAdmin
+      let { data: newOnboarding, error: createErr } = await supabaseAdmin
         .from('client_onboarding')
         .insert({
           client_id: clientId,
           current_step: 1,
           completed_steps: [],
           client_overview: initialOverview,
+          brief_questions: resolvedNewDefaults,
+          brief_answers: { q_business_name: initialOverview.business_name },
         })
         .select()
         .single();
+
+      if (createErr && (createErr.message?.includes('brief_questions') || createErr.message?.includes('brief_answers'))) {
+        const retryCreate = await supabaseAdmin
+          .from('client_onboarding')
+          .insert({
+            client_id: clientId,
+            current_step: 1,
+            completed_steps: [],
+            client_overview: initialOverview,
+          })
+          .select()
+          .single();
+        newOnboarding = retryCreate.data;
+        createErr = retryCreate.error;
+      }
 
       if (createErr) {
         res.status(500).json({ error: createErr.message });
@@ -79,7 +251,22 @@ router.get('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManage
       onboarding = newOnboarding;
     }
 
-    res.json({ client, onboarding });
+    // Load client meetings summary (gracefully empty if table not migrated yet)
+    const { data: meetingsData, error: meetingsErr } = await supabaseAdmin
+      .from('client_meetings')
+      .select('id, client_id, title, meeting_type, scheduled_at, location_or_link, notes, attendee_ids, status, brief_questions, brief_answers, brief_customized, created_at, updated_at')
+      .eq('client_id', clientId)
+      .order('scheduled_at', { ascending: false });
+
+    const meetings = !meetingsErr && Array.isArray(meetingsData) ? meetingsData : [];
+
+    res.json({
+      client,
+      onboarding: prepareOnboardingResponse(onboarding, canView, resolvedNewDefaults),
+      can_view_social_credentials: canView,
+      can_edit_brief_questions: canEditBriefQuestions(req.user),
+      meetings,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch client onboarding profile' });
   }
@@ -88,12 +275,67 @@ router.get('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManage
 // PUT /api/client-onboarding/:clientId — Upsert full or partial onboarding
 router.put('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
   const clientId = req.params.clientId as string;
-  const { current_step, completed_steps, client_overview, brand_assets, business_discovery, target_audience, competitor_analysis, social_media_audit, content_strategy } = req.body;
+  const {
+    current_step,
+    completed_steps,
+    client_overview,
+    brand_assets,
+    business_discovery,
+    target_audience,
+    competitor_analysis,
+    social_media_audit,
+    content_strategy,
+    social_credentials,
+    brief_questions,
+    brief_answers,
+  } = req.body;
 
   try {
+    const [{ data: existingOnboarding }, policy] = await Promise.all([
+      supabaseAdmin
+        .from('client_onboarding')
+        .select('*')
+        .eq('client_id', clientId)
+        .maybeSingle(),
+      getSocialCredentialsAccessPolicy(),
+    ]);
+
+    const canView = canAccessSocialCredentials(req.user, policy);
+    const canEditQuestions = canEditBriefQuestions(req.user);
+
+    const baseQuestions =
+      existingOnboarding &&
+      Array.isArray(existingOnboarding.brief_questions) &&
+      existingOnboarding.brief_questions.length > 0
+        ? sanitizeBriefQuestions(existingOnboarding.brief_questions)
+        : existingOnboarding
+          ? DEFAULT_BRIEF_QUESTIONS.map((q) => ({ ...q }))
+          : await getDefaultBriefQuestions();
+
+    let activeQuestions = baseQuestions;
+
     const updates: Record<string, any> = {
       updated_at: new Date().toISOString(),
     };
+
+    if (brief_questions !== undefined) {
+      const sanitizedIncomingQuestions = sanitizeBriefQuestions(brief_questions);
+      const questionsChanged =
+        JSON.stringify(sanitizedIncomingQuestions) !== JSON.stringify(baseQuestions);
+
+      if (questionsChanged) {
+        if (!canEditQuestions) {
+          res.status(403).json({
+            error: 'Access denied. Only Owner and Team Leader can edit client brief questions.',
+          });
+          return;
+        }
+        activeQuestions = sanitizedIncomingQuestions;
+        updates.brief_questions = sanitizedIncomingQuestions;
+      }
+    } else if (!existingOnboarding) {
+      updates.brief_questions = baseQuestions;
+    }
 
     if (current_step !== undefined) updates.current_step = current_step;
     if (completed_steps !== undefined) updates.completed_steps = completed_steps;
@@ -105,22 +347,197 @@ router.put('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManage
     if (social_media_audit !== undefined) updates.social_media_audit = social_media_audit;
     if (content_strategy !== undefined) updates.content_strategy = content_strategy;
 
-    const { data: onboarding, error } = await supabaseAdmin
+    if (brief_answers !== undefined) {
+      const sanitizedAnswers = sanitizeBriefAnswers(brief_answers);
+      updates.brief_answers = sanitizedAnswers;
+
+      const legacyPatch = applyBriefAnswersToLegacyColumns(
+        {
+          ...existingOnboarding,
+          ...(client_overview !== undefined ? { client_overview } : {}),
+          ...(business_discovery !== undefined ? { business_discovery } : {}),
+          ...(target_audience !== undefined ? { target_audience } : {}),
+          ...(competitor_analysis !== undefined ? { competitor_analysis } : {}),
+          ...(content_strategy !== undefined ? { content_strategy } : {}),
+        },
+        activeQuestions,
+        sanitizedAnswers
+      );
+      if (legacyPatch.client_overview !== undefined && client_overview === undefined) {
+        updates.client_overview = legacyPatch.client_overview;
+      }
+      if (legacyPatch.business_discovery !== undefined && business_discovery === undefined) {
+        updates.business_discovery = legacyPatch.business_discovery;
+      }
+      if (legacyPatch.target_audience !== undefined && target_audience === undefined) {
+        updates.target_audience = legacyPatch.target_audience;
+      }
+      if (legacyPatch.competitor_analysis !== undefined && competitor_analysis === undefined) {
+        updates.competitor_analysis = legacyPatch.competitor_analysis;
+      }
+      if (legacyPatch.content_strategy !== undefined && content_strategy === undefined) {
+        updates.content_strategy = legacyPatch.content_strategy;
+      }
+    }
+
+    const hasIncomingCredentials = hasAnySocialCredentials(social_credentials);
+    if (canView && social_credentials !== undefined) {
+      updates.social_credentials = encryptSocialCredentials(social_credentials);
+    }
+
+    let { data: onboarding, error } = await supabaseAdmin
       .from('client_onboarding')
       .upsert({ client_id: clientId, ...updates }, { onConflict: 'client_id' })
       .select()
       .single();
 
-    if (error) {
-      res.status(500).json({ error: error.message });
+    // Graceful fallback if social_credentials or brief_* columns have not been migrated yet
+    if (error && (error.message?.includes('social_credentials') || error.message?.includes('brief_questions') || error.message?.includes('brief_answers'))) {
+      if (error.message?.includes('social_credentials') && hasIncomingCredentials) {
+        res.status(500).json({
+          error: 'Database is missing the social_credentials column on client_onboarding. Run add_social_credentials_to_onboarding.sql in Supabase SQL Editor.',
+        });
+        return;
+      }
+      const fallbackUpdates = { ...updates };
+      if (error.message?.includes('social_credentials')) delete fallbackUpdates.social_credentials;
+      if (error.message?.includes('brief_questions')) delete fallbackUpdates.brief_questions;
+      if (error.message?.includes('brief_answers')) delete fallbackUpdates.brief_answers;
+
+      const retry = await supabaseAdmin
+        .from('client_onboarding')
+        .upsert({ client_id: clientId, ...fallbackUpdates }, { onConflict: 'client_id' })
+        .select()
+        .single();
+      onboarding = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !onboarding) {
+      res.status(500).json({ error: error?.message || 'Failed to save onboarding data' });
       return;
     }
 
-    res.json({ onboarding });
+    res.json({
+      onboarding: prepareOnboardingResponse(onboarding, canView, activeQuestions),
+      can_view_social_credentials: canView,
+      can_edit_brief_questions: canEditQuestions,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to save onboarding data' });
   }
 });
+
+// POST /api/client-onboarding/:clientId/brief-questions/sync-defaults — Pull newly added default questions into this client
+router.post(
+  '/:clientId/brief-questions/sync-defaults',
+  authMiddleware,
+  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    if (!canEditBriefQuestions(req.user)) {
+      res.status(403).json({
+        error: 'Access denied. Only Owner and Team Leader can edit client brief questions.',
+      });
+      return;
+    }
+
+    const clientId = req.params.clientId as string;
+
+    try {
+      const [{ data: current }, defaultQuestions, policy] = await Promise.all([
+        supabaseAdmin
+          .from('client_onboarding')
+          .select('*')
+          .eq('client_id', clientId)
+          .maybeSingle(),
+        getDefaultBriefQuestions(),
+        getSocialCredentialsAccessPolicy(),
+      ]);
+
+      const currentQuestions =
+        current && Array.isArray(current.brief_questions) && current.brief_questions.length > 0
+          ? sanitizeBriefQuestions(current.brief_questions)
+          : DEFAULT_BRIEF_QUESTIONS.map((q) => ({ ...q }));
+
+      const { merged, addedCount } = mergeNewDefaultQuestions(currentQuestions, defaultQuestions);
+
+      const { data: updated, error } = await supabaseAdmin
+        .from('client_onboarding')
+        .upsert(
+          {
+            client_id: clientId,
+            brief_questions: merged,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'client_id' }
+        )
+        .select()
+        .single();
+
+      if (error || !updated) {
+        res.status(500).json({ error: error?.message || 'Failed to sync default questions' });
+        return;
+      }
+
+      const canView = canAccessSocialCredentials(req.user, policy);
+      res.json({
+        onboarding: prepareOnboardingResponse(updated, canView, merged),
+        added_count: addedCount,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed to sync default questions' });
+    }
+  }
+);
+
+// POST /api/client-onboarding/:clientId/brief-questions/reset — Reset client's brief questions to current global default template (keeps answers)
+router.post(
+  '/:clientId/brief-questions/reset',
+  authMiddleware,
+  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    if (!canEditBriefQuestions(req.user)) {
+      res.status(403).json({
+        error: 'Access denied. Only Owner and Team Leader can reset client brief questions.',
+      });
+      return;
+    }
+
+    const clientId = req.params.clientId as string;
+
+    try {
+      const [defaultQuestions, policy] = await Promise.all([
+        getDefaultBriefQuestions(),
+        getSocialCredentialsAccessPolicy(),
+      ]);
+
+      const { data: updated, error } = await supabaseAdmin
+        .from('client_onboarding')
+        .upsert(
+          {
+            client_id: clientId,
+            brief_questions: defaultQuestions,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'client_id' }
+        )
+        .select()
+        .single();
+
+      if (error || !updated) {
+        res.status(500).json({ error: error?.message || 'Failed to reset client brief questions' });
+        return;
+      }
+
+      const canView = canAccessSocialCredentials(req.user, policy);
+      res.json({
+        onboarding: prepareOnboardingResponse(updated, canView, defaultQuestions),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed to reset client brief questions' });
+    }
+  }
+);
 
 // PUT /api/client-onboarding/:clientId/step/:stepNum — Update specific step
 router.put('/:clientId/step/:stepNum', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -137,6 +554,9 @@ router.put('/:clientId/step/:stepNum', authMiddleware, ownerOrSalesOrTeamLeaderO
   const { stepData, completedSteps, currentStep } = req.body;
 
   try {
+    const policy = await getSocialCredentialsAccessPolicy();
+    const canView = canAccessSocialCredentials(req.user, policy);
+
     // 1. Fetch current onboarding to merge steps
     const { data: current, error: fetchErr } = await supabaseAdmin
       .from('client_onboarding')
@@ -175,7 +595,10 @@ router.put('/:clientId/step/:stepNum', authMiddleware, ownerOrSalesOrTeamLeaderO
       return;
     }
 
-    res.json({ onboarding });
+    res.json({
+      onboarding: prepareOnboardingResponse(onboarding, canView),
+      can_view_social_credentials: canView,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to save step' });
   }

@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Client, User } from '@/types';
-import { salesApi, usersApi } from '@/lib/api';
+import { BriefQuestionItem, Client, User } from '@/types';
+import { useAuth } from '@/lib/auth';
+import { clientOnboardingApi, salesApi, usersApi } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
 import Modal from '@/components/Modal';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +12,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toCairoISOString, getCairoTodayString } from '@/lib/dateUtils';
-import { Calendar, Users, MapPin, Loader2, CheckCircle2, MessageSquare } from 'lucide-react';
+import BriefQuestionsEditor from '@/components/onboarding/BriefQuestionsEditor';
+import { FALLBACK_DEFAULT_BRIEF_QUESTIONS } from '@/components/onboarding/briefHelpers';
+import { Calendar, Users, MapPin, Loader2, CheckCircle2, MessageSquare, ClipboardList, Pencil } from 'lucide-react';
 
 interface StageUpdateModalProps {
   isOpen: boolean;
@@ -39,16 +42,29 @@ export default function StageUpdateModal({
   targetStage,
   onSuccess,
 }: StageUpdateModalProps) {
+  const { user } = useAuth();
   const { t, locale } = useLanguage();
+  const canEditBriefQuestions =
+    user?.role === 'owner' || user?.role === 'team_leader';
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   // Meeting specific fields
+  const [meetingTitle, setMeetingTitle] = useState('');
   const [meetingDate, setMeetingDate] = useState('');
   const [meetingAttendees, setMeetingAttendees] = useState<string[]>([]);
   const [meetingNotes, setMeetingNotes] = useState('');
   const [teamMembers, setTeamMembers] = useState<User[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
+
+  // Pre-meeting brief question customization (Owner & Team Leader only)
+  const [showBriefEditor, setShowBriefEditor] = useState(false);
+  const [loadingBriefQuestions, setLoadingBriefQuestions] = useState(false);
+  const [briefQuestions, setBriefQuestions] = useState<BriefQuestionItem[]>(
+    FALLBACK_DEFAULT_BRIEF_QUESTIONS
+  );
+  const [briefCustomized, setBriefCustomized] = useState(false);
 
   // Common log notes
   const [notes, setNotes] = useState('');
@@ -59,9 +75,12 @@ export default function StageUpdateModal({
     if (isOpen) {
       setErrorMsg('');
       setNotes('');
+      setMeetingTitle(client ? `${client.company || client.name} — Discovery Meeting` : '');
       setMeetingDate('');
       setMeetingAttendees([]);
       setMeetingNotes('');
+      setShowBriefEditor(false);
+      setBriefCustomized(false);
 
       if (isMeetingScheduled && teamMembers.length === 0) {
         setLoadingMembers(true);
@@ -72,8 +91,22 @@ export default function StageUpdateModal({
           .catch(() => {})
           .finally(() => setLoadingMembers(false));
       }
+
+      if (isMeetingScheduled && canEditBriefQuestions && client?.id) {
+        setLoadingBriefQuestions(true);
+        clientOnboardingApi
+          .get(client.id)
+          .then((res) => {
+            const qs = res.onboarding?.brief_questions;
+            setBriefQuestions(qs && qs.length > 0 ? qs : FALLBACK_DEFAULT_BRIEF_QUESTIONS);
+          })
+          .catch(() => {
+            setBriefQuestions(FALLBACK_DEFAULT_BRIEF_QUESTIONS);
+          })
+          .finally(() => setLoadingBriefQuestions(false));
+      }
     }
-  }, [isOpen, targetStage, isMeetingScheduled]);
+  }, [isOpen, targetStage, isMeetingScheduled, canEditBriefQuestions, client, teamMembers.length]);
 
   if (!isOpen || !client || !targetStage) return null;
 
@@ -98,8 +131,12 @@ export default function StageUpdateModal({
 
       if (isMeetingScheduled) {
         payload.meeting_date = toCairoISOString(meetingDate);
+        if (meetingTitle.trim()) payload.meeting_title = meetingTitle.trim();
         if (meetingAttendees.length > 0) payload.meeting_attendees = meetingAttendees;
         if (meetingNotes.trim()) payload.meeting_notes = meetingNotes.trim();
+        if (canEditBriefQuestions && briefCustomized) {
+          payload.brief_questions = briefQuestions;
+        }
       }
 
       await salesApi.logCall(client.id, payload);
@@ -117,9 +154,9 @@ export default function StageUpdateModal({
       isOpen={isOpen}
       onClose={onClose}
       title={`${stageInfo.icon} ${locale === 'ar' ? `تحديث المرحلة إلى: ${stageName}` : `Update Stage to: ${stageName}`}`}
-      maxWidth={isMeetingScheduled ? 560 : 480}
+      maxWidth={isMeetingScheduled ? (showBriefEditor ? 740 : 560) : 480}
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 max-h-[75vh] overflow-y-auto pr-1">
         {errorMsg && (
           <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs p-3 rounded-lg font-medium">
             {errorMsg}
@@ -146,20 +183,37 @@ export default function StageUpdateModal({
               {locale === 'ar' ? 'تفاصيل الاجتماع المجدول' : 'Scheduled Meeting Details'}
             </h4>
 
-            {/* Date & Time */}
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="meet-datetime" className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                📅 {locale === 'ar' ? 'تاريخ ووقت الاجتماع' : 'Meeting Date & Time'} *
-              </Label>
-              <Input
-                id="meet-datetime"
-                type="datetime-local"
-                min={`${getCairoTodayString()}T00:00`}
-                value={meetingDate}
-                onChange={e => setMeetingDate(e.target.value)}
-                required
-                className="h-9 text-xs bg-background"
-              />
+            {/* Title & Date */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="meet-title" className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                  {t('meetings.meetingTitleLabel')}
+                </Label>
+                <Input
+                  id="meet-title"
+                  type="text"
+                  value={meetingTitle}
+                  onChange={e => setMeetingTitle(e.target.value)}
+                  placeholder={t('meetings.meetingTitlePlaceholder')}
+                  className="h-9 text-xs bg-background"
+                />
+              </div>
+
+              {/* Date & Time */}
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="meet-datetime" className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                  📅 {locale === 'ar' ? 'تاريخ ووقت الاجتماع' : 'Meeting Date & Time'} *
+                </Label>
+                <Input
+                  id="meet-datetime"
+                  type="datetime-local"
+                  min={`${getCairoTodayString()}T00:00`}
+                  value={meetingDate}
+                  onChange={e => setMeetingDate(e.target.value)}
+                  required
+                  className="h-9 text-xs bg-background"
+                />
+              </div>
             </div>
 
             {/* Team Attendees Selection */}
@@ -212,6 +266,45 @@ export default function StageUpdateModal({
                 className="h-8 text-xs bg-background"
               />
             </div>
+
+            {canEditBriefQuestions && (
+              <div className="pt-2 border-t border-indigo-200/70 dark:border-indigo-900/50 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                    <ClipboardList className="size-3.5" />
+                    {t('meetings.customizeBeforeCreateLabel')}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowBriefEditor((prev) => !prev)}
+                    className="h-7 text-xs gap-1 bg-background"
+                  >
+                    <Pencil className="size-3" />
+                    {showBriefEditor ? t('meetings.hideQuestionEditor') : t('meetings.editQuestionsNow')}
+                  </Button>
+                </div>
+
+                {showBriefEditor && (
+                  loadingBriefQuestions ? (
+                    <div className="py-4 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="size-4 animate-spin" />
+                      {t('common.loading')}
+                    </div>
+                  ) : (
+                    <BriefQuestionsEditor
+                      questions={briefQuestions}
+                      onChange={(updated) => {
+                        setBriefQuestions(updated);
+                        setBriefCustomized(true);
+                      }}
+                      compact
+                    />
+                  )
+                )}
+              </div>
+            )}
           </div>
         )}
 

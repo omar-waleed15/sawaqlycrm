@@ -4,9 +4,10 @@ import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
-import { tasksApi, contractsApi, clientsApi, salesApi, contentsApi } from '@/lib/api';
-import { Task, Contract, Client, SalesCallLog, ContentItem } from '@/types';
+import { tasksApi, contractsApi, clientsApi, salesApi, contentsApi, clientMeetingsApi } from '@/lib/api';
+import { Task, Contract, Client, ClientMeeting, SalesCallLog, ContentItem } from '@/types';
 import Modal from '@/components/Modal';
+import PreMeetingBriefModal from '@/components/onboarding/PreMeetingBriefModal';
 import { PriorityBadge, StatusBadge } from '@/components/Badges';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,7 @@ import {
   Image as ImageIcon,
   MessageSquare,
   Sparkles,
+  FolderKanban,
 } from 'lucide-react';
 const getLocalDateString = (d: Date | string | number) => getCairoDateString(d);
 const getLocalMonthString = (d: Date) => {
@@ -79,7 +81,10 @@ export default function CalendarPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [clientMeetings, setClientMeetings] = useState<ClientMeeting[]>([]);
   const [contents, setContents] = useState<ContentItem[]>([]);
+  const [activeBriefMeetingId, setActiveBriefMeetingId] = useState<string | null>(null);
+  const [openingMeetingBrief, setOpeningMeetingBrief] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -129,6 +134,39 @@ export default function CalendarPage() {
   };
 
   const isOwner = user?.role === 'owner' || user?.role === 'sales';
+  const canViewMeetings = ['owner', 'sales', 'team_leader', 'account_manager'].includes(user?.role || '');
+  const canEditBriefQuestions = user?.role === 'owner' || user?.role === 'team_leader';
+
+  const handleOpenBriefForClient = async (targetClient: Client) => {
+    const existing =
+      clientMeetings.find((m) => m.client_id === targetClient.id && m.status === 'scheduled') ||
+      clientMeetings.find((m) => m.client_id === targetClient.id);
+    if (existing) {
+      setActiveBriefMeetingId(existing.id);
+      return;
+    }
+
+    setOpeningMeetingBrief(true);
+    try {
+      const res = await clientMeetingsApi.create({
+        client_id: targetClient.id,
+        title: `${targetClient.company || targetClient.name} — Meeting`,
+        meeting_type: targetClient.pipeline_stage === 'won' ? 'onboarding' : 'discovery',
+        scheduled_at: targetClient.meeting_date || new Date().toISOString(),
+        location_or_link: targetClient.meeting_notes || undefined,
+        attendee_ids: targetClient.meeting_attendees || [],
+        prefill_from_client: true,
+      });
+      if (res.meeting?.id) {
+        setClientMeetings((prev) => [res.meeting, ...prev]);
+        setActiveBriefMeetingId(res.meeting.id);
+      }
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to open pre-meeting brief');
+    } finally {
+      setOpeningMeetingBrief(false);
+    }
+  };
   const isTaskAdmin = user?.role === 'owner' || user?.role === 'team_leader' || user?.role === 'moderation' || user?.role === 'account_manager';
 
   const isTaskCompleted = (tTask: Task) => {
@@ -167,13 +205,17 @@ export default function CalendarPage() {
     const fetchContents = (!isExecutionMember)
       ? contentsApi.list()
       : Promise.resolve({ contents: [] as ContentItem[] });
+    const fetchClientMeetings = (user.role !== 'client' && !isExecutionMember)
+      ? clientMeetingsApi.list({ status: 'scheduled' }).catch(() => ({ meetings: [] as ClientMeeting[] }))
+      : Promise.resolve({ meetings: [] as ClientMeeting[] });
 
-    Promise.all([fetchTasks, fetchContracts, fetchClients, fetchContents])
-      .then(([tasksData, contractsData, clientsData, contentsData]) => {
+    Promise.all([fetchTasks, fetchContracts, fetchClients, fetchContents, fetchClientMeetings])
+      .then(([tasksData, contractsData, clientsData, contentsData, clientMeetingsData]) => {
         setTasks(tasksData.tasks || []);
         setContracts(contractsData.contracts || []);
         setClients(clientsData.clients || []);
         setContents(contentsData.contents || []);
+        setClientMeetings(clientMeetingsData.meetings || []);
         setError(null);
       })
       .catch(err => {
@@ -291,11 +333,11 @@ export default function CalendarPage() {
   };
 
   const eventsByDay = useMemo(() => {
-    const map: Record<string, { tasks: Task[]; payments: { contract: Contract; amount: number }[]; meetings: Client[]; targetSlots: any[]; contents: ContentItem[] }> = {};
+    const map: Record<string, { tasks: Task[]; payments: { contract: Contract; amount: number }[]; meetings: Client[]; scheduledMeetings: ClientMeeting[]; targetSlots: any[]; contents: ContentItem[] }> = {};
     
     calendarCells.forEach(cell => {
       const dateStr = getCairoDateString(cell.date);
-      map[dateStr] = { tasks: [], payments: [], meetings: [], targetSlots: [], contents: [] };
+      map[dateStr] = { tasks: [], payments: [], meetings: [], scheduledMeetings: [], targetSlots: [], contents: [] };
     });
 
     tasks.forEach(task => {
@@ -338,6 +380,17 @@ export default function CalendarPage() {
           const dateStr = getCairoDateString(client.meeting_date);
           if (map[dateStr]) {
             map[dateStr].meetings.push(client);
+          }
+        }
+      });
+    }
+
+    if (canViewMeetings) {
+      clientMeetings.forEach((cm) => {
+        if (cm.scheduled_at && cm.status === 'scheduled') {
+          const dateStr = getCairoDateString(cm.scheduled_at);
+          if (map[dateStr]) {
+            map[dateStr].scheduledMeetings.push(cm);
           }
         }
       });
@@ -462,7 +515,7 @@ export default function CalendarPage() {
     });
 
     return map;
-  }, [calendarCells, tasks, contracts, clients, contents, isOwner]);
+  }, [calendarCells, tasks, contracts, clients, clientMeetings, contents, isOwner, canViewMeetings]);
 
   // Compute month statistics
   const monthStats = useMemo(() => {
@@ -504,9 +557,9 @@ export default function CalendarPage() {
   }, [calendarCells, eventsByDay, isOwner, isTaskAdmin, user]);
 
   const selectedDayEvents = useMemo(() => {
-    if (!selectedDate) return { tasks: [], payments: [], meetings: [], targetSlots: [], contents: [] };
+    if (!selectedDate) return { tasks: [], payments: [], meetings: [], scheduledMeetings: [], targetSlots: [], contents: [] };
     const dateStr = getLocalDateString(selectedDate);
-    return eventsByDay[dateStr] || { tasks: [], payments: [], meetings: [], targetSlots: [], contents: [] };
+    return eventsByDay[dateStr] || { tasks: [], payments: [], meetings: [], scheduledMeetings: [], targetSlots: [], contents: [] };
   }, [selectedDate, eventsByDay]);
 
   const handleDayClick = (date: Date) => {
@@ -615,16 +668,18 @@ export default function CalendarPage() {
           <div className="grid grid-cols-7 grid-rows-5 bg-border gap-[1px]">
             {calendarCells.map((cell) => {
               const dateStr = getLocalDateString(cell.date);
-              const dayEvents = eventsByDay[dateStr] || { tasks: [], payments: [], meetings: [], targetSlots: [], contents: [] };
+              const dayEvents = eventsByDay[dateStr] || { tasks: [], payments: [], meetings: [], scheduledMeetings: [], targetSlots: [], contents: [] };
               const isToday = getCairoTodayString() === dateStr;
               
               const displayTasks = dayEvents.tasks.slice(0, isOwner ? 1 : 2);
               const displayPayments = isOwner ? dayEvents.payments.slice(0, 1) : [];
-              const displayMeetings = isOwner ? (dayEvents.meetings || []).slice(0, 1) : [];
+              const combinedMeetingsCount = (dayEvents.scheduledMeetings || []).length + (dayEvents.meetings || []).filter((m) => !(dayEvents.scheduledMeetings || []).some((sm) => sm.client_id === m.id)).length;
+              const displayMeetings = isOwner ? (dayEvents.meetings || []).filter((m) => !(dayEvents.scheduledMeetings || []).some((sm) => sm.client_id === m.id)).slice(0, 1) : [];
+              const displayScheduledMeetings = canViewMeetings ? (dayEvents.scheduledMeetings || []).slice(0, 1) : [];
               const displayTargetSlots = (dayEvents.targetSlots || []).slice(0, 1);
               const displayContents = (dayEvents.contents || []).slice(0, 1);
-              const totalItems = displayTasks.length + displayPayments.length + displayMeetings.length + displayTargetSlots.length + displayContents.length;
-              const actualTotal = dayEvents.tasks.length + dayEvents.payments.length + (dayEvents.meetings || []).length + (dayEvents.targetSlots || []).length + (dayEvents.contents || []).length;
+              const totalItems = displayTasks.length + displayPayments.length + displayMeetings.length + displayScheduledMeetings.length + displayTargetSlots.length + displayContents.length;
+              const actualTotal = dayEvents.tasks.length + dayEvents.payments.length + combinedMeetingsCount + (dayEvents.targetSlots || []).length + (dayEvents.contents || []).length;
               const hasMore = actualTotal > totalItems;
               const extraCount = actualTotal - totalItems;
 
@@ -670,6 +725,16 @@ export default function CalendarPage() {
                     })}
 
                     {/* Meetings */}
+                    {displayScheduledMeetings.map((cm) => (
+                      <div
+                        key={`sched-${cm.id}`}
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 truncate flex items-center gap-0.5"
+                        title={cm.title}
+                      >
+                        <Calendar className="size-2 shrink-0" />
+                        <span>🤝 {cm.client?.company || cm.client?.name || cm.title}</span>
+                      </div>
+                    ))}
                     {isOwner && displayMeetings.map(client => (
                       <div
                         key={`meet-${client.id}`}
@@ -774,7 +839,7 @@ export default function CalendarPage() {
                     {dayEvents.payments.length > 0 && (
                       <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
                     )}
-                    {dayEvents.meetings && dayEvents.meetings.length > 0 && (
+                    {((dayEvents.meetings && dayEvents.meetings.length > 0) || (dayEvents.scheduledMeetings && dayEvents.scheduledMeetings.length > 0)) && (
                       <span className="size-1.5 rounded-full bg-indigo-500 shrink-0" />
                     )}
                     {dayEvents.tasks.length > 0 && (
@@ -802,6 +867,7 @@ export default function CalendarPage() {
               const totalItems = dayEvents.tasks.length + 
                 (isOwner ? dayEvents.payments.length : 0) + 
                 (isOwner ? (dayEvents.meetings || []).length : 0) + 
+                (canViewMeetings ? (dayEvents.scheduledMeetings || []).length : 0) + 
                 (dayEvents.targetSlots || []).length + 
                 (dayEvents.contents || []).length;
               return totalItems > 0;
@@ -863,7 +929,22 @@ export default function CalendarPage() {
                     })}
 
                     {/* 2. Meetings */}
-                    {isOwner && dayEvents.meetings?.map(client => (
+                    {canViewMeetings && dayEvents.scheduledMeetings?.map(cm => (
+                      <div
+                        key={`agenda-sched-${cm.id}`}
+                        className="p-3 border border-indigo-100 rounded-lg bg-indigo-50/30 text-indigo-900 flex items-center gap-2 text-xs cursor-pointer hover:bg-indigo-50/60"
+                        onClick={() => handleDayClick(cell.date)}
+                      >
+                        <Calendar className="size-4 shrink-0 text-indigo-500" />
+                        <div>
+                          <span className="font-bold block">{cm.title}</span>
+                          <span className="text-[10px] text-indigo-700 block">
+                            {cm.client ? `${cm.client.name}${cm.client.company ? ` (${cm.client.company})` : ''}` : ''}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                    {isOwner && dayEvents.meetings?.filter((c) => !(dayEvents.scheduledMeetings || []).some((sm) => sm.client_id === c.id)).map(client => (
                       <div
                         key={`meet-${client.id}`}
                         className="p-3 border border-indigo-100 rounded-lg bg-indigo-50/30 text-indigo-900 flex items-center gap-2 text-xs cursor-pointer hover:bg-indigo-50/60"
@@ -1026,16 +1107,52 @@ export default function CalendarPage() {
               </div>
             )}
 
-            {/* Meetings Section (Owners / Sales) */}
-            {isOwner && (
+            {/* Meetings Section (Owners / Sales / TL / AM) */}
+            {(isOwner || canViewMeetings) && (
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 border-b pb-1.5">
-                  <Calendar className="size-3.5 text-indigo-500" /> {t('calendar.meetingsScheduled')} ({selectedDayEvents.meetings?.length || 0})
+                  <Calendar className="size-3.5 text-indigo-500" /> {t('calendar.meetingsScheduled')} ({(selectedDayEvents.meetings?.length || 0) + (selectedDayEvents.scheduledMeetings?.length || 0)})
                 </h3>
                 
+                {(selectedDayEvents.scheduledMeetings?.length || 0) > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {selectedDayEvents.scheduledMeetings.map((cm) => (
+                      <div key={cm.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-indigo-200/80 dark:border-indigo-900/50 bg-indigo-50/30 dark:bg-indigo-950/20">
+                        <div className="overflow-hidden flex-1 text-start">
+                          <h4 className="font-bold text-xs">{cm.title}</h4>
+                          <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground flex-wrap">
+                            {cm.client && (
+                              <span>{cm.client.company || cm.client.name}</span>
+                            )}
+                            <span>•</span>
+                            <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                              {t('calendar.timeLabel')} {formatCairoTime(cm.scheduled_at, locale)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => setActiveBriefMeetingId(cm.id)}
+                            className="h-7 text-xs font-semibold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                          >
+                            <ClipboardList className="size-3.5" />
+                            {canEditBriefQuestions
+                              ? t('meetings.prepareEditBriefBtn')
+                              : t('meetings.preMeetingBriefBtn')}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {selectedDayEvents.meetings && selectedDayEvents.meetings.length > 0 ? (
                   <div className="flex flex-col gap-2">
-                    {selectedDayEvents.meetings.map(client => (
+                    {selectedDayEvents.meetings
+                      .filter((client) => !(selectedDayEvents.scheduledMeetings || []).some((sm) => sm.client_id === client.id))
+                      .map(client => (
                       <div key={client.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border bg-card">
                         <div className="overflow-hidden flex-1 text-start">
                           <h4 className="font-bold text-xs">{t('calendar.meetingWith').replace('{name}', client.name)}</h4>
@@ -1057,20 +1174,34 @@ export default function CalendarPage() {
                             )}
                           </div>
                         </div>
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          onClick={() => handleViewLead(client.id)} 
-                          className="h-7 text-xs font-semibold shrink-0"
-                        >
-                          {t('calendar.viewLead')}
-                        </Button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={openingMeetingBrief}
+                            onClick={() => handleOpenBriefForClient(client)}
+                            className="h-7 text-xs font-semibold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                          >
+                            <ClipboardList className="size-3.5" />
+                            {canEditBriefQuestions
+                              ? t('meetings.prepareEditBriefBtn')
+                              : t('meetings.preMeetingBriefBtn')}
+                          </Button>
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            onClick={() => handleViewLead(client.id)} 
+                            className="h-7 text-xs font-semibold shrink-0"
+                          >
+                            {t('calendar.viewLead')}
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
-                ) : (
+                ) : (selectedDayEvents.scheduledMeetings?.length || 0) === 0 ? (
                   <p className="text-xs text-muted-foreground/60 italic py-2 pl-1 rtl:pr-1 rtl:pl-0 text-start">{t('calendar.noMeetings')}</p>
-                )}
+                ) : null}
               </div>
             )}
 
@@ -1323,18 +1454,41 @@ export default function CalendarPage() {
                 </div>
               )}
               {leadDetail.meeting_date && (
-                <div className="flex items-center gap-2.5 text-sm">
-                  <div className="size-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center text-indigo-600 shrink-0">
-                    <Calendar className="size-3.5" />
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{locale === 'ar' ? 'تاريخ الاجتماع' : 'Meeting Date'}</div>
-                    <span className="text-xs font-semibold text-foreground">
-                      {formatCairoDateTime(leadDetail.meeting_date, locale, { dateStyle: 'medium', timeStyle: 'short' })}
-                    </span>
+                <div className="flex items-center justify-between gap-2 text-sm flex-wrap">
+                  <div className="flex items-center gap-2.5">
+                    <div className="size-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center text-indigo-600 shrink-0">
+                      <Calendar className="size-3.5" />
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{locale === 'ar' ? 'تاريخ الاجتماع' : 'Meeting Date'}</div>
+                      <span className="text-xs font-semibold text-foreground">
+                        {formatCairoDateTime(leadDetail.meeting_date, locale, { dateStyle: 'medium', timeStyle: 'short' })}
+                      </span>
+                    </div>
                   </div>
                 </div>
               )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Link href={`/dashboard/closed-clients/${leadDetail.id}/onboarding`}>
+                  <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1">
+                    <FolderKanban className="size-3.5 text-indigo-500" />
+                    {t('meetings.clientBriefBtn')}
+                  </Button>
+                </Link>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={openingMeetingBrief}
+                  onClick={() => handleOpenBriefForClient(leadDetail)}
+                  className="h-7 text-xs gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                >
+                  <ClipboardList className="size-3.5" />
+                  {canEditBriefQuestions
+                    ? t('meetings.prepareEditBriefBtn')
+                    : t('meetings.preMeetingBriefBtn')}
+                </Button>
+              </div>
             </div>
 
             {/* Call Logs timeline */}
@@ -1406,6 +1560,12 @@ export default function CalendarPage() {
           </div>
         )}
       </Modal>
+
+      <PreMeetingBriefModal
+        isOpen={Boolean(activeBriefMeetingId)}
+        meetingId={activeBriefMeetingId}
+        onClose={() => setActiveBriefMeetingId(null)}
+      />
     </div>
   );
 }

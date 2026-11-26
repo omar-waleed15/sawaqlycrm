@@ -66,9 +66,9 @@ export default function MonthlyReportModal({
     if (isOpen) {
       setErrorMsg(null);
       if (existingReport) {
-        setPosts(String(existingReport.num_posts || autoCounts?.num_posts || 0));
-        setReels(String(existingReport.num_reels || autoCounts?.num_reels || 0));
-        setStories(String(existingReport.num_stories || autoCounts?.num_stories || 0));
+        setPosts(String(existingReport.num_posts ?? autoCounts?.num_posts ?? 0));
+        setReels(String(existingReport.num_reels ?? autoCounts?.num_reels ?? 0));
+        setStories(String(existingReport.num_stories ?? autoCounts?.num_stories ?? 0));
         setAdSpend(String(existingReport.ad_spend || 0));
         setRoas(String(existingReport.roas || 0));
         setNotes(existingReport.notes || '');

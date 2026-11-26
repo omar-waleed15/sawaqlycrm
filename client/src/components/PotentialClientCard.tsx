@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Client, SalesCallLog } from '@/types';
 import { useAuth } from '@/lib/auth';
-import { salesApi, clientsApi } from '@/lib/api';
+import { clientMeetingsApi, salesApi, clientsApi } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import StageUpdateModal from '@/components/StageUpdateModal';
+import PreMeetingBriefModal from '@/components/onboarding/PreMeetingBriefModal';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,6 +41,7 @@ import {
   User,
   CheckCircle2,
   FolderKanban,
+  ClipboardList,
 } from 'lucide-react';
 
 interface PotentialClientCardProps {
@@ -76,12 +79,17 @@ export default function PotentialClientCard({
   onUpdate,
 }: PotentialClientCardProps) {
   const { user } = useAuth();
+  const router = useRouter();
   const isAdmin = !!(user && ['owner', 'team_leader', 'account_manager'].includes(user.role));
+  const canEditQuestions =
+    user?.role === 'owner' || user?.role === 'team_leader';
 
   const [logs, setLogs] = useState<SalesCallLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [stageModalOpen, setStageModalOpen] = useState(false);
   const [pendingStage, setPendingStage] = useState<string | null>(null);
+  const [openingMeetingBrief, setOpeningMeetingBrief] = useState(false);
+  const [activeMeetingBriefId, setActiveMeetingBriefId] = useState<string | null>(null);
 
   const currentStage = client.pipeline_stage || 'new_lead';
   const stageCfg = PIPELINE_STAGE_CONFIG[currentStage] || PIPELINE_STAGE_CONFIG.new_lead;
@@ -111,6 +119,35 @@ export default function PotentialClientCard({
       onUpdate();
     } catch (err) {
       alert('Failed to update stage');
+    }
+  };
+
+  const handleOpenPreMeetingBrief = async () => {
+    setOpeningMeetingBrief(true);
+    try {
+      const res = await clientMeetingsApi.list({ clientId: client.id });
+      const existing =
+        res.meetings.find((m) => m.status === 'scheduled') || res.meetings[0];
+      if (existing) {
+        setActiveMeetingBriefId(existing.id);
+        return;
+      }
+      const created = await clientMeetingsApi.create({
+        client_id: client.id,
+        title: `${client.company || client.name} — Meeting`,
+        meeting_type: 'discovery',
+        scheduled_at: client.meeting_date || new Date().toISOString(),
+        location_or_link: client.meeting_notes || undefined,
+        attendee_ids: client.meeting_attendees || [],
+        prefill_from_client: true,
+      });
+      if (created.meeting?.id) {
+        setActiveMeetingBriefId(created.meeting.id);
+      }
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to open pre-meeting brief');
+    } finally {
+      setOpeningMeetingBrief(false);
     }
   };
 
@@ -248,20 +285,53 @@ export default function PotentialClientCard({
           </div>
         </div>
 
-        {/* Expand / Collapse Button & Close Won Action */}
-        <div className="flex items-center justify-between border-t border-border/60 pt-3.5 mt-1 gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onToggleExpand}
-            className="text-xs font-semibold text-muted-foreground hover:text-foreground shrink-0 h-8 px-2.5"
-          >
-            {isExpanded ? (
-              <><ChevronUp className="size-4 mr-1.5 rtl:ml-1.5 rtl:mr-0" /> {t('common.less') || 'Show Less'}</>
-            ) : (
-              <><ChevronDown className="size-4 mr-1.5 rtl:ml-1.5 rtl:mr-0" /> {t('common.more') || 'Show Logs & Activity'}</>
+        {/* Expand / Collapse Button, Brief Actions & Close Won Action */}
+        <div className="flex flex-wrap items-center justify-between border-t border-border/60 pt-3.5 mt-1 gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onToggleExpand}
+              className="text-xs font-semibold text-muted-foreground hover:text-foreground shrink-0 h-8 px-2.5"
+            >
+              {isExpanded ? (
+                <><ChevronUp className="size-4 mr-1.5 rtl:ml-1.5 rtl:mr-0" /> {t('common.less') || 'Show Less'}</>
+              ) : (
+                <><ChevronDown className="size-4 mr-1.5 rtl:ml-1.5 rtl:mr-0" /> {t('common.more') || 'Show Logs & Activity'}</>
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => router.push(`/dashboard/closed-clients/${client.id}/onboarding`)}
+              className="h-8 text-xs font-semibold gap-1 px-2.5 rounded-lg"
+            >
+              <FolderKanban className="size-3.5 text-indigo-500" />
+              {t('meetings.clientBriefBtn')}
+            </Button>
+
+            {(currentStage === 'meeting_scheduled' || Boolean(client.meeting_date)) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={openingMeetingBrief}
+                onClick={handleOpenPreMeetingBrief}
+                className="h-8 text-xs font-semibold gap-1 px-2.5 rounded-lg border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-300"
+              >
+                {openingMeetingBrief ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <ClipboardList className="size-3.5" />
+                )}
+                {canEditQuestions
+                  ? t('meetings.prepareEditBriefBtn')
+                  : t('meetings.preMeetingBriefBtn')}
+              </Button>
             )}
-          </Button>
+          </div>
 
           {!isAdmin && (
             <Button
@@ -337,6 +407,13 @@ export default function PotentialClientCard({
           fetchLogs();
           onUpdate();
         }}
+      />
+
+      <PreMeetingBriefModal
+        isOpen={Boolean(activeMeetingBriefId)}
+        meetingId={activeMeetingBriefId}
+        onClose={() => setActiveMeetingBriefId(null)}
+        onSaved={() => onUpdate()}
       />
     </Card>
   );
