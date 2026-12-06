@@ -6,17 +6,23 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
 const multer_1 = __importDefault(require("multer"));
 const deliverables_1 = require("../lib/deliverables");
 const report_deliverables_1 = require("../lib/report_deliverables");
 const router = (0, express_1.Router)();
+const closedClientsListAccess = (0, featureAccess_1.requireAnyFeature)(['closed_clients', 'content', 'reports', 'social', 'tasks', 'ideas']);
+const closedClientDetailAccess = (0, featureAccess_1.requireAnyFeature)(['closed_clients', 'closed_clients.tab.overview', 'closed_clients.onboarding']);
+const clientFaqAccess = (0, featureAccess_1.requireFeature)('closed_clients.tab.faq');
+const clientContentPlanAccess = (0, featureAccess_1.requireAnyFeature)(['closed_clients.content.calendar', 'closed_clients.tab.content', 'content']);
+const clientIdeasAccess = (0, featureAccess_1.requireAnyFeature)(['closed_clients', 'ideas']);
+const clientReportsAccess = (0, featureAccess_1.requireAnyFeature)(['closed_clients.tab.report', 'closed_clients.tab.overview', 'reports', 'reports.tab.custom']);
 const upload = (0, multer_1.default)({
     storage: multer_1.default.memoryStorage(),
     limits: { fileSize: 20 * 1024 * 1024 }, // 20MB limit
 });
 // ── List all won clients ─────────────────────────────────────────────────
-router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (_req, res) => {
+router.get('/', auth_1.authMiddleware, closedClientsListAccess, async (_req, res) => {
     try {
         const { data, error } = await supabase_1.supabaseAdmin
             .from('clients')
@@ -35,7 +41,7 @@ router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAcc
     }
 });
 // ── Get single won client ────────────────────────────────────────────────
-router.get('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.get('/:id', auth_1.authMiddleware, closedClientDetailAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const { data, error } = await supabase_1.supabaseAdmin
@@ -58,7 +64,7 @@ router.get('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOr
 // ═══════════════════════════════════════════════════════════════════════════
 // FAQ CRUD
 // ═══════════════════════════════════════════════════════════════════════════
-router.get('/:id/faq', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.get('/:id/faq', auth_1.authMiddleware, clientFaqAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const { data, error } = await supabase_1.supabaseAdmin
@@ -76,7 +82,7 @@ router.get('/:id/faq', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLead
         res.status(500).json({ error: 'Failed to fetch FAQ' });
     }
 });
-router.post('/:id/faq', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.post('/:id/faq', auth_1.authMiddleware, clientFaqAccess, async (req, res) => {
     const { id } = req.params;
     const { question, answer, sort_order } = req.body;
     if (!question || !answer) {
@@ -99,7 +105,7 @@ router.post('/:id/faq', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLea
         res.status(500).json({ error: 'Failed to create FAQ' });
     }
 });
-router.put('/:id/faq/:faqId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.put('/:id/faq/:faqId', auth_1.authMiddleware, clientFaqAccess, async (req, res) => {
     const { faqId } = req.params;
     const { question, answer, sort_order } = req.body;
     const updates = { updated_at: new Date().toISOString() };
@@ -126,7 +132,7 @@ router.put('/:id/faq/:faqId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrT
         res.status(500).json({ error: 'Failed to update FAQ' });
     }
 });
-router.delete('/:id/faq/:faqId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.delete('/:id/faq/:faqId', auth_1.authMiddleware, clientFaqAccess, async (req, res) => {
     const { faqId } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin.from('client_faq').delete().eq('id', faqId);
@@ -143,7 +149,7 @@ router.delete('/:id/faq/:faqId', auth_1.authMiddleware, roleCheck_1.ownerOrSales
 // ═══════════════════════════════════════════════════════════════════════════
 // CONTENT PLANS CRUD
 // ═══════════════════════════════════════════════════════════════════════════
-router.get('/:id/content-plans', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.get('/:id/content-plans', auth_1.authMiddleware, clientContentPlanAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const { data, error } = await supabase_1.supabaseAdmin
@@ -161,7 +167,7 @@ router.get('/:id/content-plans', auth_1.authMiddleware, roleCheck_1.ownerOrSales
         res.status(500).json({ error: 'Failed to fetch content plans' });
     }
 });
-router.post('/:id/content-plans', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.post('/:id/content-plans', auth_1.authMiddleware, clientContentPlanAccess, async (req, res) => {
     const { id } = req.params;
     const { title, description, content_type, status, scheduled_date, drive_link, notes } = req.body;
     if (!title) {
@@ -193,7 +199,7 @@ router.post('/:id/content-plans', auth_1.authMiddleware, roleCheck_1.ownerOrSale
         res.status(500).json({ error: 'Failed to create content plan' });
     }
 });
-router.put('/:id/content-plans/:planId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.put('/:id/content-plans/:planId', auth_1.authMiddleware, clientContentPlanAccess, async (req, res) => {
     const { planId } = req.params;
     const { title, description, content_type, status, scheduled_date, drive_link, notes } = req.body;
     const updates = { updated_at: new Date().toISOString() };
@@ -228,7 +234,7 @@ router.put('/:id/content-plans/:planId', auth_1.authMiddleware, roleCheck_1.owne
         res.status(500).json({ error: 'Failed to update content plan' });
     }
 });
-router.delete('/:id/content-plans/:planId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.delete('/:id/content-plans/:planId', auth_1.authMiddleware, clientContentPlanAccess, async (req, res) => {
     const { planId } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin.from('client_content_plans').delete().eq('id', planId);
@@ -245,7 +251,7 @@ router.delete('/:id/content-plans/:planId', auth_1.authMiddleware, roleCheck_1.o
 // ═══════════════════════════════════════════════════════════════════════════
 // IDEAS CRUD
 // ═══════════════════════════════════════════════════════════════════════════
-router.get('/:id/ideas', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.get('/:id/ideas', auth_1.authMiddleware, clientIdeasAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const { data, error } = await supabase_1.supabaseAdmin
@@ -263,7 +269,7 @@ router.get('/:id/ideas', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLe
         res.status(500).json({ error: 'Failed to fetch ideas' });
     }
 });
-router.post('/:id/ideas', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.post('/:id/ideas', auth_1.authMiddleware, clientIdeasAccess, async (req, res) => {
     const { id } = req.params;
     const { title, description, color, status, drive_link, attachment_url, attachment_name } = req.body;
     if (!title) {
@@ -295,7 +301,7 @@ router.post('/:id/ideas', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamL
         res.status(500).json({ error: 'Failed to create idea' });
     }
 });
-router.put('/:id/ideas/:ideaId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.put('/:id/ideas/:ideaId', auth_1.authMiddleware, clientIdeasAccess, async (req, res) => {
     const { ideaId } = req.params;
     const { title, description, color, status, drive_link, attachment_url, attachment_name } = req.body;
     const updates = { updated_at: new Date().toISOString() };
@@ -331,7 +337,7 @@ router.put('/:id/ideas/:ideaId', auth_1.authMiddleware, roleCheck_1.ownerOrSales
     }
 });
 // POST /api/closed-clients/:id/ideas/upload — Upload attachment for idea
-router.post('/:id/ideas/upload', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, upload.single('file'), async (req, res) => {
+router.post('/:id/ideas/upload', auth_1.authMiddleware, clientIdeasAccess, upload.single('file'), async (req, res) => {
     const { id } = req.params;
     if (!req.file) {
         res.status(400).json({ error: 'No file provided' });
@@ -364,7 +370,7 @@ router.post('/:id/ideas/upload', auth_1.authMiddleware, roleCheck_1.ownerOrSales
         res.status(500).json({ error: 'Failed to upload idea attachment' });
     }
 });
-router.delete('/:id/ideas/:ideaId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.delete('/:id/ideas/:ideaId', auth_1.authMiddleware, clientIdeasAccess, async (req, res) => {
     const { ideaId } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin.from('client_ideas').delete().eq('id', ideaId);
@@ -382,7 +388,7 @@ router.delete('/:id/ideas/:ideaId', auth_1.authMiddleware, roleCheck_1.ownerOrSa
 // REPORTS CRUD
 // ═══════════════════════════════════════════════════════════════════════════
 // GET /api/closed-clients/:id/reports/monthly-counts — Get real-time Content Hub counts for a specific month
-router.get('/:id/reports/monthly-counts', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.get('/:id/reports/monthly-counts', auth_1.authMiddleware, clientReportsAccess, async (req, res) => {
     const clientId = String(req.params.id);
     const month = String(req.query.month || new Date().toISOString().substring(0, 7));
     try {
@@ -393,7 +399,7 @@ router.get('/:id/reports/monthly-counts', auth_1.authMiddleware, roleCheck_1.own
         res.status(500).json({ error: 'Failed to calculate monthly content counts' });
     }
 });
-router.get('/:id/reports', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.get('/:id/reports', auth_1.authMiddleware, clientReportsAccess, async (req, res) => {
     const clientId = String(req.params.id);
     try {
         const { data, error } = await supabase_1.supabaseAdmin
@@ -423,7 +429,7 @@ router.get('/:id/reports', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeam
         res.status(500).json({ error: 'Failed to fetch reports' });
     }
 });
-router.post('/:id/reports', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.post('/:id/reports', auth_1.authMiddleware, clientReportsAccess, async (req, res) => {
     const clientId = String(req.params.id);
     const { report_month, views, interactions, messages, num_posts, num_reels, num_stories, num_photos, notes } = req.body;
     if (!report_month) {
@@ -464,7 +470,7 @@ router.post('/:id/reports', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTea
         res.status(500).json({ error: 'Failed to create report' });
     }
 });
-router.put('/:id/reports/:reportId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.put('/:id/reports/:reportId', auth_1.authMiddleware, clientReportsAccess, async (req, res) => {
     const { reportId } = req.params;
     const { report_month, views, interactions, messages, num_posts, num_reels, num_stories, num_photos, notes } = req.body;
     const updates = { updated_at: new Date().toISOString() };
@@ -503,7 +509,7 @@ router.put('/:id/reports/:reportId', auth_1.authMiddleware, roleCheck_1.ownerOrS
         res.status(500).json({ error: 'Failed to update report' });
     }
 });
-router.delete('/:id/reports/:reportId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.delete('/:id/reports/:reportId', auth_1.authMiddleware, clientReportsAccess, async (req, res) => {
     const { reportId } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin.from('client_reports').delete().eq('id', reportId);

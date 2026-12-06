@@ -7,6 +7,8 @@ const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
 const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
+const featureAccess_2 = require("../lib/featureAccess");
 const crypto_1 = require("../lib/crypto");
 const credentialsAccess_1 = require("../lib/credentialsAccess");
 const briefQuestions_1 = require("../lib/briefQuestions");
@@ -53,23 +55,25 @@ function prepareOnboardingResponse(onboarding, canView, resolvedQuestions = Arra
     }
     return sanitized;
 }
+const onboardingAccess = (0, featureAccess_1.requireAnyFeature)(['closed_clients.onboarding', 'clients']);
+const briefTemplateReadAccess = (0, featureAccess_1.requireAnyFeature)(['closed_clients.onboarding', 'settings.tab.agency', 'calendar', 'sales_calendar']);
 // GET /api/client-onboarding/brief-template — Load global default Client Brief questions
-router.get('/brief-template', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.get('/brief-template', auth_1.authMiddleware, briefTemplateReadAccess, async (req, res) => {
     try {
         const questions = await (0, briefQuestions_1.getDefaultBriefQuestions)();
         res.json({
             questions,
-            can_edit: canEditBriefQuestions(req.user),
+            can_edit: canEditBriefQuestions(req.user) || (await (0, featureAccess_2.isFeatureEnabledForUser)(req.user, 'settings.tab.agency')),
         });
     }
     catch (err) {
         res.status(500).json({ error: err.message || 'Failed to load default brief questions' });
     }
 });
-// PUT /api/client-onboarding/brief-template — Save global default Client Brief questions (owner or team_leader only)
-router.put('/brief-template', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
-    if (!canEditBriefQuestions(req.user)) {
-        res.status(403).json({ error: 'Access denied. Only Owner and Team Leader can edit brief questions.' });
+// PUT /api/client-onboarding/brief-template — Save global default Client Brief questions
+router.put('/brief-template', auth_1.authMiddleware, briefTemplateReadAccess, async (req, res) => {
+    if (!canEditBriefQuestions(req.user) && !(await (0, featureAccess_2.isFeatureEnabledForUser)(req.user, 'settings.tab.agency'))) {
+        res.status(403).json({ error: 'Access denied. Agency Settings access required to edit brief questions.' });
         return;
     }
     try {
@@ -81,9 +85,9 @@ router.put('/brief-template', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrT
     }
 });
 // POST /api/client-onboarding/brief-template/reset — Reset global default brief questions to built-in 13
-router.post('/brief-template/reset', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
-    if (!canEditBriefQuestions(req.user)) {
-        res.status(403).json({ error: 'Access denied. Only Owner and Team Leader can reset brief questions.' });
+router.post('/brief-template/reset', auth_1.authMiddleware, briefTemplateReadAccess, async (req, res) => {
+    if (!canEditBriefQuestions(req.user) && !(await (0, featureAccess_2.isFeatureEnabledForUser)(req.user, 'settings.tab.agency'))) {
+        res.status(403).json({ error: 'Access denied. Agency Settings access required to reset brief questions.' });
         return;
     }
     try {
@@ -95,7 +99,7 @@ router.post('/brief-template/reset', auth_1.authMiddleware, roleCheck_1.ownerOrS
     }
 });
 // GET /api/client-onboarding/credentials-access — Check viewer permission (and return full policy to owner)
-router.get('/credentials-access', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.get('/credentials-access', auth_1.authMiddleware, onboardingAccess, async (req, res) => {
     try {
         const policy = await (0, credentialsAccess_1.getSocialCredentialsAccessPolicy)();
         const canView = (0, credentialsAccess_1.canAccessSocialCredentials)(req.user, policy);
@@ -119,7 +123,7 @@ router.put('/credentials-access', auth_1.authMiddleware, roleCheck_1.ownerOnly, 
     }
 });
 // GET /api/client-onboarding/:clientId
-router.get('/:clientId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.get('/:clientId', auth_1.authMiddleware, onboardingAccess, async (req, res) => {
     const clientId = req.params.clientId;
     try {
         // 1. Fetch client info & credentials access policy
@@ -210,7 +214,7 @@ router.get('/:clientId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLe
     }
 });
 // PUT /api/client-onboarding/:clientId — Upsert full or partial onboarding
-router.put('/:clientId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.put('/:clientId', auth_1.authMiddleware, onboardingAccess, async (req, res) => {
     const clientId = req.params.clientId;
     const { current_step, completed_steps, client_overview, brand_assets, business_discovery, target_audience, competitor_analysis, social_media_audit, content_strategy, social_credentials, brief_questions, brief_answers, } = req.body;
     try {
@@ -344,7 +348,7 @@ router.put('/:clientId', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLe
     }
 });
 // POST /api/client-onboarding/:clientId/brief-questions/sync-defaults — Pull newly added default questions into this client
-router.post('/:clientId/brief-questions/sync-defaults', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.post('/:clientId/brief-questions/sync-defaults', auth_1.authMiddleware, onboardingAccess, async (req, res) => {
     if (!canEditBriefQuestions(req.user)) {
         res.status(403).json({
             error: 'Access denied. Only Owner and Team Leader can edit client brief questions.',
@@ -390,7 +394,7 @@ router.post('/:clientId/brief-questions/sync-defaults', auth_1.authMiddleware, r
     }
 });
 // POST /api/client-onboarding/:clientId/brief-questions/reset — Reset client's brief questions to current global default template (keeps answers)
-router.post('/:clientId/brief-questions/reset', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.post('/:clientId/brief-questions/reset', auth_1.authMiddleware, onboardingAccess, async (req, res) => {
     if (!canEditBriefQuestions(req.user)) {
         res.status(403).json({
             error: 'Access denied. Only Owner and Team Leader can reset client brief questions.',
@@ -426,7 +430,7 @@ router.post('/:clientId/brief-questions/reset', auth_1.authMiddleware, roleCheck
     }
 });
 // PUT /api/client-onboarding/:clientId/step/:stepNum — Update specific step
-router.put('/:clientId/step/:stepNum', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.put('/:clientId/step/:stepNum', auth_1.authMiddleware, onboardingAccess, async (req, res) => {
     const clientId = req.params.clientId;
     const stepNum = req.params.stepNum;
     const stepNumber = parseInt(stepNum, 10);
@@ -482,7 +486,7 @@ router.put('/:clientId/step/:stepNum', auth_1.authMiddleware, roleCheck_1.ownerO
     }
 });
 // POST /api/client-onboarding/:clientId/upload — Upload asset file
-router.post('/:clientId/upload', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, upload.single('file'), async (req, res) => {
+router.post('/:clientId/upload', auth_1.authMiddleware, onboardingAccess, upload.single('file'), async (req, res) => {
     const clientId = req.params.clientId;
     const category = (req.body.category || 'general').toLowerCase().replace(/[^a-z0-9_]/g, '_');
     if (!req.file) {
@@ -525,7 +529,7 @@ router.post('/:clientId/upload', auth_1.authMiddleware, roleCheck_1.ownerOrSales
     }
 });
 // DELETE /api/client-onboarding/:clientId/upload — Delete asset file
-router.delete('/:clientId/upload', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.delete('/:clientId/upload', auth_1.authMiddleware, onboardingAccess, async (req, res) => {
     const { storage_path } = req.body;
     if (!storage_path) {
         res.status(400).json({ error: 'storage_path is required' });

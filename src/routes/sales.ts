@@ -1,7 +1,8 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOnly, ownerOrSales } from '../middleware/roleCheck';
+import { ownerOnly } from '../middleware/roleCheck';
+import { requireAnyFeature } from '../middleware/featureAccess';
 import {
   DEFAULT_BRIEF_QUESTIONS,
   buildMergedBriefAnswers,
@@ -11,9 +12,10 @@ import {
 } from '../lib/briefQuestions';
 
 const router = Router();
+const salesFeatureAccess = requireAnyFeature(['dashboard.sales_panel', 'clients', 'sales_calendar', 'calendar']);
 
 // GET /api/sales/dashboard — Fetch personal sales stats, targets, call logs, phone list, historical deals
-router.get('/dashboard', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/dashboard', authMiddleware, salesFeatureAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const isOwner = req.user!.role === 'owner' || req.user!.role === 'team_leader';
   let userId = req.user!.id;
   const filterUserId = req.query.userId && typeof req.query.userId === 'string' ? req.query.userId : null;
@@ -189,7 +191,7 @@ router.get('/target/:userId/:month', authMiddleware, async (req: AuthRequest, re
 });
 
 // POST /api/sales/leads — Add a new prospective lead / deal (owner or sales)
-router.post('/leads', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/leads', authMiddleware, salesFeatureAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const body = req.body;
   const salesRepId = req.user!.id;
 
@@ -262,7 +264,7 @@ router.post('/leads', authMiddleware, ownerOrSales, async (req: AuthRequest, res
 });
 
 // GET /api/sales/leads/:leadId — Get a single lead with their details and call logs (owner or sales)
-router.get('/leads/:leadId', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/leads/:leadId', authMiddleware, salesFeatureAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { leadId } = req.params;
   const salesRepId = req.user!.id;
 
@@ -308,7 +310,7 @@ function parseCairoTimeToISO(dateStr?: string | null): string | null {
 }
 
 // POST /api/sales/leads/:leadId/calls — Log a call outcome and comments (owner or sales)
-router.post('/leads/:leadId/calls', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/leads/:leadId/calls', authMiddleware, salesFeatureAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { leadId } = req.params;
   const { notes, outcome, meeting_date, meeting_attendees, meeting_notes, meeting_title, brief_questions, brief_answers } = req.body;
   const salesRepId = req.user!.id;
@@ -499,7 +501,7 @@ router.post('/leads/:leadId/calls', authMiddleware, ownerOrSales, async (req: Au
 });
 
 // POST /api/sales/leads/:leadId/close-won — Close a deal (contract creation is optional)
-router.post('/leads/:leadId/close-won', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/leads/:leadId/close-won', authMiddleware, salesFeatureAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { leadId } = req.params;
   const { name, amount, is_recurring, billing_cycle, start_date, renewal_date, tasks } = req.body;
   const salesRepId = req.user!.id;
@@ -609,7 +611,7 @@ router.post('/leads/:leadId/close-won', authMiddleware, ownerOrSales, async (req
 });
 
 // GET /api/sales/calendar-events — Fetch meetings, call logs, contracts for Sales Calendar
-router.get('/calendar-events', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/calendar-events', authMiddleware, salesFeatureAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const isOwner = req.user!.role === 'owner' || req.user!.role === 'team_leader';
     let targetUserId = req.user!.id;

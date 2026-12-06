@@ -37,13 +37,6 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
 
   const { t, locale } = useLanguage();
 
-  // Navigation Guard
-  useEffect(() => {
-    if (user && !['owner', 'team_leader', 'sales', 'account_manager', 'moderation', 'content_creator'].includes(user.role)) {
-      router.replace('/dashboard/closed-clients');
-    }
-  }, [user, router]);
-
   const [activeClientId, setActiveClientId] = useState<string>(initialParamId);
 
   const [loading, setLoading] = useState(true);

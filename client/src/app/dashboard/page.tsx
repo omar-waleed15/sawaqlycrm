@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
+import { useFeatureAccess } from '@/lib/featureAccess';
 import { tasksApi, contractsApi } from '@/lib/api';
 import { DashboardStats, Task, FinanceStats } from '@/types';
 import TaskCard from '@/components/TaskCard';
@@ -43,10 +44,11 @@ function formatCurrency(amount: number, locale: string): string {
 export default function DashboardPage() {
   const { user } = useAuth();
   const { t, locale } = useLanguage();
+  const { hasFeature } = useFeatureAccess();
   
   const isOwner = user?.role === 'owner';
   const isTeamLeader = user?.role === 'team_leader';
-  const isSales = user?.role === 'sales';
+  const isSales = !isOwner && hasFeature('dashboard.sales_panel');
   const isDeveloper = user?.role === 'developer';
   const isGraphicDesigner = user?.role === 'graphic_designer';
   const isVideoEditor = user?.role === 'video_editor';
@@ -56,9 +58,12 @@ export default function DashboardPage() {
   const isAccountManager = user?.role === 'account_manager';
   const isContentCreator = user?.role === 'content_creator' || user?.role === 'content_creator_intern';
 
-  const showFinanceAndClients = isOwner || isSales;
-  const showTasks = isOwner || isTeamLeader || isMember || isModerator || isAccountManager || isContentCreator;
+  const showFinanceAndClients = hasFeature('dashboard.overview_finance');
+  const showTasks = hasFeature('dashboard.overview_tasks');
   const isTaskAdmin = isOwner || isTeamLeader || isModerator || isAccountManager;
+  const canCreateTasks = hasFeature('tasks.action.manage');
+  const canViewFinancePage = hasFeature('finance');
+  const canViewTasksPage = hasFeature('tasks');
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [allTasks, setAllTasks] = useState<Task[]>([]);
@@ -193,7 +198,7 @@ export default function DashboardPage() {
           </h1>
           <p className="page-header-subtitle">{today}</p>
         </div>
-        {isTaskAdmin && (
+        {canCreateTasks && (
           <Link href="/dashboard/tasks/create" className={cn(buttonVariants({ variant: "default" }), "gap-1 shrink-0")}>
             <Plus className="size-4" /> {t('tasks.createTask')}
           </Link>
@@ -511,9 +516,11 @@ export default function DashboardPage() {
                     </CardTitle>
                     <CardDescription className="text-xs mt-0.5">{t('dashboard.revenueBillingDesc')}</CardDescription>
                   </div>
-                  <Link href="/dashboard/finance" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 text-xs font-semibold gap-1 text-[#1D61E7] hover:text-[#1553c7]")}>
-                    {t('dashboard.viewAll')} <ArrowRight className="size-3.5" />
-                  </Link>
+                  {canViewFinancePage && (
+                    <Link href="/dashboard/finance" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 text-xs font-semibold gap-1 text-[#1D61E7] hover:text-[#1553c7]")}>
+                      {t('dashboard.viewAll')} <ArrowRight className="size-3.5" />
+                    </Link>
+                  )}
                 </CardHeader>
 
                 <CardContent className="pt-5 flex flex-col gap-6">
@@ -563,7 +570,9 @@ export default function DashboardPage() {
                               {t('dashboard.renewingSoon', { count: financeStats.upcomingRenewalsCount })}
                             </span>
                           </div>
-                          <Link href="/dashboard/finance" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-7 text-[11px] font-bold py-1 px-3 shrink-0")}>{t('dashboard.review')}</Link>
+                          {canViewFinancePage && (
+                            <Link href="/dashboard/finance" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-7 text-[11px] font-bold py-1 px-3 shrink-0")}>{t('dashboard.review')}</Link>
+                          )}
                         </div>
                       ) : (
                         <div className="flex items-center gap-2 p-3 border border-l-4 border-l-[#1D61E7] bg-[#1D61E7]/5 rounded-lg text-[#1D61E7]">
@@ -580,7 +589,7 @@ export default function DashboardPage() {
                 </CardContent>
               </Card>
             </div>
-          ) : (
+          ) : showTasks ? (
             // TEAM LEADER / MEMBER DETAILS VIEW
             <div className="w-full">
               <Card className="hover:shadow-md transition-shadow">
@@ -591,9 +600,11 @@ export default function DashboardPage() {
                     </CardTitle>
                     <CardDescription className="text-xs mt-0.5">{t('dashboard.actionablePrioritiesDesc')}</CardDescription>
                   </div>
-                  <Link href="/dashboard/tasks" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 text-xs font-semibold gap-1 text-[#1D61E7] hover:text-[#1553c7]")}>
-                    {t('tasks.title')} <ArrowRight className="size-3.5" />
-                  </Link>
+                  {canViewTasksPage && (
+                    <Link href="/dashboard/tasks" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 text-xs font-semibold gap-1 text-[#1D61E7] hover:text-[#1553c7]")}>
+                      {t('tasks.title')} <ArrowRight className="size-3.5" />
+                    </Link>
+                  )}
                 </CardHeader>
                 
                 <CardContent className="pt-5">
@@ -620,7 +631,7 @@ export default function DashboardPage() {
                 </CardContent>
               </Card>
             </div>
-          )}
+          ) : null}
         </div>
       )}
       {/* MY ASSIGNED TASKS (For Admins/TLs/Management who have tasks assigned to them) */}
@@ -655,9 +666,11 @@ export default function DashboardPage() {
             <h2 className="text-base font-bold text-foreground">
               {isTaskAdmin ? t('dashboard.recentTeamActivity') : t('dashboard.myRecentTasks')}
             </h2>
-            <Link href="/dashboard/tasks" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 text-xs font-semibold")}>
-              {t('dashboard.viewAllTasks')} {locale === 'ar' ? '←' : '→'}
-            </Link>
+            {canViewTasksPage && (
+              <Link href="/dashboard/tasks" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 text-xs font-semibold")}>
+                {t('dashboard.viewAllTasks')} {locale === 'ar' ? '←' : '→'}
+              </Link>
+            )}
           </div>
 
           {recentTasks.length > 0 ? (
@@ -680,7 +693,7 @@ export default function DashboardPage() {
               <p className="text-xs text-muted-foreground max-w-sm mb-4">
                 {isTaskAdmin ? t('dashboard.adminNoTasksDescLong') : t('dashboard.memberNoTasksDescLong')}
               </p>
-              {isTaskAdmin && (
+              {canCreateTasks && (
                 <Link href="/dashboard/tasks/create" className={buttonVariants({ variant: "default", size: "sm" })}>{t('dashboard.createFirst')}</Link>
               )}
             </Card>

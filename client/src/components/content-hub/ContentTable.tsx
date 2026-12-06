@@ -43,6 +43,8 @@ interface ContentTableProps {
   items: ContentItem[];
   onEdit?: (item: ContentItem) => void;
   onDelete?: (id: string) => void;
+  onPublishNow?: (item: ContentItem) => void;
+  onCancelSchedule?: (item: ContentItem) => void;
   showClientColumn?: boolean;
   canManage?: boolean;
 }
@@ -77,6 +79,8 @@ export function ContentTable({
   items,
   onEdit,
   onDelete,
+  onPublishNow,
+  onCancelSchedule,
   showClientColumn = true,
   canManage = true,
 }: ContentTableProps) {
@@ -349,10 +353,45 @@ export function ContentTable({
                     </TableCell>
 
                     <TableCell className="py-2 px-2.5 font-mono text-slate-600 dark:text-slate-400 text-[10px] font-bold">
-                      {item.scheduled_date
-                        ? formatCairoDateTime(item.scheduled_date, locale)
-                        : <span className="text-slate-400 italic text-[10px] font-light">—</span>
-                      }
+                      <div className="space-y-1">
+                        <div>
+                          {item.scheduled_date
+                            ? formatCairoDateTime(item.scheduled_date, locale)
+                            : <span className="text-slate-400 italic text-[10px] font-light">—</span>
+                          }
+                        </div>
+                        {item.publish_status && (
+                          <div className="flex flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                            <Badge
+                              variant={
+                                item.publish_status === 'error'
+                                  ? 'destructive'
+                                  : item.publish_status === 'published'
+                                    ? 'default'
+                                    : 'secondary'
+                              }
+                              className="text-[9px] py-0 px-1.5 uppercase font-mono"
+                              title={
+                                item.publish_status === 'error'
+                                  ? item.publish_results?.map((r) => r.error).filter(Boolean).join('; ')
+                                  : undefined
+                              }
+                            >
+                              {item.publish_status.replace(/_/g, ' ')}
+                            </Badge>
+                            {item.publish_results?.find((r) => r.platformPostUrl)?.platformPostUrl && (
+                              <a
+                                href={item.publish_results.find((r) => r.platformPostUrl)!.platformPostUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[9px] text-indigo-600 hover:underline inline-flex items-center gap-0.5"
+                              >
+                                <ExternalLink className="size-2.5" /> Live
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </TableCell>
 
                     <TableCell className="py-2 px-2.5" onClick={(e) => e.stopPropagation()}>
@@ -499,6 +538,33 @@ export function ContentTable({
                     {canManage && (
                       <TableCell className="py-2 px-2.5 text-end whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-0.5">
+                          {onPublishNow &&
+                            Array.isArray(item.target_account_ids) &&
+                            item.target_account_ids.length > 0 &&
+                            item.publish_status !== 'published' && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => onPublishNow(item)}
+                                className="size-6 text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+                                title="Publish via Outstand Now"
+                              >
+                                <Sparkles className="size-3" />
+                              </Button>
+                            )}
+                          {onCancelSchedule &&
+                            item.outstand_post_id &&
+                            item.publish_status === 'scheduled' && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => onCancelSchedule(item)}
+                                className="size-6 text-amber-600 hover:bg-amber-50 rounded transition-colors"
+                                title="Cancel Scheduled Outstand Post"
+                              >
+                                <X className="size-3" />
+                              </Button>
+                            )}
                           {onEdit && (
                             <Button
                               variant="ghost"

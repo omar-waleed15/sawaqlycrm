@@ -1,10 +1,7 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import {
-  ownerOrSalesOrTeamLeaderOrAccountManager,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
-} from '../middleware/roleCheck';
+import { requireAnyFeature } from '../middleware/featureAccess';
 import {
   DEFAULT_BRIEF_QUESTIONS,
   applyBriefAnswersToLegacyColumns,
@@ -15,6 +12,8 @@ import {
 } from '../lib/briefQuestions';
 
 const router = Router();
+const meetingsReadAccess = requireAnyFeature(['closed_clients.tab.meetings', 'calendar', 'sales_calendar', 'closed_clients.tab.overview']);
+const meetingsWriteAccess = requireAnyFeature(['closed_clients.tab.meetings', 'calendar', 'sales_calendar']);
 
 const VALID_MEETING_TYPES = new Set([
   'discovery',
@@ -49,7 +48,7 @@ function getClientEffectiveBrief(
 router.get(
   '/',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  meetingsReadAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const clientId = typeof req.query.clientId === 'string' ? req.query.clientId.trim() : '';
@@ -144,7 +143,7 @@ router.get(
 router.get(
   '/:meetingId',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  meetingsReadAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
     const meetingId = req.params.meetingId as string;
 
@@ -205,7 +204,7 @@ router.get(
 router.post(
   '/',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  meetingsWriteAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
     const {
       client_id,
@@ -335,7 +334,7 @@ router.post(
 router.put(
   '/:meetingId',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  meetingsWriteAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
     const meetingId = req.params.meetingId as string;
     const {
@@ -499,7 +498,7 @@ router.put(
 router.delete(
   '/:meetingId',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManager,
+  meetingsWriteAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
     const meetingId = req.params.meetingId as string;
 

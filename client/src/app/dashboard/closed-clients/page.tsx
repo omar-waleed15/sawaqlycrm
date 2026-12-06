@@ -1,14 +1,13 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
-import { closedClientsApi, clientsApi, usersApi } from '@/lib/api';
+import { closedClientsApi, clientsApi } from '@/lib/api';
 import { Client } from '@/types';
 import { useLanguage } from '@/lib/i18n';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import Modal from '@/components/Modal';
@@ -25,22 +24,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   Search,
   Loader2,
-  Archive,
+  Users,
   ChevronRight,
   Phone,
-  Building2,
   Calendar,
   Mail,
-  MapPin,
-  Check,
+  AlertCircle,
   MoreVertical,
   Pencil,
   Trash2,
   Plus,
   FolderKanban,
+  LayoutGrid,
+  List,
+  ExternalLink,
 } from 'lucide-react';
 
 function getCairoDateParts() {
@@ -61,11 +70,26 @@ function getInitials(name: string): string {
 
 function isSetupIncomplete(client: Client): boolean {
   const hasNoTargets = (client.num_posts || 0) === 0 &&
-                       (client.num_reels || 0) === 0 &&
-                       (client.num_stories || 0) === 0 &&
-                       (client.num_photos || 0) === 0;
+    (client.num_reels || 0) === 0 &&
+    (client.num_stories || 0) === 0 &&
+    (client.num_photos || 0) === 0;
 
   return !client.start_date || !client.address || !client.content_plan_link || hasNoTargets;
+}
+
+function getDeliverableSummary(client: Client) {
+  const done =
+    (client.done_posts ?? 0) +
+    (client.done_reels ?? 0) +
+    (client.done_stories ?? 0) +
+    (client.done_photos ?? 0);
+  const total =
+    (client.num_posts ?? 0) +
+    (client.num_reels ?? 0) +
+    (client.num_stories ?? 0) +
+    (client.num_photos ?? 0);
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  return { done, total, pct, isComplete: total > 0 && done >= total };
 }
 
 export default function ClosedClientsPage() {
@@ -76,6 +100,8 @@ export default function ClosedClientsPage() {
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<Client[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   // Modals States
   const [clientModalOpen, setClientModalOpen] = useState(false);
@@ -83,14 +109,6 @@ export default function ClosedClientsPage() {
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-
-  // Client Users List State
-  const [clientUsers, setClientUsers] = useState<import('@/types').User[]>([]);
-
-  // Inline account creation states
-  const [createAccountInline, setCreateAccountInline] = useState(false);
-  const [newAccountEmail, setNewAccountEmail] = useState('');
-  const [newAccountPassword, setNewAccountPassword] = useState('');
 
   // Client Form State
   const [clientForm, setClientForm] = useState({
@@ -117,53 +135,28 @@ export default function ClosedClientsPage() {
     user_id: '',
   });
 
-  // Memoized sets of linked and available accounts
-  const linkedUserIds = useMemo(() => {
-    const ids = new Set<string>();
-    clients.forEach(c => {
-      if (c.user_id) ids.add(c.user_id);
-    });
-    return ids;
-  }, [clients]);
-
-  const availableUsers = useMemo(() => {
-    return clientUsers.filter(u => !linkedUserIds.has(u.id) || u.id === clientForm.user_id);
-  }, [clientUsers, linkedUserIds, clientForm.user_id]);
-
-  // Navigation Guard
-  useEffect(() => {
-    if (user && !['owner', 'team_leader', 'account_manager', 'moderation', 'content_creator'].includes(user.role)) {
-      router.replace('/dashboard');
-    }
-  }, [user, router]);
-
-  // Load data
-  useEffect(() => {
-    if (user && ['owner', 'team_leader', 'account_manager', 'moderation', 'content_creator'].includes(user.role)) {
-      loadClients();
-    }
-  }, [user]);
-
-  const loadClients = async () => {
+  const loadClients = useCallback(async () => {
     try {
       setLoading(true);
-      const [closedRes, usersRes] = await Promise.all([
-        closedClientsApi.list().catch(() => ({ clients: [] })),
-        usersApi.list().catch(() => ({ users: [] })),
-      ]);
+      const closedRes = await closedClientsApi.list().catch(() => ({ clients: [] }));
       setClients(closedRes.clients || []);
-      setClientUsers((usersRes.users || []).filter((u: any) => u.role === 'client'));
     } catch (err) {
-      console.error('Failed to load closed clients and team profiles', err);
+      console.error('Failed to load clients', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // Load data
+  useEffect(() => {
+    if (!user) return;
+    const timer = setTimeout(() => {
+      void loadClients();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [user, loadClients]);
 
   const resetClientForm = (client?: Client) => {
-    setCreateAccountInline(false);
-    setNewAccountEmail('');
-    setNewAccountPassword('');
     if (client) {
       setClientForm({
         name: client.name || '',
@@ -245,8 +238,8 @@ export default function ClosedClientsPage() {
         setClientModalOpen(false);
         loadClients();
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Action failed');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Action failed');
     } finally {
       setSubmitting(false);
     }
@@ -256,26 +249,84 @@ export default function ClosedClientsPage() {
     if (!confirm(t('clients.deleteClientConfirm').replace('{name}', name))) return;
     try {
       await clientsApi.delete(id);
-      loadClients();
-    } catch (err) {
+      void loadClients();
+    } catch {
       alert('Failed to delete client');
     }
   };
 
-  const filtered = clients.filter(c => {
-    const q = searchQuery.toLowerCase();
-    return (
-      c.name.toLowerCase().includes(q) ||
-      (c.company && c.company.toLowerCase().includes(q)) ||
-      (c.phone && c.phone.toLowerCase().includes(q))
-    );
-  });
+  const statusCounts = useMemo(() => {
+    let active = 0;
+    let inactive = 0;
+    for (const c of clients) {
+      if (c.status === 'active') active += 1;
+      else inactive += 1;
+    }
+    return { all: clients.length, active, inactive };
+  }, [clients]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return clients.filter((c) => {
+      if (statusFilter === 'active' && c.status !== 'active') return false;
+      if (statusFilter === 'inactive' && c.status === 'active') return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        (c.company && c.company.toLowerCase().includes(q)) ||
+        (c.phone && c.phone.toLowerCase().includes(q)) ||
+        (c.email && c.email.toLowerCase().includes(q))
+      );
+    });
+  }, [clients, searchQuery, statusFilter]);
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return '';
     return new Date(dateStr).toLocaleDateString(locale === 'ar' ? 'ar-EG' : 'en-US', {
       month: 'short', day: 'numeric', year: 'numeric',
     });
+  };
+
+  const canEditClient = ['owner', 'team_leader', 'account_manager', 'content_creator'].includes(user?.role || '');
+
+  const renderActionsMenu = (client: Client) => {
+    if (!canEditClient) return null;
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 p-0 text-muted-foreground hover:text-foreground rounded-md shrink-0 hover:bg-muted"
+            >
+              <MoreVertical className="size-4" />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => router.push(`/dashboard/closed-clients/${client.id}`)}>
+            <ExternalLink className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0 text-[#1D61E7]" />
+            {t('closedClients.viewDetails')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => router.push(`/dashboard/closed-clients/${client.id}/onboarding`)}>
+            <FolderKanban className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0 text-[#1D61E7]" />
+            {t('clients.onboardingDirectory') || 'Brand Brief & Assets'}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => resetClientForm(client)}>
+            <Pencil className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0 text-muted-foreground" />
+            {t('common.edit')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="text-rose-600 focus:text-rose-600 focus:bg-rose-50 dark:focus:bg-rose-950/20"
+            onClick={() => handleDeleteClient(client.id, client.name)}
+          >
+            <Trash2 className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0" />
+            {t('common.delete')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   };
 
   if (!user || !['owner', 'team_leader', 'account_manager', 'moderation', 'content_creator'].includes(user.role)) return null;
@@ -287,24 +338,76 @@ export default function ClosedClientsPage() {
           <h1 className="page-header-title">{t('closedClients.title')}</h1>
           <p className="page-header-subtitle">{t('closedClients.subtitle')}</p>
         </div>
-        {['owner', 'team_leader', 'account_manager', 'content_creator'].includes(user.role) && (
-          <Button onClick={() => router.push('/dashboard/closed-clients/new/onboarding')} className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
+        {canEditClient && (
+          <Button onClick={() => router.push('/dashboard/closed-clients/new/onboarding')} className="bg-[#1D61E7] hover:bg-[#1553c7] text-white font-semibold">
             <Plus className="size-4 mr-1.5 rtl:ml-1.5 rtl:mr-0" />
             {t('clients.addClient')}
           </Button>
         )}
       </div>
 
-      {/* Search */}
-      <div className="relative w-full max-w-md mb-6">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 rtl:left-auto rtl:right-3" />
-        <Input
-          type="text"
-          placeholder={t('closedClients.searchPlaceholder')}
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          className="pl-9 rtl:pl-3 rtl:pr-9"
-        />
+      {/* Filter & View Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+        <div className="flex flex-wrap items-center gap-3 flex-1">
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 rtl:left-auto rtl:right-3" />
+            <Input
+              type="text"
+              placeholder={t('closedClients.searchPlaceholder')}
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="pl-9 rtl:pl-3 rtl:pr-9 h-9"
+            />
+          </div>
+
+          <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-muted/50 p-1">
+            {([
+              { key: 'all', label: t('common.all') || 'All', count: statusCounts.all },
+              { key: 'active', label: t('closedClients.activeStatus'), count: statusCounts.active },
+              { key: 'inactive', label: t('closedClients.inactiveStatus'), count: statusCounts.inactive },
+            ] as const).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setStatusFilter(item.key)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${statusFilter === item.key
+                  ? 'bg-background text-[#1D61E7] shadow-xs dark:text-primary'
+                  : 'text-muted-foreground hover:text-foreground'
+                  }`}
+              >
+                <span>{item.label}</span>
+                <span className="text-[10px] opacity-75 tabular-nums">({item.count})</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-muted/50 p-1 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setViewMode('grid')}
+            aria-label="Grid view"
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${viewMode === 'grid'
+              ? 'bg-background text-[#1D61E7] shadow-xs dark:text-primary'
+              : 'text-muted-foreground hover:text-foreground'
+              }`}
+          >
+            <LayoutGrid className="size-3.5" />
+            <span className="hidden sm:inline">{t('closedClients.viewGrid') || 'Profiles'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            aria-label="Table view"
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${viewMode === 'list'
+              ? 'bg-background text-[#1D61E7] shadow-xs dark:text-primary'
+              : 'text-muted-foreground hover:text-foreground'
+              }`}
+          >
+            <List className="size-3.5" />
+            <span className="hidden sm:inline">{t('closedClients.viewList') || 'List'}</span>
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -314,181 +417,218 @@ export default function ClosedClientsPage() {
       ) : filtered.length === 0 ? (
         <Card className="border border-dashed border-border bg-muted/30">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <Archive className="size-12 text-muted-foreground/40 mb-4" />
+            <Users className="size-11 text-muted-foreground/40 mb-3" />
             <p className="text-sm text-muted-foreground max-w-sm">
               {searchQuery ? `No results for "${searchQuery}"` : t('closedClients.noClients')}
             </p>
           </CardContent>
         </Card>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filtered.map(client => (
-            <Card
-              key={client.id}
-              className="border border-border bg-card hover:shadow-lg hover:border-indigo-200 dark:hover:border-indigo-800 transition-all duration-200 cursor-pointer group relative"
-            >
-              <CardContent className="p-5 flex flex-col gap-4" onClick={() => router.push(`/dashboard/closed-clients/${client.id}`)}>
-                {/* Header Row: Avatar, Name/Company & Actions */}
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="size-11 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-extrabold text-sm shrink-0">
-                      {getInitials(client.name)}
-                    </div>
-                    <div className="text-start min-w-0">
-                      <h3 className="text-sm font-bold text-foreground leading-snug flex items-center gap-1.5" title={client.name}>
-                        <span className="truncate">{client.name}</span>
-                        {isSetupIncomplete(client) && (
-                          <span
-                            title={t('closedClients.incompleteSetupDesc') || 'Please complete profile info, content plan, & deliverables.'}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              resetClientForm(client);
-                            }}
-                            className="inline-flex items-center justify-center text-amber-500 hover:text-amber-600 cursor-pointer select-none"
-                          >
-                            ⚠️
-                          </span>
-                        )}
-                      </h3>
-                      {client.company && (
-                        <p className="text-xs text-muted-foreground truncate" title={client.company}>
-                          {client.company}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
-                      client.status === 'active'
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                    }`}>
-                      {client.status === 'active' ? t('closedClients.activeStatus') : t('closedClients.inactiveStatus')}
-                    </span>
-
-                    {/* Actions Menu */}
-                    {['owner', 'team_leader', 'account_manager', 'content_creator'].includes(user.role) && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-8 p-0 text-muted-foreground hover:text-foreground rounded-md shrink-0 hover:bg-muted"
-                            >
-                              <MoreVertical className="size-4" />
-                            </Button>
-                          }
-                        />
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => router.push(`/dashboard/closed-clients/${client.id}/onboarding`)}>
-                            <FolderKanban className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0 text-indigo-600" />
-                            {t('clients.onboardingDirectory') || 'Client Directory Profile'}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => resetClientForm(client)}>
-                            <Pencil className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0 text-muted-foreground" />
-                            {t('common.edit')}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="text-rose-600 focus:text-rose-600 focus:bg-rose-50 dark:focus:bg-rose-950/20"
-                            onClick={() => handleDeleteClient(client.id, client.name)}
-                          >
-                            <Trash2 className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0" />
-                            {t('common.delete')}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </div>
-                </div>
-
-                {/* Contact Info Box */}
-                <div className="bg-muted/20 border border-border/40 rounded-lg p-3 flex flex-col gap-2 text-start">
-                  {client.email && (
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0">
-                      <Mail className="size-3.5 shrink-0 text-indigo-500/85" />
-                      <span className="truncate" title={client.email}>{client.email}</span>
-                    </div>
-                  )}
-                  {client.phone && (
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Phone className="size-3.5 shrink-0 text-indigo-500/85" />
-                      <span>{client.phone}</span>
-                    </div>
-                  )}
-                  {client.address && (
-                    <div className="flex items-start gap-2 text-xs text-muted-foreground">
-                      <MapPin className="size-3.5 shrink-0 text-indigo-500/85 mt-0.5" />
-                      <span className="line-clamp-2 leading-tight" title={client.address}>{client.address}</span>
-                    </div>
-                  )}
-                  {client.start_date && (
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Calendar className="size-3.5 shrink-0 text-indigo-500/85" />
-                      <span>{t('closedClients.clientSince')}: <strong className="text-foreground/90 font-semibold">{formatDate(client.start_date)}</strong></span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Deliverables Tracker Section */}
-                <div className="flex flex-col gap-2 pt-2 border-t border-border/60">
-                  <h4 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider text-start">
-                    🎬 {t('clients.deliverables')}
-                  </h4>
-                  <div className="grid grid-cols-2 gap-3 mt-1 text-start">
-                    {[
-                      { label: t('closedClients.plan.post'), done: client.done_posts ?? 0, total: client.num_posts ?? 0, color: 'bg-indigo-500' },
-                      { label: t('closedClients.plan.reel'), done: client.done_reels ?? 0, total: client.num_reels ?? 0, color: 'bg-purple-500' },
-                      { label: t('closedClients.plan.story'), done: client.done_stories ?? 0, total: client.num_stories ?? 0, color: 'bg-pink-500' },
-                      { label: t('closedClients.plan.photo'), done: client.done_photos ?? 0, total: client.num_photos ?? 0, color: 'bg-emerald-500' },
-                    ].map(item => {
-                      const pct = item.total > 0 ? Math.round((item.done / item.total) * 100) : 0;
-                      const isComplete = item.total > 0 && item.done >= item.total;
-                      return (
-                        <div key={item.label} className="flex flex-col gap-1">
-                          <div className="flex items-center justify-between text-[10px] font-bold text-muted-foreground/80">
-                            <span className="truncate">{item.label}</span>
-                            <span className={isComplete ? "text-emerald-600 dark:text-emerald-400 font-extrabold" : "font-semibold"}>
-                              {item.done}/{item.total}
-                            </span>
+      ) : viewMode === 'list' ? (
+        <Card className="border border-border overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('clients.clientName') || 'Client'}</TableHead>
+                <TableHead>{t('clients.statusLabel') || 'Status'}</TableHead>
+                <TableHead>{t('clients.phone') || 'Contact'}</TableHead>
+                <TableHead>{t('closedClients.clientSince')}</TableHead>
+                <TableHead>{t('clients.deliverables')}</TableHead>
+                <TableHead className="w-[60px] text-end" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((client) => {
+                const summary = getDeliverableSummary(client);
+                const incomplete = isSetupIncomplete(client);
+                return (
+                  <TableRow
+                    key={client.id}
+                    className="cursor-pointer hover:bg-muted/40"
+                    onClick={() => router.push(`/dashboard/closed-clients/${client.id}`)}
+                  >
+                    <TableCell>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="size-9 rounded-xl bg-[#1D61E7]/10 text-[#1D61E7] dark:bg-primary/15 dark:text-primary flex items-center justify-center font-bold text-xs shrink-0">
+                          {getInitials(client.name)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-semibold text-sm text-foreground">
+                            <span className="truncate">{client.name}</span>
+                            {incomplete && (
+                              <span title={t('closedClients.incompleteSetupDesc')}>
+                                <AlertCircle className="size-3.5 text-amber-500 shrink-0" />
+                              </span>
+                            )}
                           </div>
-                          <div className="h-1.5 bg-muted rounded-full overflow-hidden border border-border/20">
+                          {client.company && (
+                            <p className="text-xs text-muted-foreground truncate">{client.company}</p>
+                          )}
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className={`text-[11px] font-semibold ${client.status === 'active'
+                          ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-300'
+                          : 'bg-muted text-muted-foreground border-border'
+                          }`}
+                      >
+                        {client.status === 'active' ? t('closedClients.activeStatus') : t('closedClients.inactiveStatus')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {client.phone || client.email || '—'}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                      {client.start_date ? formatDate(client.start_date) : '—'}
+                    </TableCell>
+                    <TableCell>
+                      {summary.total > 0 ? (
+                        <div className="flex items-center gap-2.5 min-w-[140px]">
+                          <div className="h-1.5 flex-1 bg-muted rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-500 ${item.color}`}
-                              style={{ width: `${Math.min(pct, 100)}%` }}
+                              className={`h-full rounded-full ${summary.isComplete ? 'bg-emerald-500' : 'bg-[#1D61E7]'}`}
+                              style={{ width: `${summary.pct}%` }}
                             />
                           </div>
+                          <span className="text-xs font-semibold tabular-nums text-foreground">
+                            {summary.done}/{summary.total}
+                          </span>
                         </div>
-                      );
-                    })}
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-end" onClick={(e) => e.stopPropagation()}>
+                      {renderActionsMenu(client)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((client) => {
+            const summary = getDeliverableSummary(client);
+            const incomplete = isSetupIncomplete(client);
+            return (
+              <Card
+                key={client.id}
+                className="border border-border bg-card hover:shadow-md hover:border-[#1D61E7]/40 transition-all duration-200 cursor-pointer group"
+              >
+                <CardContent
+                  className="p-4 sm:p-5 flex flex-col gap-3.5"
+                  onClick={() => router.push(`/dashboard/closed-clients/${client.id}`)}
+                >
+                  {/* Top Row: Avatar, Name/Company, Status & Actions */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="size-10 rounded-xl bg-[#1D61E7]/10 text-[#1D61E7] dark:bg-primary/15 dark:text-primary flex items-center justify-center font-bold text-sm shrink-0">
+                        {getInitials(client.name)}
+                      </div>
+                      <div className="text-start min-w-0">
+                        <h3 className="text-sm font-bold text-foreground leading-snug flex items-center gap-1.5" title={client.name}>
+                          <span className="truncate">{client.name}</span>
+                          {incomplete && (
+                            <button
+                              type="button"
+                              title={t('closedClients.incompleteSetupDesc')}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                resetClientForm(client);
+                              }}
+                              className="inline-flex items-center justify-center text-amber-500 hover:text-amber-600 shrink-0 cursor-pointer"
+                            >
+                              <AlertCircle className="size-3.5" />
+                            </button>
+                          )}
+                        </h3>
+                        <p className="text-xs text-muted-foreground truncate" title={client.company || ''}>
+                          {client.company || (locale === 'ar' ? 'ملف عميل' : 'Client profile')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] font-semibold px-2 py-0.5 ${client.status === 'active'
+                          ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-300'
+                          : 'bg-muted text-muted-foreground border-border'
+                          }`}
+                      >
+                        {client.status === 'active' ? t('closedClients.activeStatus') : t('closedClients.inactiveStatus')}
+                      </Badge>
+                      {renderActionsMenu(client)}
+                    </div>
                   </div>
 
-                  {client.other_deliverables && (
-                    <div className="flex items-center justify-between bg-muted/30 border border-border/20 rounded-md p-2 mt-2 text-start">
-                      <div className="min-w-0">
-                        <div className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider">{t('clients.otherDeliverables')}</div>
-                        <div className="text-xs text-foreground/90 truncate max-w-[180px]" title={client.other_deliverables}>{client.other_deliverables}</div>
-                      </div>
-                      {client.done_other && (
-                        <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">
-                          <Check className="size-3" /> Done
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
+                  {/* Single Compact Meta Line */}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground min-h-[20px]">
+                    {client.phone ? (
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        <Phone className="size-3 text-[#1D61E7]/80 shrink-0" />
+                        <span className="truncate">{client.phone}</span>
+                      </span>
+                    ) : client.email ? (
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        <Mail className="size-3 text-[#1D61E7]/80 shrink-0" />
+                        <span className="truncate">{client.email}</span>
+                      </span>
+                    ) : null}
+                    {client.start_date && (
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <Calendar className="size-3 text-[#1D61E7]/80 shrink-0" />
+                        <span>{formatDate(client.start_date)}</span>
+                      </span>
+                    )}
+                  </div>
 
-                {/* Footer CTA */}
-                <div className="flex items-center justify-end mt-2 pt-3 border-t border-border/60">
-                  <span className="flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 group-hover:gap-2 transition-all">
-                    {t('closedClients.viewDetails')}
-                    <ChevronRight className="size-3.5" />
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                  {/* Single Unified Deliverable Progress Strip */}
+                  <div className="pt-2.5 border-t border-border/60 space-y-1.5">
+                    {summary.total > 0 ? (
+                      <>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-muted-foreground font-medium">
+                            {t('clients.deliverables')}
+                          </span>
+                          <span
+                            className={`font-bold tabular-nums ${summary.isComplete ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
+                              }`}
+                          >
+                            {summary.done}/{summary.total} ({summary.pct}%)
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${summary.isComplete ? 'bg-emerald-500' : 'bg-[#1D61E7]'
+                              }`}
+                            style={{ width: `${summary.pct}%` }}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span>{t('clients.deliverables')}</span>
+                        <span>{client.other_deliverables ? client.other_deliverables : (locale === 'ar' ? 'غير محدد' : 'Not configured')}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Compact Footer CTA */}
+                  <div className="flex items-center justify-end pt-0.5">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D61E7] dark:text-primary group-hover:gap-1.5 transition-all">
+                      {t('closedClients.viewDetails')}
+                      <ChevronRight className="size-3.5 rtl:rotate-180" />
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
 

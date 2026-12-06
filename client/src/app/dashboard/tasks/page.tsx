@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { tasksApi, usersApi } from '@/lib/api';
 import { Task, User } from '@/types';
 import { sortActiveTasks } from '@/lib/taskSortUtils';
@@ -31,6 +32,7 @@ export default function TasksPage() {
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [teamMemberFilter, setTeamMemberFilter] = useState('all');
   const [teamMembers, setTeamMembers] = useState<User[]>([]);
+  const { hasFeature, hasAnyFeature } = useFeatureAccess();
   const isInternUser = user?.role === 'content_creator_intern';
   const [activeTab, setActiveTab] = useState<'all_tasks' | 'active' | 'pending_review' | 'my_tasks' | 'intern_tasks' | 'completed' | 'archived'>(
     user?.role === 'content_creator_intern' ? 'intern_tasks' : 'active'
@@ -44,11 +46,40 @@ export default function TasksPage() {
   const [customEndDate, setCustomEndDate] = useState('');
 
   const isOwner = user?.role === 'owner' || user?.role === 'team_leader' || user?.role === 'moderation' || user?.role === 'account_manager';
-  const canSeeAllTasksTab = user?.role === 'owner' || user?.role === 'team_leader' || user?.role === 'account_manager';
-  const canCreate = isOwner || user?.role === 'content_creator';
+  const canSeeAllTasksTab = hasFeature('tasks.tab.all_tasks');
+  const canCreate = hasFeature('tasks.action.manage');
+  const canFilterMembers = hasAnyFeature(['tasks.tab.all_tasks', 'tasks.action.manage', 'team.tab.directory']) || isOwner;
+
+  const allowedTaskTabs = useMemo(() => {
+    const order: Array<{
+      key: 'active' | 'all_tasks' | 'pending_review' | 'my_tasks' | 'intern_tasks' | 'completed' | 'archived';
+      featureKey: string;
+    }> = isInternUser
+      ? [
+          { key: 'intern_tasks', featureKey: 'tasks.tab.intern_tasks' },
+          { key: 'active', featureKey: 'tasks.tab.active' },
+          { key: 'all_tasks', featureKey: 'tasks.tab.all_tasks' },
+          { key: 'pending_review', featureKey: 'tasks.tab.pending_review' },
+          { key: 'my_tasks', featureKey: 'tasks.tab.my_tasks' },
+          { key: 'completed', featureKey: 'tasks.tab.completed' },
+          { key: 'archived', featureKey: 'tasks.tab.archived' },
+        ]
+      : [
+          { key: 'active', featureKey: 'tasks.tab.active' },
+          { key: 'all_tasks', featureKey: 'tasks.tab.all_tasks' },
+          { key: 'pending_review', featureKey: 'tasks.tab.pending_review' },
+          { key: 'my_tasks', featureKey: 'tasks.tab.my_tasks' },
+          { key: 'intern_tasks', featureKey: 'tasks.tab.intern_tasks' },
+          { key: 'completed', featureKey: 'tasks.tab.completed' },
+          { key: 'archived', featureKey: 'tasks.tab.archived' },
+        ];
+    return order.filter((t) => hasFeature(t.featureKey)).map((t) => t.key);
+  }, [hasFeature, isInternUser]);
+
+  useEnsureAllowedTab(allowedTaskTabs, activeTab, setActiveTab);
 
   useEffect(() => {
-    if (isOwner) {
+    if (canFilterMembers) {
       usersApi.list()
         .then(data => {
           const members = (data.users || []).filter((u: User) => u.role !== 'client');
@@ -57,31 +88,12 @@ export default function TasksPage() {
         })
         .catch(console.error);
     }
-  }, [isOwner]);
+  }, [canFilterMembers]);
 
   useEffect(() => {
-    if (user?.role === 'content_creator_intern' && activeTab !== 'intern_tasks' && activeTab !== 'pending_review' && activeTab !== 'completed') {
-      setActiveTab('intern_tasks');
-      return;
-    }
-    if (activeTab === 'archived' && user?.role === 'moderation') {
-      setActiveTab('active');
-      return;
-    }
-    if (activeTab === 'all_tasks' && !canSeeAllTasksTab) {
-      setActiveTab('active');
-      return;
-    }
     loadTasks();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab === 'archived', activeTab === 'all_tasks', user]);
-
-  // Guard against unauthorized access to all_tasks
-  useEffect(() => {
-    if (activeTab === 'all_tasks' && !canSeeAllTasksTab) {
-      setActiveTab('active');
-    }
-  }, [activeTab, canSeeAllTasksTab]);
+  }, [activeTab, user]);
 
   // Live Task Event Listeners & Focus Refetch
   useEffect(() => {
@@ -403,152 +415,126 @@ export default function TasksPage() {
 
       {/* Tabs */}
       <div className="flex gap-0 border-b border-border mb-3 flex-wrap">
-        {isInternUser ? (
-          <>
-            <button
-              onClick={() => { setActiveTab('intern_tasks'); setStatusFilter('all'); }}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                activeTab === 'intern_tasks'
-                  ? 'border-[#1D61E7] text-[#1D61E7]'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              🎓 {t('tasks.internTasksTab')}
-              {internTasksCount > 0 && (
-                <Badge className="text-[11px] h-5 px-1.5 bg-[#1D61E7] hover:bg-[#1D61E7] text-white">{internTasksCount}</Badge>
-              )}
-            </button>
+        {allowedTaskTabs.includes('active') && (
+          <button
+            onClick={() => { setActiveTab('active'); setStatusFilter('all'); }}
+            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'active'
+                ? 'border-[#1D61E7] text-[#1D61E7]'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            📋 {t('tasks.activeTasks')}
+          </button>
+        )}
 
-            <button
-              onClick={() => { setActiveTab('pending_review'); setStatusFilter('all'); }}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                activeTab === 'pending_review'
-                  ? 'border-violet-600 text-violet-600 dark:border-violet-400 dark:text-violet-400 font-bold'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              📤 {t('tasks.pendingReviewTab')}
-              {pendingReviewCount > 0 && (
-                <Badge className="text-[11px] h-5 px-1.5 bg-violet-600 hover:bg-violet-600 text-white font-bold">{pendingReviewCount}</Badge>
-              )}
-            </button>
-
-            <button
-              onClick={() => { setActiveTab('completed'); setStatusFilter('all'); }}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                activeTab === 'completed'
-                  ? 'border-[#1D61E7] text-[#1D61E7]'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              ✅ {t('tasks.completedTasks')}
-              {completedCount > 0 && (
-                <Badge variant="outline" className="text-[11px] h-5 px-1.5">{completedCount}</Badge>
-              )}
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              onClick={() => { setActiveTab('active'); setStatusFilter('all'); }}
-              className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                activeTab === 'active'
-                  ? 'border-[#1D61E7] text-[#1D61E7]'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              📋 {t('tasks.activeTasks')}
-            </button>
-
-            {canSeeAllTasksTab && (
-              <button
-                onClick={() => { setActiveTab('all_tasks'); setStatusFilter('all'); }}
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                  activeTab === 'all_tasks'
-                    ? 'border-[#1D61E7] text-[#1D61E7]'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                🌐 {t('tasks.allTasksTab')}
-                {allTasksCount > 0 && (
-                  <Badge variant="outline" className="text-[11px] h-5 px-1.5">{allTasksCount}</Badge>
-                )}
-              </button>
+        {allowedTaskTabs.includes('all_tasks') && (
+          <button
+            onClick={() => { setActiveTab('all_tasks'); setStatusFilter('all'); }}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'all_tasks'
+                ? 'border-[#1D61E7] text-[#1D61E7]'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            🌐 {t('tasks.allTasksTab')}
+            {allTasksCount > 0 && (
+              <Badge variant="outline" className="text-[11px] h-5 px-1.5">{allTasksCount}</Badge>
             )}
+          </button>
+        )}
 
-            <button
-              onClick={() => { setActiveTab('pending_review'); setStatusFilter('all'); }}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                activeTab === 'pending_review'
-                  ? 'border-violet-600 text-violet-600 dark:border-violet-400 dark:text-violet-400 font-bold'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              📤 {t('tasks.pendingReviewTab')}
-              {pendingReviewCount > 0 && (
-                <Badge className="text-[11px] h-5 px-1.5 bg-violet-600 hover:bg-violet-600 text-white font-bold">{pendingReviewCount}</Badge>
-              )}
-            </button>
-
-            {isOwner && (
-              <button
-                onClick={() => { setActiveTab('my_tasks'); setStatusFilter('all'); }}
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                  activeTab === 'my_tasks'
-                    ? 'border-[#1D61E7] text-[#1D61E7]'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                👤 {t('tasks.myTasksTab')}
-                {myTasksCount > 0 && (
-                  <Badge className="text-[11px] h-5 px-1.5 bg-[#1D61E7] hover:bg-[#1D61E7] text-white">{myTasksCount}</Badge>
-                )}
-              </button>
+        {allowedTaskTabs.includes('intern_tasks') && isInternUser && (
+          <button
+            onClick={() => { setActiveTab('intern_tasks'); setStatusFilter('all'); }}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'intern_tasks'
+                ? 'border-[#1D61E7] text-[#1D61E7]'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            🎓 {t('tasks.internTasksTab')}
+            {internTasksCount > 0 && (
+              <Badge className="text-[11px] h-5 px-1.5 bg-[#1D61E7] hover:bg-[#1D61E7] text-white">{internTasksCount}</Badge>
             )}
+          </button>
+        )}
 
-            {(isOwner || user?.role === 'content_creator') && (
-              <button
-                onClick={() => { setActiveTab('intern_tasks'); setStatusFilter('all'); }}
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                  activeTab === 'intern_tasks'
-                    ? 'border-[#1D61E7] text-[#1D61E7]'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                🎓 {t('tasks.internTasksTab')}
-                {internTasksCount > 0 && (
-                  <Badge className="text-[11px] h-5 px-1.5 bg-[#1D61E7] hover:bg-[#1D61E7] text-white">{internTasksCount}</Badge>
-                )}
-              </button>
+        {allowedTaskTabs.includes('pending_review') && (
+          <button
+            onClick={() => { setActiveTab('pending_review'); setStatusFilter('all'); }}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'pending_review'
+                ? 'border-violet-600 text-violet-600 dark:border-violet-400 dark:text-violet-400 font-bold'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            📤 {t('tasks.pendingReviewTab')}
+            {pendingReviewCount > 0 && (
+              <Badge className="text-[11px] h-5 px-1.5 bg-violet-600 hover:bg-violet-600 text-white font-bold">{pendingReviewCount}</Badge>
             )}
+          </button>
+        )}
 
-            <button
-              onClick={() => { setActiveTab('completed'); setStatusFilter('all'); }}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                activeTab === 'completed'
-                  ? 'border-[#1D61E7] text-[#1D61E7]'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              ✅ {t('tasks.completedTasks')}
-              {completedCount > 0 && (
-                <Badge variant="outline" className="text-[11px] h-5 px-1.5">{completedCount}</Badge>
-              )}
-            </button>
-
-            {isOwner && user?.role !== 'moderation' && (
-              <button
-                onClick={() => { setActiveTab('archived'); setStatusFilter('all'); }}
-                className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                  activeTab === 'archived'
-                    ? 'border-[#1D61E7] text-[#1D61E7]'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                📂 {t('tasks.archivedTasks')}
-              </button>
+        {allowedTaskTabs.includes('my_tasks') && (
+          <button
+            onClick={() => { setActiveTab('my_tasks'); setStatusFilter('all'); }}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'my_tasks'
+                ? 'border-[#1D61E7] text-[#1D61E7]'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            👤 {t('tasks.myTasksTab')}
+            {myTasksCount > 0 && (
+              <Badge className="text-[11px] h-5 px-1.5 bg-[#1D61E7] hover:bg-[#1D61E7] text-white">{myTasksCount}</Badge>
             )}
-          </>
+          </button>
+        )}
+
+        {allowedTaskTabs.includes('intern_tasks') && !isInternUser && (
+          <button
+            onClick={() => { setActiveTab('intern_tasks'); setStatusFilter('all'); }}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'intern_tasks'
+                ? 'border-[#1D61E7] text-[#1D61E7]'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            🎓 {t('tasks.internTasksTab')}
+            {internTasksCount > 0 && (
+              <Badge className="text-[11px] h-5 px-1.5 bg-[#1D61E7] hover:bg-[#1D61E7] text-white">{internTasksCount}</Badge>
+            )}
+          </button>
+        )}
+
+        {allowedTaskTabs.includes('completed') && (
+          <button
+            onClick={() => { setActiveTab('completed'); setStatusFilter('all'); }}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'completed'
+                ? 'border-[#1D61E7] text-[#1D61E7]'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            ✅ {t('tasks.completedTasks')}
+            {completedCount > 0 && (
+              <Badge variant="outline" className="text-[11px] h-5 px-1.5">{completedCount}</Badge>
+            )}
+          </button>
+        )}
+
+        {allowedTaskTabs.includes('archived') && (
+          <button
+            onClick={() => { setActiveTab('archived'); setStatusFilter('all'); }}
+            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'archived'
+                ? 'border-[#1D61E7] text-[#1D61E7]'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            📂 {t('tasks.archivedTasks')}
+          </button>
         )}
       </div>
 

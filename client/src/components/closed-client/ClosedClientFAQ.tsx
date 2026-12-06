@@ -29,9 +29,10 @@ interface ClosedClientFAQProps {
   client: Client;
   faqList: ClientFAQ[];
   onRefresh: () => void;
+  hideClientHeader?: boolean;
 }
 
-export default function ClosedClientFAQ({ client, faqList, onRefresh }: ClosedClientFAQProps) {
+export default function ClosedClientFAQ({ client, faqList, onRefresh, hideClientHeader = false }: ClosedClientFAQProps) {
   const { t, locale } = useLanguage();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -88,13 +89,14 @@ export default function ClosedClientFAQ({ client, faqList, onRefresh }: ClosedCl
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Client Overview Header */}
+    <div className="flex flex-col gap-5">
+      {/* Client Overview Header (hidden when embedded in ClientProfileOverview) */}
+      {!hideClientHeader && (
       <Card className="border border-border bg-card">
         <CardContent className="p-4 sm:p-6">
           <div className="flex flex-col md:flex-row md:items-start gap-6">
             {/* Avatar */}
-            <div className="size-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-xl font-bold shrink-0">
+            <div className="size-16 rounded-2xl bg-[#1D61E7]/10 text-[#1D61E7] dark:bg-primary/15 dark:text-primary flex items-center justify-center text-xl font-bold shrink-0">
               {client.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
             </div>
 
@@ -143,6 +145,7 @@ export default function ClosedClientFAQ({ client, faqList, onRefresh }: ClosedCl
           </div>
         </CardContent>
       </Card>
+      )}
 
       {/* FAQ Section */}
       <div className="flex items-center justify-between">
@@ -150,7 +153,7 @@ export default function ClosedClientFAQ({ client, faqList, onRefresh }: ClosedCl
           <h3 className="text-base font-semibold text-foreground">{t('closedClients.faq.title')}</h3>
           <p className="text-sm text-muted-foreground">{t('closedClients.faq.subtitle')}</p>
         </div>
-        <Button onClick={openCreate} size="sm">
+        <Button onClick={openCreate} size="sm" className="bg-[#1D61E7] hover:bg-[#1553c7] text-white">
           <Plus className="size-4 mr-1.5 rtl:ml-1.5 rtl:mr-0" /> {t('closedClients.faq.addQuestion')}
         </Button>
       </div>
@@ -173,8 +176,8 @@ export default function ClosedClientFAQ({ client, faqList, onRefresh }: ClosedCl
                   className="w-full flex items-center justify-between p-4 text-left hover:bg-muted/50 transition-colors cursor-pointer select-none"
                 >
                   <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <div className="size-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center shrink-0">
-                      <HelpCircle className="size-4 text-indigo-600 dark:text-indigo-400" />
+                    <div className="size-8 rounded-lg bg-[#1D61E7]/10 dark:bg-primary/15 flex items-center justify-center shrink-0">
+                      <HelpCircle className="size-4 text-[#1D61E7] dark:text-primary" />
                     </div>
                     <span className="text-sm font-medium text-foreground text-start whitespace-normal break-words flex-1">{faq.question}</span>
                   </div>

@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { useLanguage } from '@/lib/i18n';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { getCairoDateParts, formatCairoDate } from '@/lib/dateUtils';
 import {
   Select,
@@ -66,15 +67,15 @@ function formatCurrency(amount: number, locale?: string): string {
 }
 
 const PIPELINE_STAGE_CONFIG: Record<string, { labelKey: string; className: string }> = {
-  new_lead:          { labelKey: 'sales.newLead',       className: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
-  contacted:         { labelKey: 'sales.contacted',      className: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' },
-  no_answer:         { labelKey: 'sales.noAnswer',       className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' },
-  interested:        { labelKey: 'sales.interested',     className: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300' },
+  new_lead: { labelKey: 'sales.newLead', className: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+  contacted: { labelKey: 'sales.contacted', className: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' },
+  no_answer: { labelKey: 'sales.noAnswer', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' },
+  interested: { labelKey: 'sales.interested', className: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300' },
   meeting_scheduled: { labelKey: 'sales.meetingScheduled', className: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300' },
-  meeting_done:      { labelKey: 'sales.meetingDone',    className: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300' },
-  negotiation:       { labelKey: 'sales.negotiation',    className: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300' },
-  won:               { labelKey: 'sales.won',            className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' },
-  lost:              { labelKey: 'sales.lost',           className: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300' },
+  meeting_done: { labelKey: 'sales.meetingDone', className: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300' },
+  negotiation: { labelKey: 'sales.negotiation', className: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300' },
+  won: { labelKey: 'sales.won', className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' },
+  lost: { labelKey: 'sales.lost', className: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300' },
 };
 
 function getInitials(name: string): string {
@@ -90,18 +91,33 @@ export default function ClientsDashboardPage() {
   const { user } = useAuth();
   const router = useRouter();
   const { t, locale } = useLanguage();
+  const { hasFeature, hasAnyFeature } = useFeatureAccess();
 
-  // Navigation Guard: owner, team_leader, sales, account_manager
-  useEffect(() => {
-    if (user && !['owner', 'team_leader', 'sales', 'account_manager'].includes(user.role)) {
-      router.replace('/dashboard');
-    }
-  }, [user, router]);
+  const canViewClientsTab = hasFeature('clients.tab.clients');
+  const canViewPotentialSubTab = hasFeature('clients.clients.potential');
+  const canViewWonSubTab = hasFeature('clients.clients.won');
+  const canViewReportsTab = hasFeature('clients.tab.reports');
 
   // General States
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'clients' | 'reports'>('clients');
   const [subTab, setSubTab] = useState<'potential' | 'won'>('potential');
+
+  const allowedClientMainTabs = useMemo(() => {
+    const list: Array<'clients' | 'reports'> = [];
+    if (canViewClientsTab) list.push('clients');
+    if (canViewReportsTab) list.push('reports');
+    return list;
+  }, [canViewClientsTab, canViewReportsTab]);
+  useEnsureAllowedTab(allowedClientMainTabs, activeTab, setActiveTab);
+
+  const allowedClientSubTabs = useMemo(() => {
+    const list: Array<'potential' | 'won'> = [];
+    if (canViewPotentialSubTab) list.push('potential');
+    if (canViewWonSubTab) list.push('won');
+    return list;
+  }, [canViewPotentialSubTab, canViewWonSubTab]);
+  useEnsureAllowedTab(allowedClientSubTabs, subTab, setSubTab);
   const [closeWonOpen, setCloseWonOpen] = useState(false);
   const [clientToClose, setClientToClose] = useState<Client | null>(null);
   const [teamMembers, setTeamMembers] = useState<import('@/types').User[]>([]);
@@ -116,13 +132,13 @@ export default function ClientsDashboardPage() {
   const [reportSelectedStages, setReportSelectedStages] = useState<string[]>([]);
   const [reportSelectedStatuses, setReportSelectedStatuses] = useState<string[]>([]);
   const [reportSelectedSalesReps, setReportSelectedSalesReps] = useState<string[]>([]);
-  
+
   const [showStageDropdown, setShowStageDropdown] = useState(false);
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [showSalesRepDropdown, setShowSalesRepDropdown] = useState(false);
   const [clients, setClients] = useState<Client[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
-  
+
   // Search Filters
   const [clientSearch, setClientSearch] = useState('');
 
@@ -207,16 +223,11 @@ export default function ClientsDashboardPage() {
   };
 
   useEffect(() => {
-    if (user && ['owner', 'team_leader', 'sales', 'account_manager'].includes(user.role)) {
+    if (user && hasAnyFeature(['clients', 'clients.tab.clients', 'clients.tab.reports'])) {
       loadData();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
-
-  useEffect(() => {
-    if (activeTab === 'reports' && user?.role !== 'owner') {
-      setActiveTab('clients');
-    }
-  }, [activeTab, user]);
 
   useEffect(() => {
     const parts = getCairoDateParts();
@@ -227,7 +238,7 @@ export default function ClientsDashboardPage() {
   }, []);
 
   const loadCustomReport = async (start: string, end: string) => {
-    if (user?.role !== 'owner') return;
+    if (!canViewReportsTab) return;
     try {
       setReportLoading(true);
       const data = await clientsApi.customReport(start, end);
@@ -250,10 +261,11 @@ export default function ClientsDashboardPage() {
   };
 
   useEffect(() => {
-    if (activeTab === 'reports' && reportStartDate && reportEndDate && user?.role === 'owner') {
+    if (activeTab === 'reports' && reportStartDate && reportEndDate && canViewReportsTab) {
       loadCustomReport(reportStartDate, reportEndDate);
     }
-  }, [activeTab, reportStartDate, reportEndDate, user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, reportStartDate, reportEndDate, canViewReportsTab]);
 
   const filteredReportClients = useMemo(() => {
     return reportClients.filter(item => {
@@ -269,7 +281,7 @@ export default function ClientsDashboardPage() {
         const emailMatch = item.email && item.email.toLowerCase().includes(query);
         const phoneMatch = item.phone && item.phone.toLowerCase().includes(query);
         const repMatch = repName.toLowerCase().includes(query);
-        
+
         if (!nameMatch && !companyMatch && !emailMatch && !phoneMatch && !repMatch) {
           return false;
         }
@@ -303,14 +315,14 @@ export default function ClientsDashboardPage() {
     let csvContent = '\uFEFF';
     csvContent += `"${t('clients.reportTitle')}"\n`;
     csvContent += `"${t('team.startDate')}: ${reportStartDate} | ${t('team.endDate')}: ${reportEndDate}"\n\n`;
-    
+
     csvContent += `"${t('clients.newLeadsKPI')}","${reportKPIs.newLeads}"\n`;
     csvContent += `"${t('clients.wonClientsKPI')}","${reportKPIs.wonClients}"\n`;
     csvContent += `"${t('clients.conversionRateKPI')}","${reportKPIs.conversionRate}%"\n`;
     csvContent += `"${t('clients.contractValueKPI')}","${formatCurrency(reportKPIs.totalContractValue, locale)}"\n\n`;
-    
+
     csvContent += `"${t('clients.createdDate')}","${t('clients.startDateCol')}","${t('clients.clientName')}","${t('clients.company')}","${t('clients.phone')}","${t('clients.salesRepCol')}","${t('clients.stageCol')}","${t('clients.statusCol')}","${t('clients.valueCol')}"\n`;
-    
+
     filteredReportClients.forEach(c => {
       const createdDateStr = c.created_at ? c.created_at.substring(0, 10) : 'N/A';
       const startDateStr = c.start_date ? c.start_date.substring(0, 10) : 'N/A';
@@ -321,10 +333,10 @@ export default function ClientsDashboardPage() {
       const stage = t(PIPELINE_STAGE_CONFIG[c.pipeline_stage]?.labelKey || 'sales.newLead');
       const status = c.status === 'active' ? t('clients.active') : t('clients.inactive');
       const value = (c.contracts || []).reduce((sum: number, contract: any) => sum + (Number(contract.amount) || 0), 0);
-      
+
       csvContent += `"${createdDateStr}","${startDateStr}","${clientName}","${company}","${phone}","${salesRep}","${stage}","${status}","${value}"\n`;
     });
-    
+
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -385,7 +397,8 @@ export default function ClientsDashboardPage() {
 
     return (
       <div className="flex flex-col gap-6">
-        <style dangerouslySetInnerHTML={{ __html: `
+        <style dangerouslySetInnerHTML={{
+          __html: `
           @media print {
             body * {
               visibility: hidden;
@@ -684,11 +697,10 @@ export default function ClientsDashboardPage() {
                             </span>
                           </td>
                           <td className="py-3 px-4 text-start">
-                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              c.status === 'active' 
-                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400' 
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${c.status === 'active'
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400'
                                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                            }`}>
+                              }`}>
                               <span className={`size-1.5 rounded-full ${c.status === 'active' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                               {c.status === 'active' ? t('clients.active') : t('clients.inactive')}
                             </span>
@@ -866,12 +878,12 @@ export default function ClientsDashboardPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    
+
     const dateStr = new Date().toISOString().slice(0, 10);
-    const fileName = subTab === 'potential' 
-      ? `sawaqly_leads_${dateStr}.csv` 
+    const fileName = subTab === 'potential'
+      ? `sawaqly_leads_${dateStr}.csv`
       : `sawaqly_clients_${dateStr}.csv`;
-      
+
     link.setAttribute('download', fileName);
     document.body.appendChild(link);
     link.click();
@@ -917,24 +929,24 @@ export default function ClientsDashboardPage() {
 
       {/* Tabs switcher */}
       <div className="flex border-b border-border mb-6 gap-6 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('clients')}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-            activeTab === 'clients'
-              ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          👥 {t('clients.clientsList')}
-        </button>
-        {user?.role === 'owner' && (
+        {canViewClientsTab && (
           <button
-            onClick={() => setActiveTab('reports')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'reports'
+            onClick={() => setActiveTab('clients')}
+            className={`pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${activeTab === 'clients'
                 ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
+              }`}
+          >
+            👥 {t('clients.clientsList')}
+          </button>
+        )}
+        {canViewReportsTab && (
+          <button
+            onClick={() => setActiveTab('reports')}
+            className={`pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${activeTab === 'reports'
+                ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
           >
             📊 {t('clients.customReports')}
           </button>
@@ -952,22 +964,26 @@ export default function ClientsDashboardPage() {
             <div className="flex flex-col gap-4 text-start">
               {/* Sub-tabs for Potential vs Closed Won */}
               <div className="flex gap-2">
-                <Button
-                  variant={subTab === 'potential' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setSubTab('potential')}
-                  className="text-xs font-semibold"
-                >
-                  🎯 {t('sales.leads') || 'Potential Leads'} ({potentialClients.length})
-                </Button>
-                <Button
-                  variant={subTab === 'won' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setSubTab('won')}
-                  className="text-xs font-semibold"
-                >
-                  🏆 {t('sales.won') || 'Closed Won'} ({wonClients.length})
-                </Button>
+                {canViewPotentialSubTab && (
+                  <Button
+                    variant={subTab === 'potential' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setSubTab('potential')}
+                    className="text-xs font-semibold"
+                  >
+                    🎯 {t('sales.leads') || 'Potential Leads'} ({potentialClients.length})
+                  </Button>
+                )}
+                {canViewWonSubTab && (
+                  <Button
+                    variant={subTab === 'won' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setSubTab('won')}
+                    className="text-xs font-semibold"
+                  >
+                    🏆 {t('sales.won') || 'Closed Won'} ({wonClients.length})
+                  </Button>
+                )}
               </div>
 
               {/* Potential leads KPI metrics */}
@@ -1244,8 +1260,8 @@ export default function ClientsDashboardPage() {
           {(['posts', 'reels', 'stories', 'photos'] as const).map(typeKey => {
             const count = clientForm[
               typeKey === 'posts' ? 'num_posts' :
-              typeKey === 'reels' ? 'num_reels' :
-              typeKey === 'stories' ? 'num_stories' : 'num_photos'
+                typeKey === 'reels' ? 'num_reels' :
+                  typeKey === 'stories' ? 'num_stories' : 'num_photos'
             ] || 0;
 
             if (count === 0) return null;

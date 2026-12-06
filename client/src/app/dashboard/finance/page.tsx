@@ -8,6 +8,7 @@ import { clientsApi, projectsApi, contractsApi, expensesApi, salariesApi, usersA
 import { Client, Project, Contract, FinanceStats, Expense, Salary, User, ExpenseCategory, FinanceAnalyticsPayload } from '@/types';
 import Modal from '@/components/Modal';
 import { useLanguage } from '@/lib/i18n';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import {
   Select,
   SelectContent,
@@ -49,7 +50,7 @@ function formatDate(dateStr?: string, locale?: string): string {
 
 function getRenewalStatus(renewalDateStr?: string, status?: string, t?: any): { label: string; color: string; bg: string; isAlert: boolean } {
   if (!renewalDateStr || status !== 'active') return { label: t('clients.inactive'), color: '#64748b', bg: '#f1f5f9', isAlert: false };
-  
+
   const todayStr = getCairoTodayString();
   const renewalDateFormatted = renewalDateStr.split('T')[0];
   const diffTime = new Date(renewalDateFormatted).getTime() - new Date(todayStr).getTime();
@@ -66,10 +67,10 @@ function getRenewalStatus(renewalDateStr?: string, status?: string, t?: any): { 
 }
 
 const PROJECT_STATUS_CONFIG: Record<string, { labelKey: string; bg: string; color: string; accent: string }> = {
-  planning:  { labelKey: 'clients.planning',       bg: '#f1f5f9', color: '#475569', accent: '#94a3b8' },
-  active:    { labelKey: 'status.in_progress',   bg: '#eff6ff', color: '#1d4ed8', accent: '#3b82f6' },
-  on_hold:   { labelKey: 'status.revision', bg: '#fff7ed', color: '#c2410c', accent: '#f97316' },
-  completed: { labelKey: 'status.completed',      bg: '#f5f3ff', color: '#6d28d9', accent: '#8b5cf6' },
+  planning: { labelKey: 'clients.planning', bg: '#f1f5f9', color: '#475569', accent: '#94a3b8' },
+  active: { labelKey: 'status.in_progress', bg: '#eff6ff', color: '#1d4ed8', accent: '#3b82f6' },
+  on_hold: { labelKey: 'status.revision', bg: '#fff7ed', color: '#c2410c', accent: '#f97316' },
+  completed: { labelKey: 'status.completed', bg: '#f5f3ff', color: '#6d28d9', accent: '#8b5cf6' },
 };
 
 
@@ -77,16 +78,15 @@ export default function FinanceDashboardPage() {
   const { user } = useAuth();
   const router = useRouter();
   const { t, locale } = useLanguage();
+  const { hasFeature, hasAnyFeature } = useFeatureAccess();
 
-  // Navigation Guard
-  useEffect(() => {
-    if (user && user.role !== 'owner' && user.role !== 'team_leader') {
-      router.replace('/dashboard');
-    } else if (user && user.role === 'team_leader') {
-      setActiveTab('expenses');
-      setExpensesSubTab('salaries');
-    }
-  }, [user, router]);
+  const canViewOverview = hasFeature('finance.tab.overview');
+  const canViewAnalytics = hasFeature('finance.tab.analytics');
+  const canViewContracts = hasFeature('finance.tab.contracts');
+  const canViewExpensesTab = hasFeature('finance.tab.expenses');
+  const canViewOperatingExpenses = hasFeature('finance.expenses.operating');
+  const canViewSalaries = hasFeature('finance.expenses.salaries');
+  const canViewFinanceReport = hasFeature('finance.tab.report');
 
   // States
   const [stats, setStats] = useState<FinanceStats | null>(null);
@@ -99,6 +99,17 @@ export default function FinanceDashboardPage() {
   const [installmentRows, setInstallmentRows] = useState<{ amount: string; due_date: string; note: string; id?: string; paid?: boolean }[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'overview' | 'analytics' | 'contracts' | 'expenses' | 'report'>('overview');
+
+  const allowedFinanceTabs = useMemo(() => {
+    const list: Array<'overview' | 'analytics' | 'contracts' | 'expenses' | 'report'> = [];
+    if (canViewOverview) list.push('overview');
+    if (canViewAnalytics) list.push('analytics');
+    if (canViewContracts) list.push('contracts');
+    if (canViewExpensesTab) list.push('expenses');
+    if (canViewFinanceReport) list.push('report');
+    return list;
+  }, [canViewOverview, canViewAnalytics, canViewContracts, canViewExpensesTab, canViewFinanceReport]);
+  useEnsureAllowedTab(allowedFinanceTabs, activeTab, setActiveTab);
 
   // Analytics states
   const [analyticsData, setAnalyticsData] = useState<FinanceAnalyticsPayload | null>(null);
@@ -178,6 +189,13 @@ export default function FinanceDashboardPage() {
     return `${parts.year}-${String(parts.month).padStart(2, '0')}`;
   });
   const [expensesSubTab, setExpensesSubTab] = useState<'expenses' | 'salaries'>('expenses');
+  const allowedExpensesSubTabs = useMemo(() => {
+    const list: Array<'expenses' | 'salaries'> = [];
+    if (canViewOperatingExpenses) list.push('expenses');
+    if (canViewSalaries) list.push('salaries');
+    return list;
+  }, [canViewOperatingExpenses, canViewSalaries]);
+  useEnsureAllowedTab(allowedExpensesSubTabs, expensesSubTab, setExpensesSubTab);
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [salaryModalOpen, setSalaryModalOpen] = useState(false);
 
@@ -208,7 +226,7 @@ export default function FinanceDashboardPage() {
 
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [selectedSalary, setSelectedSalary] = useState<Salary | null>(null);
-  
+
   // Penalties State variables
   const [activeSalaryActionId, setActiveSalaryActionId] = useState<string | null>(null);
   const [activeSalaryForMenu, setActiveSalaryForMenu] = useState<Salary | null>(null);
@@ -243,13 +261,13 @@ export default function FinanceDashboardPage() {
       const rect = e.currentTarget.getBoundingClientRect();
       const menuWidth = 145;
       const menuHeight = 120; // approximate height of our 3-item dropdown menu
-      
+
       // Calculate horizontal position (align right of button, or left if overflows left)
       let left = rect.right - menuWidth + window.scrollX;
       if (left < 0) {
         left = rect.left + window.scrollX;
       }
-      
+
       // Calculate vertical position (open downwards by default, upwards if overflows bottom)
       const spaceBelow = window.innerHeight - rect.bottom;
       let top = rect.bottom + window.scrollY + 4;
@@ -257,7 +275,7 @@ export default function FinanceDashboardPage() {
         // Open upwards instead
         top = rect.top - menuHeight + window.scrollY - 4;
       }
-      
+
       setMenuPosition({ top, left });
       setActiveSalaryActionId(salary.id);
       setActiveSalaryForMenu(salary);
@@ -295,7 +313,7 @@ export default function FinanceDashboardPage() {
       window.removeEventListener('resize', handleClose);
     };
   }, [activeSalaryActionId]);
-  
+
   // Search states
   const [projectSearch, setProjectSearch] = useState('');
   const [contractSearch, setContractSearch] = useState('');
@@ -339,14 +357,14 @@ export default function FinanceDashboardPage() {
 
   const loadExpensesAndSalaries = async (monthStr: string) => {
     try {
-      if (user?.role !== 'team_leader') {
-        const expRes = await expensesApi.list({ month: monthStr });
+      if (canViewOperatingExpenses || canViewOverview) {
+        const expRes = await expensesApi.list({ month: monthStr }).catch(() => ({ expenses: [] }));
         setExpenses(expRes.expenses || []);
       } else {
         setExpenses([]);
       }
 
-      if (user?.role === 'owner' || user?.role === 'team_leader') {
+      if (canViewSalaries) {
         try {
           const salRes = await salariesApi.list({ month: monthStr });
           setSalaries(salRes.salaries || []);
@@ -362,7 +380,7 @@ export default function FinanceDashboardPage() {
   };
 
   const loadAnalytics = async () => {
-    if (user?.role === 'team_leader') return;
+    if (!canViewAnalytics) return;
     try {
       setAnalyticsLoading(true);
       const res = await financeAnalyticsApi.getDashboard();
@@ -378,27 +396,23 @@ export default function FinanceDashboardPage() {
   const loadData = async (silent = false) => {
     try {
       if (!silent) setLoading(true);
-      if (user?.role === 'team_leader') {
-        const usersRes = await usersApi.list().catch(() => ({ users: [] }));
-        setUsersList(usersRes.users || []);
-      } else {
-        const [statsRes, clientsRes, projectsRes, contractsRes, usersRes] = await Promise.all([
-          contractsApi.stats().catch(() => ({ stats: null })),
-          clientsApi.list().catch(() => ({ clients: [] })),
-          projectsApi.list().catch(() => ({ projects: [] })),
-          contractsApi.list().catch(() => ({ contracts: [] })),
-          usersApi.list().catch(() => ({ users: [] })),
-        ]);
-        if (statsRes.stats) setStats(statsRes.stats);
-        setClients(clientsRes.clients || []);
-        setProjects(projectsRes.projects || []);
-        setContracts(contractsRes.contracts || []);
-        setUsersList(usersRes.users || []);
-      }
-      
+      const usersRes = await usersApi.list().catch(() => ({ users: [] }));
+      setUsersList(usersRes.users || []);
+
+      const [statsRes, clientsRes, projectsRes, contractsRes] = await Promise.all([
+        canViewOverview ? contractsApi.stats().catch(() => ({ stats: null })) : Promise.resolve({ stats: null }),
+        (canViewOverview || canViewContracts) ? clientsApi.list().catch(() => ({ clients: [] })) : Promise.resolve({ clients: [] }),
+        (canViewOverview || canViewContracts) ? projectsApi.list().catch(() => ({ projects: [] })) : Promise.resolve({ projects: [] }),
+        (canViewOverview || canViewContracts) ? contractsApi.list().catch(() => ({ contracts: [] })) : Promise.resolve({ contracts: [] }),
+      ]);
+      if (statsRes.stats) setStats(statsRes.stats);
+      setClients(clientsRes.clients || []);
+      setProjects(projectsRes.projects || []);
+      setContracts(contractsRes.contracts || []);
+
       await loadExpensesAndSalaries(expenseMonthFilter);
 
-      if (activeTab === 'analytics' && user?.role !== 'team_leader') {
+      if (activeTab === 'analytics' && canViewAnalytics) {
         await loadAnalytics();
       }
     } catch (err) {
@@ -431,28 +445,31 @@ export default function FinanceDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'report' && reportStartDate && reportEndDate) {
+    if (activeTab === 'report' && canViewFinanceReport && reportStartDate && reportEndDate) {
       loadCustomReport(reportStartDate, reportEndDate);
     }
-  }, [activeTab, reportStartDate, reportEndDate]);
+  }, [activeTab, canViewFinanceReport, reportStartDate, reportEndDate]);
 
   useEffect(() => {
-    if ((user?.role === 'owner' || user?.role === 'team_leader' || user?.role === 'sales') && activeTab === 'expenses') {
+    if (activeTab === 'expenses' && (canViewOperatingExpenses || canViewSalaries)) {
       loadExpensesAndSalaries(expenseMonthFilter);
     }
-  }, [user, activeTab, expenseMonthFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, activeTab, expenseMonthFilter, canViewOperatingExpenses, canViewSalaries]);
 
   useEffect(() => {
-    if (activeTab === 'analytics') {
+    if (activeTab === 'analytics' && canViewAnalytics) {
       loadAnalytics();
     }
-  }, [activeTab]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, canViewAnalytics]);
 
   useEffect(() => {
-    if (user?.role === 'owner' || user?.role === 'team_leader' || user?.role === 'sales') {
+    if (user && hasAnyFeature(['finance', 'finance.tab.overview', 'finance.tab.contracts', 'finance.tab.analytics', 'finance.tab.expenses', 'finance.tab.report'])) {
       loadData();
     }
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, canViewOverview, canViewContracts, canViewAnalytics, canViewOperatingExpenses, canViewSalaries]);
 
   const getCategoryLabel = (cat: string) => {
     switch (cat) {
@@ -532,20 +549,20 @@ export default function FinanceDashboardPage() {
 
     const exportToExcel = () => {
       let csvContent = '\uFEFF'; // UTF-8 BOM
-      
+
       // Title & Date window
       csvContent += `"${t('finance.reportTitle')}"\n`;
       csvContent += `"${t('team.startDate')}: ${reportStartDate} | ${t('team.endDate')}: ${reportEndDate}"\n\n`;
-      
+
       // KPIs Summaries
       csvContent += `"${t('finance.income')}","${formatCurrency(reportKPIs.income, locale)}"\n`;
       csvContent += `"${t('finance.expense')}","${formatCurrency(reportKPIs.expensesSum, locale)}"\n`;
       csvContent += `"${t('finance.netProfit')}","${formatCurrency(reportKPIs.netProfit, locale)}"\n`;
       csvContent += `"${t('finance.margin')}","${reportKPIs.margin}%"\n\n`;
-      
+
       // Table Headers
       csvContent += `"${t('finance.date')}","${t('finance.description')}","${t('finance.category')}","${t('finance.type')}","${t('finance.status')}","${t('finance.amount')}"\n`;
-      
+
       // Table Rows
       filteredLineItems.forEach(item => {
         const dateStr = formatDate(item.date, locale);
@@ -555,14 +572,14 @@ export default function FinanceDashboardPage() {
         const catLabel = getCategoryLabel(item.category);
         const typeStr = item.type === 'income' ? t('finance.income') : t('finance.expense');
         const statusStr = item.status === 'paid' ? t('finance.paid') :
-                          item.status === 'active' ? t('clients.active') :
-                          item.status === 'deducted' ? 'Deducted' :
-                          t('finance.unpaid');
+          item.status === 'active' ? t('clients.active') :
+            item.status === 'deducted' ? 'Deducted' :
+              t('finance.unpaid');
         const amtStr = `${item.type === 'income' ? '+' : '-'}${Math.abs(item.amount)}`;
-        
+
         csvContent += `"${dateStr}","${descStr}","${catLabel}","${typeStr}","${statusStr}","${amtStr}"\n`;
       });
-      
+
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -577,7 +594,8 @@ export default function FinanceDashboardPage() {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         {/* Print Layout Override Styles */}
-        <style dangerouslySetInnerHTML={{ __html: `
+        <style dangerouslySetInnerHTML={{
+          __html: `
           @media print {
             body * {
               visibility: hidden;
@@ -882,21 +900,20 @@ export default function FinanceDashboardPage() {
                             fontWeight: 600,
                             backgroundColor:
                               item.status === 'paid' ? '#f0fdf4' :
-                              item.status === 'active' ? '#eff6ff' :
-                              item.status === 'deducted' ? '#fff1f2' : '#fff7ed',
+                                item.status === 'active' ? '#eff6ff' :
+                                  item.status === 'deducted' ? '#fff1f2' : '#fff7ed',
                             color:
                               item.status === 'paid' ? '#15803d' :
-                              item.status === 'active' ? '#1d4ed8' :
-                              item.status === 'deducted' ? '#e11d48' : '#c2410c',
-                            border: `1px solid ${
-                              item.status === 'paid' ? '#bbf7d0' :
-                              item.status === 'active' ? '#bfdbfe' :
-                              item.status === 'deducted' ? '#fda4af' : '#ffedd5'
-                            }`
+                                item.status === 'active' ? '#1d4ed8' :
+                                  item.status === 'deducted' ? '#e11d48' : '#c2410c',
+                            border: `1px solid ${item.status === 'paid' ? '#bbf7d0' :
+                                item.status === 'active' ? '#bfdbfe' :
+                                  item.status === 'deducted' ? '#fda4af' : '#ffedd5'
+                              }`
                           }}>
                             {item.status === 'paid' ? t('finance.paid') :
-                             item.status === 'active' ? t('clients.active') :
-                             item.status === 'deducted' ? 'Deducted' : t('finance.unpaid')}
+                              item.status === 'active' ? t('clients.active') :
+                                item.status === 'deducted' ? 'Deducted' : t('finance.unpaid')}
                           </span>
                         </td>
                         <td style={{
@@ -967,21 +984,20 @@ export default function FinanceDashboardPage() {
                           fontWeight: 600,
                           backgroundColor:
                             item.status === 'paid' ? '#f0fdf4' :
-                            item.status === 'active' ? '#eff6ff' :
-                            item.status === 'deducted' ? '#fff1f2' : '#fff7ed',
+                              item.status === 'active' ? '#eff6ff' :
+                                item.status === 'deducted' ? '#fff1f2' : '#fff7ed',
                           color:
                             item.status === 'paid' ? '#15803d' :
-                            item.status === 'active' ? '#1d4ed8' :
-                            item.status === 'deducted' ? '#e11d48' : '#c2410c',
-                          border: `1px solid ${
-                            item.status === 'paid' ? '#bbf7d0' :
-                            item.status === 'active' ? '#bfdbfe' :
-                            item.status === 'deducted' ? '#fda4af' : '#ffedd5'
-                          }`
+                              item.status === 'active' ? '#1d4ed8' :
+                                item.status === 'deducted' ? '#e11d48' : '#c2410c',
+                          border: `1px solid ${item.status === 'paid' ? '#bbf7d0' :
+                              item.status === 'active' ? '#bfdbfe' :
+                                item.status === 'deducted' ? '#fda4af' : '#ffedd5'
+                            }`
                         }}>
                           {item.status === 'paid' ? t('finance.paid') :
-                           item.status === 'active' ? t('clients.active') :
-                           item.status === 'deducted' ? 'Deducted' : t('finance.unpaid')}
+                            item.status === 'active' ? t('clients.active') :
+                              item.status === 'deducted' ? 'Deducted' : t('finance.unpaid')}
                         </span>
                       </div>
                       <span style={{
@@ -1137,7 +1153,7 @@ export default function FinanceDashboardPage() {
         setErrorMsg('Please add at least one installment row or turn off installments');
         return;
       }
-      
+
       let sum = 0;
       for (let i = 0; i < installmentRows.length; i++) {
         const row = installmentRows[i];
@@ -1151,13 +1167,13 @@ export default function FinanceDashboardPage() {
         }
         sum += Number(row.amount);
       }
-      
+
       // Compare sums (rounded to 2 decimal places to avoid floating point issues)
       if (Math.round(sum * 100) !== Math.round(Number(contractForm.amount) * 100)) {
         setErrorMsg(`The sum of installments ($${sum}) must equal the total contract amount ($${contractForm.amount})`);
         return;
       }
-      
+
       finalInstallments = installmentRows.map(row => ({
         id: row.id,
         amount: Number(row.amount),
@@ -1487,11 +1503,11 @@ export default function FinanceDashboardPage() {
       // Update local state reactively
       const updatedPenalties = [...(targetSalary.penalties || []), res.penalty];
       const updatedSalary = { ...targetSalary, penalties: updatedPenalties };
-      
+
       setSalaries(prev => prev.map(s => (s.id === selectedSalaryForPenalties.id || s.user_id === targetSalary.user_id) ? updatedSalary : s));
       setSelectedSalaryForPenalties(updatedSalary);
       form.reset();
-      
+
       // Refresh background data to update totals/analytics
       loadExpensesAndSalaries(expenseMonthFilter);
     } catch (err: any) {
@@ -1516,7 +1532,7 @@ export default function FinanceDashboardPage() {
 
       setSalaries(prev => prev.map(s => s.id === selectedSalaryForPenalties.id ? updatedSalary : s));
       setSelectedSalaryForPenalties(updatedSalary);
-      
+
       // Refresh background data to update totals/analytics
       loadExpensesAndSalaries(expenseMonthFilter);
     } catch (err: any) {
@@ -1552,11 +1568,11 @@ export default function FinanceDashboardPage() {
       // Update local state reactively
       const updatedBonuses = [...(targetSalary.bonuses || []), res.bonus];
       const updatedSalary = { ...targetSalary, bonuses: updatedBonuses };
-      
+
       setSalaries(prev => prev.map(s => (s.id === selectedSalaryForBonuses.id || s.user_id === targetSalary.user_id) ? updatedSalary : s));
       setSelectedSalaryForBonuses(updatedSalary);
       form.reset();
-      
+
       // Refresh background data to update totals/analytics
       loadExpensesAndSalaries(expenseMonthFilter);
     } catch (err: any) {
@@ -1581,7 +1597,7 @@ export default function FinanceDashboardPage() {
 
       setSalaries(prev => prev.map(s => s.id === selectedSalaryForBonuses.id ? updatedSalary : s));
       setSelectedSalaryForBonuses(updatedSalary);
-      
+
       // Refresh background data to update totals/analytics
       loadExpensesAndSalaries(expenseMonthFilter);
     } catch (err: any) {
@@ -1809,7 +1825,7 @@ export default function FinanceDashboardPage() {
 
         {/* 📈 MAIN CHARTS SECTION */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 24 }} className="grid-md-2">
-          
+
           {/* BAR CHART: 12-Month History */}
           <div style={{
             background: 'var(--color-surface)',
@@ -1825,160 +1841,160 @@ export default function FinanceDashboardPage() {
             <div style={{ position: 'relative', width: '100%', overflowX: 'auto' }}>
               <div style={{ minWidth: 500, position: 'relative' }}>
                 <svg viewBox={`0 0 ${barChartWidth} ${barChartHeight}`} width="100%" height="auto">
-                <defs>
-                  <linearGradient id="greenGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" />
-                    <stop offset="100%" stopColor="#059669" />
-                  </linearGradient>
-                  <linearGradient id="redGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f43f5e" />
-                    <stop offset="100%" stopColor="#e11d48" />
-                  </linearGradient>
-                </defs>
+                  <defs>
+                    <linearGradient id="greenGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10b981" />
+                      <stop offset="100%" stopColor="#059669" />
+                    </linearGradient>
+                    <linearGradient id="redGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#f43f5e" />
+                      <stop offset="100%" stopColor="#e11d48" />
+                    </linearGradient>
+                  </defs>
 
-                {/* Y-axis Ticks & Gridlines */}
-                {[0, 0.25, 0.5, 0.75, 1].map((tick, i) => {
-                  const tickVal = maxVal * tick;
-                  const y = getY(tickVal);
-                  return (
-                    <g key={i}>
-                      <line x1={paddingLeft} y1={y} x2={barChartWidth - paddingRight} y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
-                      <text x={paddingLeft - 8} y={y + 3} textAnchor="end" fontSize="9" fill="#94a3b8" fontWeight="600">
-                        {formatCurrency(tickVal, locale)}
+                  {/* Y-axis Ticks & Gridlines */}
+                  {[0, 0.25, 0.5, 0.75, 1].map((tick, i) => {
+                    const tickVal = maxVal * tick;
+                    const y = getY(tickVal);
+                    return (
+                      <g key={i}>
+                        <line x1={paddingLeft} y1={y} x2={barChartWidth - paddingRight} y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
+                        <text x={paddingLeft - 8} y={y + 3} textAnchor="end" fontSize="9" fill="#94a3b8" fontWeight="600">
+                          {formatCurrency(tickVal, locale)}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* Monthly Bars & Profit Dots */}
+                  {monthly.map((d, i) => {
+                    const x = getX(i);
+                    const revY = getY(d.computedRevenue);
+                    const expY = getY(d.computedExpenses);
+                    const zeroY = getY(0);
+
+                    const revHeight = Math.max(zeroY - revY, 0);
+                    const expHeight = Math.max(zeroY - expY, 0);
+
+                    return (
+                      <g key={i}>
+                        {/* Highlight Hover Column */}
+                        {hoveredBarIdx === i && (
+                          <rect x={x - 18} y={paddingTop} width={36} height={barChartHeight - paddingTop - paddingBottom} fill="#f1f5f9" opacity="0.5" rx={4} />
+                        )}
+
+                        {/* Revenue Bar */}
+                        {revHeight > 0 && (
+                          <rect x={x - 10} y={revY} width={8} height={revHeight} rx={2} fill="url(#greenGrad)" style={{ transition: 'all 0.3s ease-out' }} />
+                        )}
+
+                        {/* Expense Bar */}
+                        {expHeight > 0 && (
+                          <rect x={x + 2} y={expY} width={8} height={expHeight} rx={2} fill="url(#redGrad)" style={{ transition: 'all 0.3s ease-out' }} />
+                        )}
+
+                        {/* Profit Dot */}
+                        <circle
+                          cx={x}
+                          cy={getY(d.computedProfit)}
+                          r={hoveredBarIdx === i ? 6 : 4}
+                          fill={d.computedProfit >= 0 ? '#10b981' : '#ef4444'}
+                          stroke="#fff"
+                          strokeWidth="1.5"
+                          style={{ transition: 'all 0.2s' }}
+                        />
+                      </g>
+                    );
+                  })}
+
+                  {/* Profit Line */}
+                  {monthly.length > 1 && (
+                    <path
+                      d={`M ${monthly.map((d, i) => `${getX(i)} ${getY(d.computedProfit)}`).join(' L ')}`}
+                      fill="none"
+                      stroke="var(--color-primary)"
+                      strokeWidth="2"
+                      strokeDasharray="2 2"
+                      style={{ transition: 'all 0.3s ease-out' }}
+                    />
+                  )}
+
+                  {/* X-axis labels */}
+                  {monthly.map((d, i) => {
+                    const x = getX(i);
+                    const label = (() => {
+                      const [year, month] = d.month.split('-');
+                      const date = new Date(Number(year), Number(month) - 1, 1);
+                      return formatCairoDate(date, locale, { month: 'short' });
+                    })();
+
+                    return (
+                      <text key={i} x={x} y={barChartHeight - 10} textAnchor="middle" fontSize="10" fill="#64748b" fontWeight="600">
+                        {label}
                       </text>
-                    </g>
-                  );
-                })}
+                    );
+                  })}
+                </svg>
 
-                {/* Monthly Bars & Profit Dots */}
-                {monthly.map((d, i) => {
-                  const x = getX(i);
-                  const revY = getY(d.computedRevenue);
-                  const expY = getY(d.computedExpenses);
-                  const zeroY = getY(0);
-
-                  const revHeight = Math.max(zeroY - revY, 0);
-                  const expHeight = Math.max(zeroY - expY, 0);
-
-                  return (
-                    <g key={i}>
-                      {/* Highlight Hover Column */}
-                      {hoveredBarIdx === i && (
-                        <rect x={x - 18} y={paddingTop} width={36} height={barChartHeight - paddingTop - paddingBottom} fill="#f1f5f9" opacity="0.5" rx={4} />
-                      )}
-
-                      {/* Revenue Bar */}
-                      {revHeight > 0 && (
-                        <rect x={x - 10} y={revY} width={8} height={revHeight} rx={2} fill="url(#greenGrad)" style={{ transition: 'all 0.3s ease-out' }} />
-                      )}
-
-                      {/* Expense Bar */}
-                      {expHeight > 0 && (
-                        <rect x={x + 2} y={expY} width={8} height={expHeight} rx={2} fill="url(#redGrad)" style={{ transition: 'all 0.3s ease-out' }} />
-                      )}
-
-                      {/* Profit Dot */}
-                      <circle
-                         cx={x}
-                         cy={getY(d.computedProfit)}
-                         r={hoveredBarIdx === i ? 6 : 4}
-                         fill={d.computedProfit >= 0 ? '#10b981' : '#ef4444'}
-                         stroke="#fff"
-                         strokeWidth="1.5"
-                         style={{ transition: 'all 0.2s' }}
-                      />
-                    </g>
-                  );
-                })}
-
-                {/* Profit Line */}
-                {monthly.length > 1 && (
-                  <path
-                    d={`M ${monthly.map((d, i) => `${getX(i)} ${getY(d.computedProfit)}`).join(' L ')}`}
-                    fill="none"
-                    stroke="var(--color-primary)"
-                    strokeWidth="2"
-                    strokeDasharray="2 2"
-                    style={{ transition: 'all 0.3s ease-out' }}
-                  />
+                {/* Tooltip Overlay */}
+                {hoveredBarIdx !== null && monthly[hoveredBarIdx] && (
+                  <div style={{
+                    position: 'absolute',
+                    top: 10,
+                    left: Math.min(getX(hoveredBarIdx) + 15, barChartWidth - 170),
+                    background: 'rgba(15, 23, 42, 0.95)',
+                    color: '#fff',
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
+                    pointerEvents: 'none',
+                    zIndex: 10,
+                    fontSize: '0.75rem',
+                    minWidth: 155,
+                    backdropFilter: 'blur(6px)',
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4
+                  }}>
+                    <div style={{ fontWeight: 800, marginBottom: 4, color: '#94a3b8', borderBottom: '1px solid rgba(255,255,255,0.15)', paddingBottom: 4 }}>
+                      {monthLabelFull(monthly[hoveredBarIdx].month)}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>{t('finance.monthlyRevenue')}:</span>
+                      <span style={{ fontWeight: 800, color: '#34d399' }}>{formatCurrency(monthly[hoveredBarIdx].computedRevenue, locale)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>{t('finance.expenses')}:</span>
+                      <span style={{ fontWeight: 800, color: '#f87171' }}>{formatCurrency(monthly[hoveredBarIdx].computedExpenses, locale)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid rgba(255,255,255,0.1)', marginTop: 4, paddingTop: 4 }}>
+                      <span>{t('finance.netProfit')}:</span>
+                      <span style={{ fontWeight: 800, color: monthly[hoveredBarIdx].computedProfit >= 0 ? '#34d399' : '#f87171' }}>
+                        {formatCurrency(monthly[hoveredBarIdx].computedProfit, locale)}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.6875rem', color: '#94a3b8' }}>
+                      <span>Margin:</span>
+                      <span style={{ fontWeight: 700 }}>{monthly[hoveredBarIdx].computedMargin}%</span>
+                    </div>
+                  </div>
                 )}
 
-                {/* X-axis labels */}
-                {monthly.map((d, i) => {
-                  const x = getX(i);
-                  const label = (() => {
-                    const [year, month] = d.month.split('-');
-                    const date = new Date(Number(year), Number(month) - 1, 1);
-                    return formatCairoDate(date, locale, { month: 'short' });
-                  })();
-
-                  return (
-                    <text key={i} x={x} y={barChartHeight - 10} textAnchor="middle" fontSize="10" fill="#64748b" fontWeight="600">
-                      {label}
-                    </text>
-                  );
-                })}
-              </svg>
-
-              {/* Tooltip Overlay */}
-              {hoveredBarIdx !== null && monthly[hoveredBarIdx] && (
-                <div style={{
-                  position: 'absolute',
-                  top: 10,
-                  left: Math.min(getX(hoveredBarIdx) + 15, barChartWidth - 170),
-                  background: 'rgba(15, 23, 42, 0.95)',
-                  color: '#fff',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
-                  pointerEvents: 'none',
-                  zIndex: 10,
-                  fontSize: '0.75rem',
-                  minWidth: 155,
-                  backdropFilter: 'blur(6px)',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 4
-                }}>
-                  <div style={{ fontWeight: 800, marginBottom: 4, color: '#94a3b8', borderBottom: '1px solid rgba(255,255,255,0.15)', paddingBottom: 4 }}>
-                    {monthLabelFull(monthly[hoveredBarIdx].month)}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{t('finance.monthlyRevenue')}:</span>
-                    <span style={{ fontWeight: 800, color: '#34d399' }}>{formatCurrency(monthly[hoveredBarIdx].computedRevenue, locale)}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{t('finance.expenses')}:</span>
-                    <span style={{ fontWeight: 800, color: '#f87171' }}>{formatCurrency(monthly[hoveredBarIdx].computedExpenses, locale)}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid rgba(255,255,255,0.1)', marginTop: 4, paddingTop: 4 }}>
-                    <span>{t('finance.netProfit')}:</span>
-                    <span style={{ fontWeight: 800, color: monthly[hoveredBarIdx].computedProfit >= 0 ? '#34d399' : '#f87171' }}>
-                      {formatCurrency(monthly[hoveredBarIdx].computedProfit, locale)}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.6875rem', color: '#94a3b8' }}>
-                    <span>Margin:</span>
-                    <span style={{ fontWeight: 700 }}>{monthly[hoveredBarIdx].computedMargin}%</span>
-                  </div>
+                {/* Invisible Hover Selectors */}
+                <div style={{ position: 'absolute', top: paddingTop, left: paddingLeft, width: barChartWidth - paddingLeft - paddingRight, height: barChartHeight - paddingTop - paddingBottom, display: 'flex' }}>
+                  {monthly.map((_, i) => (
+                    <div
+                      key={i}
+                      style={{ flex: 1, cursor: 'pointer' }}
+                      onMouseEnter={() => setHoveredBarIdx(i)}
+                      onMouseLeave={() => setHoveredBarIdx(null)}
+                    />
+                  ))}
                 </div>
-              )}
-
-              {/* Invisible Hover Selectors */}
-              <div style={{ position: 'absolute', top: paddingTop, left: paddingLeft, width: barChartWidth - paddingLeft - paddingRight, height: barChartHeight - paddingTop - paddingBottom, display: 'flex' }}>
-                {monthly.map((_, i) => (
-                  <div
-                    key={i}
-                    style={{ flex: 1, cursor: 'pointer' }}
-                    onMouseEnter={() => setHoveredBarIdx(i)}
-                    onMouseLeave={() => setHoveredBarIdx(null)}
-                  />
-                ))}
               </div>
             </div>
-          </div>
-            
+
             {/* Chart Legend */}
             <div style={{ display: 'flex', justifyContent: 'center', gap: 24, marginTop: 12, fontSize: '0.75rem', fontWeight: 700 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -2010,7 +2026,7 @@ export default function FinanceDashboardPage() {
             <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: 20 }}>{t('finance.expenseBreakdown')}</p>
 
             <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 32 }}>
-              
+
               {/* Donut SVG */}
               <div style={{ position: 'relative', width: 180, height: 180 }}>
                 <svg viewBox="0 0 120 120" width="100%" height="100%">
@@ -2055,8 +2071,8 @@ export default function FinanceDashboardPage() {
                     {hoveredDonutIdx !== null ? donutSlices[hoveredDonutIdx].label : t('finance.totalExpenses')}
                   </span>
                   <span style={{ fontSize: '1.0625rem', fontWeight: 800, color: 'var(--color-text-primary)', marginTop: 2 }}>
-                    {hoveredDonutIdx !== null 
-                      ? formatCurrency(donutSlices[hoveredDonutIdx].value, locale) 
+                    {hoveredDonutIdx !== null
+                      ? formatCurrency(donutSlices[hoveredDonutIdx].value, locale)
                       : formatCurrency(totalExpForDonut, locale)}
                   </span>
                   {hoveredDonutIdx !== null && (
@@ -2349,13 +2365,21 @@ export default function FinanceDashboardPage() {
       {/* ── Page Header ── */}
       <div className="page-header">
         <div className="page-header-left">
-          <h1 className="page-header-title">{user?.role === 'team_leader' ? '👤 ' + t('finance.salariesTab') : t('finance.title')}</h1>
-          <p className="page-header-subtitle">{user?.role === 'team_leader' ? (locale === 'ar' ? 'إدارة رواتب ومستحقات الفريق' : 'Manage team member salaries, bonuses, penalties, and advances') : t('finance.subtitle')}</p>
+          <h1 className="page-header-title">
+            {!canViewOverview && !canViewAnalytics && !canViewContracts && !canViewFinanceReport && canViewSalaries && !canViewOperatingExpenses
+              ? '👤 ' + t('finance.salariesTab')
+              : t('finance.title')}
+          </h1>
+          <p className="page-header-subtitle">
+            {!canViewOverview && !canViewAnalytics && !canViewContracts && !canViewFinanceReport && canViewSalaries && !canViewOperatingExpenses
+              ? (locale === 'ar' ? 'إدارة رواتب ومستحقات الفريق' : 'Manage team member salaries, bonuses, penalties, and advances')
+              : t('finance.subtitle')}
+          </p>
         </div>
       </div>
 
       {/* ── Stats Metric Cards Grid ── */}
-      {stats && user?.role !== 'team_leader' && (
+      {stats && canViewOverview && (
         <div className="stats-grid">
           {/* Card 1: Active Clients */}
           <div
@@ -2458,7 +2482,7 @@ export default function FinanceDashboardPage() {
       )}
 
       {/* ── Sub-Tab Navigation Switcher (Responsive) ── */}
-      {user?.role !== 'team_leader' && (
+      {allowedFinanceTabs.length > 0 && (
         <>
           {/* Mobile Tab Select Dropdown */}
           <div className="block md:hidden mb-6 p-4 rounded-xl border border-border bg-card shadow-xs">
@@ -2475,7 +2499,7 @@ export default function FinanceDashboardPage() {
                       { id: 'contracts', label: t('finance.contracts'), icon: Briefcase },
                       { id: 'expenses', label: t('finance.expenses'), icon: DollarSign },
                       { id: 'report', label: t('finance.customReports'), icon: FileText },
-                    ];
+                    ].filter(tab => allowedFinanceTabs.includes(tab.id as any));
                     const currentTab = tabsList.find(tab => tab.id === activeTab);
                     if (currentTab) {
                       const Icon = currentTab.icon;
@@ -2497,7 +2521,7 @@ export default function FinanceDashboardPage() {
                   { id: 'contracts', label: t('finance.contracts'), icon: Briefcase },
                   { id: 'expenses', label: t('finance.expenses'), icon: DollarSign },
                   { id: 'report', label: t('finance.customReports'), icon: FileText },
-                ].map(tab => {
+                ].filter(tab => allowedFinanceTabs.includes(tab.id as any)).map(tab => {
                   const Icon = tab.icon;
                   return (
                     <SelectItem key={tab.id} value={tab.id}>
@@ -2520,7 +2544,7 @@ export default function FinanceDashboardPage() {
               { id: 'contracts', label: '💼 ' + t('finance.contracts') },
               { id: 'expenses', label: '💸 ' + t('finance.expenses') },
               { id: 'report', label: '📄 ' + t('finance.customReports') },
-            ].map(tab => (
+            ].filter(tab => allowedFinanceTabs.includes(tab.id as any)).map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
@@ -2549,7 +2573,7 @@ export default function FinanceDashboardPage() {
 
       {/* CUSTOM FINANCIAL REPORT TAB */}
       {activeTab === 'report' && renderReportTab()}
-      
+
       {/* 1. OVERVIEW TAB */}
       {activeTab === 'overview' && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 24 }} className="grid-md-2 text-start">
@@ -2943,9 +2967,8 @@ export default function FinanceDashboardPage() {
                         {c.installments.map((inst) => (
                           <div
                             key={inst.id}
-                            className={`p-2.5 border rounded-lg flex flex-col gap-1.5 transition-all text-xs ${
-                              inst.paid ? 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-950/10 dark:border-emerald-900/40' : 'bg-card'
-                            }`}
+                            className={`p-2.5 border rounded-lg flex flex-col gap-1.5 transition-all text-xs ${inst.paid ? 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-950/10 dark:border-emerald-900/40' : 'bg-card'
+                              }`}
                           >
                             <div className="flex justify-between items-center">
                               <span className={`font-bold ${inst.paid ? 'text-emerald-600' : 'text-foreground'}`}>
@@ -3000,12 +3023,12 @@ export default function FinanceDashboardPage() {
       {activeTab === 'expenses' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Sub Tab selection */}
-          {user?.role !== 'team_leader' && (
+          {allowedExpensesSubTabs.length > 0 && (
             <div style={{ display: 'flex', borderBottom: '1px solid var(--color-border)', gap: 16 }}>
               {[
                 { id: 'expenses', label: '💸 ' + t('finance.expensesTab') },
                 { id: 'salaries', label: '👤 ' + t('finance.salariesTab') },
-              ].map((sub: any) => (
+              ].filter((sub) => allowedExpensesSubTabs.includes(sub.id as any)).map((sub: any) => (
                 <button
                   key={sub.id}
                   type="button"
@@ -3529,9 +3552,8 @@ export default function FinanceDashboardPage() {
                             {s.installments.map((inst) => (
                               <div
                                 key={inst.id}
-                                className={`p-2.5 border rounded-lg flex flex-col gap-1.5 transition-all text-xs ${
-                                  inst.paid ? 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-950/10 dark:border-emerald-900/40' : 'bg-card'
-                                }`}
+                                className={`p-2.5 border rounded-lg flex flex-col gap-1.5 transition-all text-xs ${inst.paid ? 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-950/10 dark:border-emerald-900/40' : 'bg-card'
+                                  }`}
                               >
                                 <div className="flex justify-between items-center">
                                   <span className={`font-bold ${inst.paid ? 'text-emerald-600' : 'text-foreground'}`}>
@@ -4127,7 +4149,7 @@ export default function FinanceDashboardPage() {
 
           <form onSubmit={handleAddPenalty} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h4 style={{ margin: 0, fontSize: '0.875rem', fontWeight: 700 }}>Add Penalty</h4>
-            
+
             <div className="form-group text-start">
               <label className="form-label">Penalty Amount ($) *</label>
               <input
@@ -4245,7 +4267,7 @@ export default function FinanceDashboardPage() {
 
           <form onSubmit={handleAddBonus} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h4 style={{ margin: 0, fontSize: '0.875rem', fontWeight: 700 }}>Add Bonus / Incentive</h4>
-            
+
             <div className="form-group text-start">
               <label className="form-label">Bonus Amount ($) *</label>
               <input
@@ -4363,7 +4385,7 @@ export default function FinanceDashboardPage() {
 
           <form onSubmit={handleAddAdvance} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h4 style={{ margin: 0, fontSize: '0.875rem', fontWeight: 700 }}>{t('finance.addAdvance')}</h4>
-            
+
             <div className="form-group text-start">
               <label className="form-label">{t('finance.advanceAmount')} *</label>
               <input

@@ -3,10 +3,24 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
 const router = (0, express_1.Router)();
+const projectsAccess = (0, featureAccess_1.requireAnyFeature)([
+    'dashboard.sales_panel',
+    'finance.tab.overview',
+    'finance.tab.contracts',
+    'tasks',
+]);
+function isMissingProjectsTableError(error) {
+    const code = String(error?.code || '');
+    const message = String(error?.message || '').toLowerCase();
+    return (code === 'PGRST205' ||
+        code === '42P01' ||
+        message.includes('schema cache') ||
+        message.includes('does not exist'));
+}
 // GET /api/projects — List all projects (with client details)
-router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManager, async (_req, res) => {
+router.get('/', auth_1.authMiddleware, projectsAccess, async (_req, res) => {
     try {
         const { data, error } = await supabase_1.supabaseAdmin
             .from('projects')
@@ -16,6 +30,10 @@ router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAcc
       `)
             .order('created_at', { ascending: false });
         if (error) {
+            if (isMissingProjectsTableError(error)) {
+                res.json({ projects: [] });
+                return;
+            }
             res.status(500).json({ error: error.message });
             return;
         }
@@ -26,7 +44,7 @@ router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAcc
     }
 });
 // POST /api/projects — Create a new project
-router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManager, async (req, res) => {
+router.post('/', auth_1.authMiddleware, projectsAccess, async (req, res) => {
     const { client_id, name, description, status, budget, start_date, end_date } = req.body;
     if (!name || !client_id) {
         res.status(400).json({ error: 'Project name and Client are required' });
@@ -70,7 +88,7 @@ router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAc
     }
 });
 // PUT /api/projects/:id — Update a project
-router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManager, async (req, res) => {
+router.put('/:id', auth_1.authMiddleware, projectsAccess, async (req, res) => {
     const { id } = req.params;
     const { client_id, name, description, status, budget, start_date, end_date } = req.body;
     try {
@@ -119,7 +137,7 @@ router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOr
     }
 });
 // DELETE /api/projects/:id — Delete a project
-router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManager, async (req, res) => {
+router.delete('/:id', auth_1.authMiddleware, projectsAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin

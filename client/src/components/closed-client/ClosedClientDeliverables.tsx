@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { clientsApi } from '@/lib/api';
 import { Client } from '@/types';
@@ -11,10 +11,8 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import Modal from '@/components/Modal';
 import {
-  FileText,
   Calendar,
   Loader2,
-  ExternalLink,
   Save,
   CheckCircle2,
   AlertTriangle,
@@ -37,40 +35,20 @@ export default function ClosedClientDeliverables({ client, onRefresh }: ClosedCl
   const [errorMsg, setErrorMsg] = useState('');
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
 
-  const [form, setForm] = useState({
-    content_plan_link: '',
-    num_posts: 0,
-    num_reels: 0,
-    num_stories: 0,
-    num_photos: 0,
-    other_deliverables: '',
+  const [form, setForm] = useState(() => ({
+    content_plan_link: client?.content_plan_link || '',
+    num_posts: client?.num_posts || 0,
+    num_reels: client?.num_reels || 0,
+    num_stories: client?.num_stories || 0,
+    num_photos: client?.num_photos || 0,
+    other_deliverables: client?.other_deliverables || '',
     deliverables_schedule: {
-      posts: [] as string[],
-      reels: [] as string[],
-      stories: [] as string[],
-      photos: [] as string[],
+      posts: client?.deliverables_schedule?.posts || [],
+      reels: client?.deliverables_schedule?.reels || [],
+      stories: client?.deliverables_schedule?.stories || [],
+      photos: client?.deliverables_schedule?.photos || [],
     },
-  });
-
-  // Sync state with client prop
-  useEffect(() => {
-    if (client) {
-      setForm({
-        content_plan_link: client.content_plan_link || '',
-        num_posts: client.num_posts || 0,
-        num_reels: client.num_reels || 0,
-        num_stories: client.num_stories || 0,
-        num_photos: client.num_photos || 0,
-        other_deliverables: client.other_deliverables || '',
-        deliverables_schedule: {
-          posts: client.deliverables_schedule?.posts || [],
-          reels: client.deliverables_schedule?.reels || [],
-          stories: client.deliverables_schedule?.stories || [],
-          photos: client.deliverables_schedule?.photos || [],
-        },
-      });
-    }
-  }, [client]);
+  }));
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,8 +63,12 @@ export default function ClosedClientDeliverables({ client, onRefresh }: ClosedCl
       setSuccessMsg(locale === 'ar' ? 'تم حفظ التغييرات بنجاح!' : 'Changes saved successfully!');
       onRefresh();
       setTimeout(() => setSuccessMsg(''), 4000);
-    } catch (err: any) {
-      setErrorMsg(err.message || (locale === 'ar' ? 'فشل حفظ التغييرات' : 'Failed to save changes'));
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : (locale === 'ar' ? 'فشل حفظ التغييرات' : 'Failed to save changes')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -140,7 +122,7 @@ export default function ClosedClientDeliverables({ client, onRefresh }: ClosedCl
                         href={form.content_plan_link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 flex items-center gap-0.5 font-bold hover:underline"
+                        className="text-xs text-[#1D61E7] hover:text-[#1553c7] dark:text-primary flex items-center gap-0.5 font-bold hover:underline"
                       >
                         {locale === 'ar' ? 'فتح الرابط ↗' : 'Open Link ↗'}
                       </a>
@@ -174,7 +156,7 @@ export default function ClosedClientDeliverables({ client, onRefresh }: ClosedCl
                       </Button>
                     )}
                   </div>
-                  
+
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="num_posts" className="text-xs">{t('clients.numPosts')}</Label>
@@ -234,7 +216,7 @@ export default function ClosedClientDeliverables({ client, onRefresh }: ClosedCl
 
                 {/* Actions */}
                 <div className="flex justify-end pt-2 border-t mt-2">
-                  <Button type="submit" disabled={submitting} className="gap-1.5 font-bold">
+                  <Button type="submit" disabled={submitting} className="gap-1.5 font-bold bg-[#1D61E7] hover:bg-[#1553c7] text-white">
                     {submitting ? (
                       <Loader2 className="size-3.5 animate-spin" />
                     ) : (
@@ -257,9 +239,9 @@ export default function ClosedClientDeliverables({ client, onRefresh }: ClosedCl
                   href={client.content_plan_link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 flex items-center gap-0.5 font-bold hover:underline"
+                  className="text-xs text-[#1D61E7] hover:text-[#1553c7] dark:text-primary flex items-center gap-0.5 font-bold hover:underline"
                 >
-                  📄 {locale === 'ar' ? 'خطة المحتوى ↗' : 'Content Plan Link ↗'}
+                  {locale === 'ar' ? 'خطة المحتوى ↗' : 'Content Plan Link ↗'}
                 </a>
               )}
             </CardHeader>
@@ -310,8 +292,8 @@ export default function ClosedClientDeliverables({ client, onRefresh }: ClosedCl
           {(['posts', 'reels', 'stories', 'photos'] as const).map(typeKey => {
             const count = form[
               typeKey === 'posts' ? 'num_posts' :
-              typeKey === 'reels' ? 'num_reels' :
-              typeKey === 'stories' ? 'num_stories' : 'num_photos'
+                typeKey === 'reels' ? 'num_reels' :
+                  typeKey === 'stories' ? 'num_stories' : 'num_photos'
             ] || 0;
 
             if (count === 0) return null;

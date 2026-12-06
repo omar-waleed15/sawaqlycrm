@@ -3,9 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
 const router = (0, express_1.Router)();
-router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.get('/', auth_1.authMiddleware, (0, featureAccess_1.requireFeature)('finance.tab.analytics'), async (req, res) => {
     try {
         const today = new Date();
         const currentMonth = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, '0')}`;
@@ -420,7 +420,7 @@ const parseLocalDate = (dateStr) => {
     return new Date(yyyy, mm - 1, dd);
 };
 // GET /api/finance-analytics/custom-report — Get custom financial reports (owner/sales)
-router.get('/custom-report', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.get('/custom-report', auth_1.authMiddleware, (0, featureAccess_1.requireFeature)('finance.tab.report'), async (req, res) => {
     const { startDate, endDate } = req.query;
     if (!startDate || !endDate) {
         res.status(400).json({ error: 'startDate and endDate query parameters are required' });

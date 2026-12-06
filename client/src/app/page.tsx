@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { resolveFirstAllowedRouteFromMap } from '@/lib/featureAccess';
 
 export default function HomePage() {
   const { user, loading } = useAuth();
@@ -15,7 +16,8 @@ export default function HomePage() {
           router.replace('/client');
           return;
         }
-        router.replace('/dashboard');
+        const landing = resolveFirstAllowedRouteFromMap(user.role, user.features) || '/dashboard';
+        router.replace(landing);
       } else {
         router.replace('/login');
       }

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { usersApi, tasksApi, clientsApi } from '@/lib/api';
 import { User, Task, Client } from '@/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -26,8 +27,21 @@ import TaskCard from '@/components/TaskCard';
 export default function MyProfilePage() {
   const { user, setUser } = useAuth();
   const { t, locale } = useLanguage();
+  const { hasFeature } = useFeatureAccess();
+
+  const canViewOverview = hasFeature('profile.tab.overview');
+  const canViewFinancials = hasFeature('profile.tab.financials');
+  const canViewTasks = hasFeature('profile.tab.tasks');
 
   const [activeTab, setActiveTab] = useState<'overview' | 'financials' | 'tasks'>('overview');
+  const allowedProfileTabs = useMemo(() => {
+    const list: Array<'overview' | 'financials' | 'tasks'> = [];
+    if (canViewOverview) list.push('overview');
+    if (canViewFinancials) list.push('financials');
+    if (canViewTasks) list.push('tasks');
+    return list;
+  }, [canViewOverview, canViewFinancials, canViewTasks]);
+  useEnsureAllowedTab(allowedProfileTabs, activeTab, setActiveTab);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -172,41 +186,47 @@ export default function MyProfilePage() {
 
       {/* Tabs Navigation Bar */}
       <div className="flex border-b border-border mb-6 gap-2 sm:gap-6 overflow-x-auto pb-1 scrollbar-none">
-        <button
-          onClick={() => setActiveTab('overview')}
-          className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
-            activeTab === 'overview'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <UserCircle className="size-4" />
-          {t('profile.overviewTab')}
-        </button>
+        {canViewOverview && (
+          <button
+            onClick={() => setActiveTab('overview')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
+              activeTab === 'overview'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <UserCircle className="size-4" />
+            {t('profile.overviewTab')}
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab('financials')}
-          className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
-            activeTab === 'financials'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <Wallet className="size-4" />
-          {t('profile.financialsTab')}
-        </button>
+        {canViewFinancials && (
+          <button
+            onClick={() => setActiveTab('financials')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
+              activeTab === 'financials'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Wallet className="size-4" />
+            {t('profile.financialsTab')}
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab('tasks')}
-          className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
-            activeTab === 'tasks'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <CheckSquare className="size-4" />
-          {t('profile.tasksTab')} ({tasks.length})
-        </button>
+        {canViewTasks && (
+          <button
+            onClick={() => setActiveTab('tasks')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
+              activeTab === 'tasks'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <CheckSquare className="size-4" />
+            {t('profile.tasksTab')} ({tasks.length})
+          </button>
+        )}
       </div>
 
       {/* Tab Content Panels */}

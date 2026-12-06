@@ -3,8 +3,9 @@
 import { useEffect, useState, useRef } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
-import { contentsApi, clientsApi } from '@/lib/api';
-import { ContentItem, Client } from '@/types';
+import { contentsApi, clientsApi, socialApi } from '@/lib/api';
+import { ContentItem, Client, SocialAccount } from '@/types';
+import OutstandSchedulerSection, { OutstandSchedulerState } from '@/components/social/OutstandSchedulerSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -107,7 +108,15 @@ export default function ContentHubPage() {
   // State
   const [contents, setContents] = useState<ContentItem[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [allSocialAccounts, setAllSocialAccounts] = useState<SocialAccount[]>([]);
   const [loading, setLoading] = useState(true);
+  const [outstandState, setOutstandState] = useState<OutstandSchedulerState>({
+    target_account_ids: [],
+    publish_mode: 'crm_only',
+    first_comment: '',
+    process_media: false,
+    network_options: {},
+  });
   
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -161,12 +170,14 @@ export default function ContentHubPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [contentsRes, clientsRes] = await Promise.all([
+      const [contentsRes, clientsRes, socialRes] = await Promise.all([
         contentsApi.list(),
-        clientsApi.list()
+        clientsApi.list(),
+        socialApi.listAccounts().catch(() => ({ accounts: [] })),
       ]);
       setContents(contentsRes.contents || []);
       setClients((clientsRes.clients || []).filter(c => c.pipeline_stage === 'won'));
+      setAllSocialAccounts(socialRes.accounts || []);
     } catch (err) {
       console.error('Error fetching data for Content Hub:', err);
     } finally {
@@ -188,6 +199,13 @@ export default function ContentHubPage() {
       sound: '',
       drive_link: '',
     });
+    setOutstandState({
+      target_account_ids: [],
+      publish_mode: 'crm_only',
+      first_comment: '',
+      process_media: false,
+      network_options: {},
+    });
     setSelectedFiles([]);
     setFilePreviews([]);
     setUploadedUrls([]);
@@ -208,6 +226,13 @@ export default function ContentHubPage() {
       description: item.description || '',
       sound: item.sound || '',
       drive_link: item.drive_link || '',
+    });
+    setOutstandState({
+      target_account_ids: Array.isArray(item.target_account_ids) ? item.target_account_ids : [],
+      publish_mode: item.publish_mode || 'crm_only',
+      first_comment: item.first_comment || '',
+      process_media: Boolean(item.process_media),
+      network_options: item.network_options || {},
     });
     setSelectedFiles([]);
     setFilePreviews([]);
@@ -286,6 +311,11 @@ export default function ContentHubPage() {
         sound: formData.sound || undefined,
         drive_link: formData.drive_link || undefined,
         media_urls: finalMediaUrls,
+        target_account_ids: outstandState.target_account_ids,
+        publish_mode: outstandState.publish_mode,
+        first_comment: outstandState.first_comment || undefined,
+        process_media: outstandState.process_media,
+        network_options: outstandState.network_options,
       };
 
       if (editingItem) {
@@ -416,6 +446,23 @@ export default function ContentHubPage() {
             items={filteredContents}
             onEdit={handleOpenEdit}
             onDelete={handleDeleteItem}
+            onPublishNow={async (item) => {
+              try {
+                await socialApi.publishContent(item.id, { publish_mode: 'publish_now' });
+                void fetchData();
+              } catch (err: any) {
+                alert(err?.message || 'Outstand publish failed');
+              }
+            }}
+            onCancelSchedule={async (item) => {
+              if (!item.outstand_post_id) return;
+              try {
+                await socialApi.cancelPost(item.outstand_post_id);
+                void fetchData();
+              } catch (err: any) {
+                alert(err?.message || 'Cancel schedule failed');
+              }
+            }}
             showClientColumn={true}
             canManage={true}
           />
@@ -845,6 +892,14 @@ export default function ContentHubPage() {
                 </div>
               )}
             </div>
+
+            <OutstandSchedulerSection
+              accounts={allSocialAccounts.filter((a) => !formData.client_id || a.client_id === formData.client_id)}
+              value={outstandState}
+              onChange={setOutstandState}
+              scheduledDateIso={formData.scheduled_date || undefined}
+              onAppendMediaUrl={(url) => setUploadedUrls((prev) => [...prev, url])}
+            />
 
             <DialogFooter className="mt-6 pt-4 border-t">
               <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSaving}>

@@ -1,0 +1,774 @@
+import crypto from 'crypto';
+import dns from 'dns';
+import net from 'net';
+
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
+
+export const OUTSTAND_BASE_URL = 'https://api.outstand.so/v1';
+
+export const INSTAGRAM_ALL_SCOPES = [
+  'instagram_business_basic',
+  'instagram_business_content_publish',
+  'instagram_business_manage_comments',
+  'instagram_business_manage_insights',
+  'instagram_business_manage_messages',
+].join(',');
+
+export const MAX_OUTSTAND_SCHEDULE_MS = 30 * 24 * 60 * 60 * 1000;
+export const META_DM_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export class OutstandApiError extends Error {
+  status: number;
+  details: unknown;
+
+  constructor(message: string, status: number, details?: unknown) {
+    super(message);
+    this.name = 'OutstandApiError';
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export interface OutstandContainer {
+  content: string;
+  media?: Array<{
+    url: string;
+    filename?: string;
+    altText?: string;
+  }>;
+}
+
+export interface CreatePostPayload {
+  accounts: string[];
+  content?: string;
+  containers?: OutstandContainer[];
+  scheduledAt?: string;
+  isDraft?: boolean;
+  processMedia?: boolean;
+  instagram?: Record<string, any>;
+  facebook?: Record<string, any>;
+  tiktok?: Record<string, any>;
+  youtube?: Record<string, any>;
+  linkedin?: Record<string, any>;
+  threads?: Record<string, any>;
+  pinterest?: Record<string, any>;
+  google_business?: Record<string, any>;
+  x?: Record<string, any>;
+  bluesky?: Record<string, any>;
+  reddit?: Record<string, any>;
+  vimeo?: Record<string, any>;
+}
+
+/** Verify X-Outstand-Signature header against raw webhook bytes in constant time. */
+export function verifyOutstandSignature(
+  rawBody: Buffer | string,
+  signatureHeader: string | undefined,
+  secret: string | undefined
+): boolean {
+  if (!secret || !signatureHeader || typeof signatureHeader !== 'string') {
+    return false;
+  }
+  const digest = crypto
+    .createHmac('sha256', secret)
+    .update(rawBody)
+    .digest('hex');
+  const expected = Buffer.from(`sha256=${digest}`, 'utf8');
+  const received = Buffer.from(signatureHeader.trim(), 'utf8');
+  return (
+    received.length === expected.length &&
+    crypto.timingSafeEqual(received, expected)
+  );
+}
+
+/** Check whether scheduled timestamp falls inside Outstand's 30-day scheduling horizon. */
+export function isWithinOutstandScheduleHorizon(
+  scheduledAtIso: string,
+  now: Date = new Date()
+): { valid: boolean; isFuture: boolean; withinHorizon: boolean; diffMs: number } {
+  const targetMs = Date.parse(scheduledAtIso);
+  if (Number.isNaN(targetMs)) {
+    return { valid: false, isFuture: false, withinHorizon: false, diffMs: 0 };
+  }
+  const diffMs = targetMs - now.getTime();
+  // Keep a small 5-minute margin under 30 days to avoid clock skew 400 rejections.
+  const maxSafeMs = MAX_OUTSTAND_SCHEDULE_MS - 5 * 60 * 1000;
+  return {
+    valid: true,
+    isFuture: diffMs > 30 * 1000,
+    withinHorizon: diffMs <= maxSafeMs,
+    diffMs,
+  };
+}
+
+/** Compute whether a Meta conversation is within the 24-hour customer reply window. */
+export function computeReplyWindowStatus(
+  network: string,
+  lastInboundAt?: string | null,
+  now: Date = new Date()
+): {
+  requiresWindow: boolean;
+  isWindowOpen: boolean;
+  windowExpiresAt: string | null;
+  hoursRemaining: number | null;
+} {
+  const net = (network || '').toLowerCase();
+  const requiresWindow = net === 'instagram' || net === 'facebook';
+  if (!requiresWindow) {
+    return {
+      requiresWindow: false,
+      isWindowOpen: true,
+      windowExpiresAt: null,
+      hoursRemaining: null,
+    };
+  }
+  if (!lastInboundAt) {
+    return {
+      requiresWindow: true,
+      isWindowOpen: false,
+      windowExpiresAt: null,
+      hoursRemaining: 0,
+    };
+  }
+  const lastMs = Date.parse(lastInboundAt);
+  if (Number.isNaN(lastMs)) {
+    return {
+      requiresWindow: true,
+      isWindowOpen: false,
+      windowExpiresAt: null,
+      hoursRemaining: 0,
+    };
+  }
+  const expiresMs = lastMs + META_DM_WINDOW_MS;
+  const remainingMs = expiresMs - now.getTime();
+  return {
+    requiresWindow: true,
+    isWindowOpen: remainingMs > 0,
+    windowExpiresAt: new Date(expiresMs).toISOString(),
+    hoursRemaining: Math.max(0, Math.round((remainingMs / (1000 * 60 * 60)) * 10) / 10),
+  };
+}
+
+/** Normalize an Outstand /v1/conversations record into the CRM social_conversations column shape. */
+export function normalizeRemoteConversation(
+  remote: Record<string, any>,
+  localAcc?: { id?: string | null; client_id?: string | null; outstand_account_id?: string | null; platform?: string | null } | null
+) {
+  const outstandAccountId = String(
+    remote?.socialAccountId ||
+      remote?.social_account_id ||
+      remote?.accountId ||
+      localAcc?.outstand_account_id ||
+      ''
+  );
+  const outstandConversationId = String(remote?.id || remote?.conversationId || '');
+  const participant = remote?.participant || {};
+  const rawStatus = String(remote?.status || '').toLowerCase();
+  const normalizedStatus = !rawStatus || rawStatus === 'active' ? 'open' : rawStatus;
+
+  const participantUsername =
+    remote?.participantUsername ||
+    remote?.participant_username ||
+    participant?.username ||
+    null;
+
+  const participantName =
+    remote?.participantDisplayName ||
+    remote?.participant_display_name ||
+    remote?.participantName ||
+    remote?.participant_name ||
+    participant?.displayName ||
+    participant?.name ||
+    participantUsername ||
+    null;
+
+  const participantAvatarUrl =
+    remote?.participantProfilePicture ||
+    remote?.participant_profile_picture ||
+    remote?.participantAvatarUrl ||
+    participant?.profilePicture ||
+    participant?.profilePictureUrl ||
+    participant?.avatarUrl ||
+    null;
+
+  return {
+    outstand_conversation_id: outstandConversationId,
+    social_account_uuid: localAcc?.id || null,
+    outstand_account_id: outstandAccountId,
+    client_id: localAcc?.client_id || null,
+    network: String(remote?.network || localAcc?.platform || 'instagram').toLowerCase(),
+    participant_id:
+      remote?.participantId ||
+      remote?.participant_id ||
+      participant?.id ||
+      null,
+    participant_username: participantUsername,
+    participant_name: participantName,
+    participant_avatar_url: participantAvatarUrl,
+    status: normalizedStatus,
+    unread_count: Number(remote?.unreadCount ?? remote?.unread_count ?? 0),
+    last_message_preview:
+      remote?.lastMessagePreview ||
+      remote?.last_message_preview ||
+      remote?.lastMessage?.content ||
+      null,
+    last_message_at:
+      remote?.lastMessageAt ||
+      remote?.last_message_at ||
+      remote?.updatedAt ||
+      remote?.updated_at ||
+      new Date().toISOString(),
+    last_inbound_at:
+      remote?.lastInboundAt ||
+      remote?.last_inbound_at ||
+      remote?.lastInboundMessageAt ||
+      null,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/** Normalize an Outstand message API record or webhook payload into CRM social_messages columns. */
+export function normalizeRemoteMessage(
+  remote: Record<string, any>,
+  conversationUuid: string,
+  outstandConversationId: string
+) {
+  const attachments =
+    Array.isArray(remote?.attachments) && remote.attachments.length > 0
+      ? remote.attachments
+      : Array.isArray(remote?.mediaUrls)
+        ? remote.mediaUrls
+            .filter((u: unknown) => typeof u === 'string' && u.length > 0)
+            .map((url: string) => ({ type: 'media', url }))
+        : [];
+
+  const direction = remote?.direction || (remote?.source === 'contact' ? 'inbound' : 'outbound');
+  const outstandMsgId = remote?.id
+    ? String(remote.id)
+    : remote?.messageId
+      ? String(remote.messageId)
+      : null;
+
+  return {
+    conversation_uuid: conversationUuid,
+    outstand_conversation_id: outstandConversationId,
+    outstand_message_id: outstandMsgId,
+    platform_message_id: remote?.platformMessageId || remote?.platform_message_id || null,
+    direction,
+    source: remote?.source || (direction === 'inbound' ? 'contact' : 'api'),
+    status: remote?.status || (direction === 'inbound' ? 'received' : 'sent'),
+    content: remote?.content ?? null,
+    attachments,
+    story_ref: remote?.story || null,
+    reaction: remote?.reaction || null,
+    error_message: remote?.error || null,
+    created_at:
+      remote?.platformSentAt ||
+      remote?.sentAt ||
+      remote?.createdAt ||
+      remote?.created_at ||
+      new Date().toISOString(),
+  };
+}
+
+/** Classify a post into post | reel | story | carousel | video cleanly. */
+export function classifyPostType(input: {
+  contentType?: string | null;
+  networkOptions?: Record<string, any> | null;
+  mediaUrls?: string[] | null;
+  rawPost?: Record<string, any> | null;
+}): 'post' | 'reel' | 'story' | 'carousel' | 'video' | 'photo' {
+  const raw = input.rawPost || {};
+  const opts = input.networkOptions || raw.networkOptions || {};
+  const ig = opts.instagram || raw.instagram || {};
+  const fb = opts.facebook || raw.facebook || {};
+
+  if (ig.publishAsStory || fb.publishAsStory || input.contentType === 'story') {
+    return 'story';
+  }
+  if (
+    fb.publishAsReel ||
+    ig.trialReel ||
+    ig.reelCoverUrl ||
+    ig.shareToFeed !== undefined ||
+    raw.mediaProductType === 'REELS' ||
+    raw.postType === 'reel' ||
+    input.contentType === 'reel'
+  ) {
+    return 'reel';
+  }
+
+  const mediaCount = Array.isArray(input.mediaUrls)
+    ? input.mediaUrls.length
+    : Array.isArray(raw.containers?.[0]?.media)
+      ? raw.containers[0].media.length
+      : 0;
+
+  if (mediaCount > 1 || (Array.isArray(fb.childAttachments) && fb.childAttachments.length >= 2)) {
+    return 'carousel';
+  }
+  if (input.contentType === 'photo') return 'photo';
+
+  const firstUrl = input.mediaUrls?.[0] || raw.containers?.[0]?.media?.[0]?.url || '';
+  if (/\.(mp4|mov|webm|m4v)(\?|$)/i.test(firstUrl) || raw.mediaType === 'VIDEO') {
+    return 'video';
+  }
+  return 'post';
+}
+
+export interface BuildPostInput {
+  accounts: string[];
+  targetNetworks: string[];
+  content?: string;
+  firstComment?: string;
+  mediaUrls?: string[];
+  mediaAltTexts?: Record<string, string>;
+  scheduledAt?: string;
+  isDraft?: boolean;
+  processMedia?: boolean;
+  networkOptions?: Record<string, any>;
+}
+
+/** Validate and normalize an Outstand createPost payload from CRM Content Hub input. */
+export function validateAndBuildOutstandPostPayload(input: BuildPostInput): CreatePostPayload {
+  if (!input.accounts || input.accounts.length === 0) {
+    throw new OutstandApiError('At least one Outstand social account must be selected', 400);
+  }
+
+  const opts = input.networkOptions || {};
+  const ig = opts.instagram ? { ...opts.instagram } : undefined;
+  const fb = opts.facebook ? { ...opts.facebook } : undefined;
+  const tt = opts.tiktok ? { ...opts.tiktok } : undefined;
+  const isStory = Boolean(ig?.publishAsStory || fb?.publishAsStory);
+
+  const mediaItems = (input.mediaUrls || [])
+    .filter((u) => typeof u === 'string' && u.trim().length > 0)
+    .map((url) => ({
+      url: url.trim(),
+      altText: !isStory ? input.mediaAltTexts?.[url] || undefined : undefined,
+    }));
+
+  if (isStory) {
+    if (mediaItems.length !== 1) {
+      throw new OutstandApiError(
+        'Instagram and Facebook Stories require exactly 1 image or video',
+        400
+      );
+    }
+    if (input.firstComment && input.firstComment.trim()) {
+      throw new OutstandApiError('First comments are not allowed on Stories', 400);
+    }
+  }
+
+  if (fb?.callToAction) {
+    const ctaLink = fb.callToAction?.value?.link;
+    if (!fb.link || ctaLink !== fb.link) {
+      throw new OutstandApiError(
+        'Facebook Call-To-Action requires facebook.link matching callToAction.value.link',
+        400
+      );
+    }
+    if (mediaItems.length > 0 && !fb.childAttachments) {
+      throw new OutstandApiError(
+        'Facebook link posts with CTA cannot also carry root media attachments',
+        400
+      );
+    }
+  }
+
+  if (tt?.postMode === 'DIRECT_POST' && !tt?.privacyLevel) {
+    throw new OutstandApiError(
+      'TikTok DIRECT_POST requires selecting a privacyLevel',
+      400
+    );
+  }
+
+  const hasTikTokTarget = input.targetNetworks.some((n) => n.startsWith('tiktok'));
+  if (hasTikTokTarget && mediaItems.length === 0) {
+    throw new OutstandApiError('TikTok posts require at least 1 video or image (no text-only)', 400);
+  }
+
+  const baseCaption = isStory ? '' : (input.content || '').trim();
+  const containers: OutstandContainer[] = [
+    {
+      content: baseCaption,
+      ...(mediaItems.length > 0 ? { media: mediaItems } : {}),
+    },
+  ];
+
+  if (!isStory && input.firstComment && input.firstComment.trim()) {
+    containers.push({
+      content: input.firstComment.trim(),
+    });
+  }
+
+  const payload: CreatePostPayload = {
+    accounts: input.accounts,
+    containers,
+    ...(input.isDraft ? { isDraft: true } : {}),
+    ...(input.scheduledAt && !input.isDraft ? { scheduledAt: input.scheduledAt } : {}),
+    ...(input.processMedia ? { processMedia: true } : {}),
+  };
+
+  if (ig && Object.keys(ig).length > 0) payload.instagram = ig;
+  if (fb && Object.keys(fb).length > 0) payload.facebook = fb;
+  if (tt && Object.keys(tt).length > 0) payload.tiktok = tt;
+  for (const key of ['youtube', 'linkedin', 'threads', 'pinterest', 'google_business', 'x', 'bluesky', 'reddit', 'vimeo'] as const) {
+    if (opts[key] && Object.keys(opts[key]).length > 0) {
+      payload[key] = opts[key];
+    }
+  }
+
+  return payload;
+}
+
+function getApiKey(): string {
+  const key = process.env.OUTSTAND_API_KEY?.trim();
+  if (!key) {
+    throw new OutstandApiError(
+      'OUTSTAND_API_KEY is not configured in the backend environment',
+      500
+    );
+  }
+  return key;
+}
+
+function formatQuery(params?: Record<string, string | number | boolean | undefined | null>): string {
+  if (!params) return '';
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') {
+      sp.append(k, String(v));
+    }
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : '';
+}
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function outstandFetch<T = any>(
+  method: string,
+  path: string,
+  options?: {
+    body?: unknown;
+    query?: Record<string, string | number | boolean | undefined | null>;
+    retries?: number;
+  }
+): Promise<T> {
+  const url = `${OUTSTAND_BASE_URL}${path}${formatQuery(options?.query)}`;
+  const retries = options?.retries ?? (method === 'GET' ? 2 : 0);
+
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    let res: Response;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      res = await fetch(url, {
+        method,
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${getApiKey()}`,
+          ...(options?.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(options?.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      });
+    } catch (networkErr) {
+      clearTimeout(timer);
+      if (attempt < retries) {
+        await sleep(500 * Math.pow(2, attempt));
+        continue;
+      }
+      throw networkErr;
+    }
+    clearTimeout(timer);
+
+    const rawText = await res.text();
+    let parsed: any = null;
+    try {
+      parsed = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      parsed = rawText;
+    }
+
+    if (res.ok) {
+      return parsed as T;
+    }
+
+    const shouldRetry =
+      attempt < retries && (res.status === 429 || (res.status >= 500 && res.status < 600));
+    if (shouldRetry) {
+      const retryAfterSec = Number(res.headers.get('retry-after') || '0');
+      const delayMs = retryAfterSec > 0 ? retryAfterSec * 1000 : 500 * Math.pow(2, attempt);
+      await sleep(Math.min(delayMs, 4000));
+      continue;
+    }
+
+    const errorDetail =
+      parsed?.error && typeof parsed.error === 'string'
+        ? parsed.error
+        : parsed?.message ||
+          (Array.isArray(parsed?.error) ? JSON.stringify(parsed.error) : rawText) ||
+          `Outstand API request failed (${res.status})`;
+    throw new OutstandApiError(errorDetail, res.status, parsed);
+  }
+
+  throw new OutstandApiError('Outstand API request exhausted retries', 502);
+}
+
+/** Extract OAuth authorization URL across camelCase and snake_case Outstand responses. */
+export function extractOutstandAuthUrl(resp: any): string | null {
+  const candidate =
+    resp?.authUrl ||
+    resp?.auth_url ||
+    resp?.url ||
+    resp?.data?.authUrl ||
+    resp?.data?.auth_url ||
+    resp?.data?.url;
+  return typeof candidate === 'string' && candidate.startsWith('http') ? candidate : null;
+}
+
+export const outstandClient = {
+  getUsage: () => outstandFetch('GET', '/account/usage'),
+
+  listNetworks: () => outstandFetch('GET', '/social-networks'),
+
+  getAuthUrl: (
+    network: string,
+    body: {
+      redirect_uri?: string;
+      scopes?: string;
+      tenant_id?: string;
+      force_account_selection?: boolean;
+    }
+  ) =>
+    outstandFetch('POST', `/social-networks/${encodeURIComponent(network)}/auth-url`, {
+      retries: 1,
+      body: {
+        force_account_selection: true,
+        ...body,
+        ...(network === 'instagram' && !body.scopes ? { scopes: INSTAGRAM_ALL_SCOPES } : {}),
+      },
+    }),
+
+  getPendingAccounts: (sessionToken: string) =>
+    outstandFetch('GET', `/social-accounts/pending/${encodeURIComponent(sessionToken)}`),
+
+  finalizePendingAccounts: (sessionToken: string, accountIds: string[]) =>
+    outstandFetch('POST', `/social-accounts/pending/${encodeURIComponent(sessionToken)}/finalize`, {
+      body: { selectedPageIds: accountIds },
+    }),
+
+  listSocialAccounts: (query?: { tenantId?: string; network?: string }) =>
+    outstandFetch('GET', '/social-accounts', { query }),
+
+  deleteSocialAccount: (id: string) =>
+    outstandFetch('DELETE', `/social-accounts/${encodeURIComponent(id)}`),
+
+  importAccountPosts: (
+    id: string,
+    body: { since?: string; until?: string; limit?: number }
+  ) =>
+    outstandFetch('POST', `/social-accounts/${encodeURIComponent(id)}/imports`, { body }),
+
+  listImportJobs: (id: string) =>
+    outstandFetch('GET', `/social-accounts/${encodeURIComponent(id)}/imports`),
+
+  getAccountMetrics: (id: string, query?: { since?: number; until?: number }) =>
+    outstandFetch('GET', `/social-accounts/${encodeURIComponent(id)}/metrics`, { query }),
+
+  getAudienceDemographics: (
+    id: string,
+    query: { audience?: 'followers' | 'engaged'; breakdown?: string; timeframe?: string }
+  ) =>
+    outstandFetch('GET', `/social-accounts/${encodeURIComponent(id)}/audience-demographics`, {
+      query,
+    }),
+
+  createPost: (payload: CreatePostPayload) =>
+    outstandFetch('POST', '/posts', { body: payload }),
+
+  listPosts: (query?: {
+    tenant_id?: string;
+    social_account_id?: string;
+    created_after?: string;
+    created_before?: string;
+    scheduled_after?: string;
+    scheduled_before?: string;
+    limit?: number;
+    offset?: number;
+  }) => outstandFetch('GET', '/posts', { query }),
+
+  getPost: (id: string) =>
+    outstandFetch('GET', `/posts/${encodeURIComponent(id)}`),
+
+  updatePost: (id: string, payload: Partial<CreatePostPayload>) =>
+    outstandFetch('PATCH', `/posts/${encodeURIComponent(id)}`, { body: payload }),
+
+  cancelOrDeletePost: (id: string) =>
+    outstandFetch('DELETE', `/posts/${encodeURIComponent(id)}`),
+
+  deleteRemotePost: (id: string, body?: Record<string, any>) =>
+    outstandFetch('DELETE', `/posts/${encodeURIComponent(id)}/remote`, { body }),
+
+  getPostAnalytics: (id: string, includeRetention = false) =>
+    outstandFetch('GET', `/posts/${encodeURIComponent(id)}/analytics`, {
+      query: includeRetention ? { include: 'retention' } : undefined,
+    }),
+
+  async uploadMediaBuffer(
+    buffer: Buffer,
+    filename: string,
+    contentType: string
+  ): Promise<{ id: string; url: string }> {
+    const uploadInit: any = await outstandFetch('POST', '/media/upload', {
+      body: {
+        filename,
+        contentType,
+        fileSize: buffer.byteLength,
+      },
+    });
+    const mediaData = uploadInit?.data || uploadInit;
+    const uploadUrl = mediaData?.upload_url || mediaData?.uploadUrl;
+    const mediaId = mediaData?.id;
+    if (!uploadUrl || !mediaId) {
+      throw new OutstandApiError('Invalid media upload initialization response from Outstand', 502, uploadInit);
+    }
+
+    const putRes = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': contentType },
+      body: new Uint8Array(buffer),
+    });
+    if (!putRes.ok) {
+      throw new OutstandApiError(`Presigned media upload failed (${putRes.status})`, 502);
+    }
+
+    const confirmed: any = await outstandFetch(
+      'POST',
+      `/media/${encodeURIComponent(mediaId)}/confirm`
+    );
+    const confirmedData = confirmed?.data || confirmed;
+    const publicUrl = confirmedData?.url || mediaData?.url;
+    if (!publicUrl) {
+      throw new OutstandApiError('Outstand confirm media upload did not return a URL', 502, confirmed);
+    }
+    return { id: String(mediaId), url: String(publicUrl) };
+  },
+
+  listConversations: (query?: {
+    social_account_id?: string;
+    network?: string;
+    status?: string;
+    cursor?: string;
+    limit?: number;
+  }) => outstandFetch('GET', '/conversations', { query }),
+
+  startConversation: (body: {
+    social_account_id: string;
+    content: string;
+    instagram?: {
+      comment_id: string;
+      author_id: string;
+      quick_replies?: Array<{ title: string; id: string }>;
+      buttons?: Array<Record<string, any>>;
+    };
+    facebook?: { comment_id: string };
+    x?: { user_id?: string; username?: string; comment_id?: string };
+    bluesky?: { handle?: string; did?: string };
+  }) => outstandFetch('POST', '/conversations', { body }),
+
+  listConversationMessages: (
+    conversationId: string,
+    query?: { direction?: string; cursor?: string; limit?: number }
+  ) =>
+    outstandFetch('GET', `/conversations/${encodeURIComponent(conversationId)}/messages`, {
+      query,
+    }),
+
+  sendConversationMessage: (
+    conversationId: string,
+    body: {
+      content?: string;
+      media_urls?: string[];
+      scheduled_at?: string;
+      instagram?: {
+        quick_replies?: Array<{ title: string; id: string }>;
+        buttons?: Array<Record<string, any>>;
+        reply_to?: string;
+        tag?: 'HUMAN_AGENT';
+      };
+    }
+  ) =>
+    outstandFetch('POST', `/conversations/${encodeURIComponent(conversationId)}/messages`, {
+      body,
+    }),
+
+  markConversationRead: (conversationId: string) =>
+    outstandFetch('POST', `/conversations/${encodeURIComponent(conversationId)}/read`),
+
+  reactToMessage: (conversationId: string, messageId: string, emoji: string) =>
+    outstandFetch(
+      'POST',
+      `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/reactions`,
+      { body: { emoji } }
+    ),
+
+  removeMessageReaction: (conversationId: string, messageId: string) =>
+    outstandFetch(
+      'DELETE',
+      `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/reactions`
+    ),
+
+  getPostReplies: (
+    postId: string,
+    query: {
+      network: string;
+      username?: string;
+      include_replies?: boolean;
+      resolve_author_names?: boolean;
+    }
+  ) => outstandFetch('GET', `/posts/${encodeURIComponent(postId)}/replies`, { query }),
+
+  createPostReply: (
+    postId: string,
+    body: {
+      content: string;
+      platform_post_id?: string;
+      account_username?: string;
+      parent_comment_id?: string;
+    }
+  ) => outstandFetch('POST', `/posts/${encodeURIComponent(postId)}/replies`, { body }),
+
+  hideInstagramComment: (
+    postId: string,
+    commentId: string,
+    body: { hidden: boolean; platform_post_id?: string; account_username?: string }
+  ) =>
+    outstandFetch(
+      'PATCH',
+      `/instagram/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
+      { body }
+    ),
+
+  hideThreadsReply: (
+    postId: string,
+    replyId: string,
+    body: { hidden: boolean; platform_post_id?: string; account_username?: string }
+  ) =>
+    outstandFetch(
+      'PATCH',
+      `/threads/posts/${encodeURIComponent(postId)}/replies/${encodeURIComponent(replyId)}`,
+      { body }
+    ),
+
+  deleteComment: (postId: string, replyId: string) =>
+    outstandFetch(
+      'DELETE',
+      `/posts/${encodeURIComponent(postId)}/replies/${encodeURIComponent(replyId)}`
+    ),
+};

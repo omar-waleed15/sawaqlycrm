@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
+const featureAccess_1 = require("../lib/featureAccess");
 const router = (0, express_1.Router)();
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
@@ -31,6 +32,7 @@ router.post('/login', async (req, res) => {
             res.status(404).json({ error: 'User profile not found' });
             return;
         }
+        const features = await (0, featureAccess_1.resolveUserFeatures)({ id: profile.id, role: profile.role });
         res.json({
             access_token: data.session.access_token,
             refresh_token: data.session.refresh_token,
@@ -41,6 +43,7 @@ router.post('/login', async (req, res) => {
                 role: profile.role,
                 avatar_url: profile.avatar_url,
                 phone: profile.phone,
+                features,
             },
         });
     }
@@ -72,6 +75,7 @@ router.post('/refresh', async (req, res) => {
             res.status(404).json({ error: 'User profile not found' });
             return;
         }
+        const features = await (0, featureAccess_1.resolveUserFeatures)({ id: profile.id, role: profile.role });
         res.json({
             access_token: data.session.access_token,
             refresh_token: data.session.refresh_token,
@@ -82,6 +86,7 @@ router.post('/refresh', async (req, res) => {
                 role: profile.role,
                 avatar_url: profile.avatar_url,
                 phone: profile.phone,
+                features,
             },
         });
     }
@@ -91,7 +96,8 @@ router.post('/refresh', async (req, res) => {
 });
 // GET /api/auth/me
 router.get('/me', auth_1.authMiddleware, async (req, res) => {
-    res.json({ user: req.user });
+    const features = await (0, featureAccess_1.resolveUserFeatures)(req.user);
+    res.json({ user: req.user ? { ...req.user, features } : null });
 });
 // POST /api/auth/logout
 router.post('/logout', auth_1.authMiddleware, async (_req, res) => {

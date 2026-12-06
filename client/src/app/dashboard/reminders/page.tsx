@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { remindersApi, usersApi } from '@/lib/api';
 import { Reminder, User, ReminderAttachment } from '@/types';
 import { useFormDraft } from '@/lib/useFormDraft';
@@ -54,11 +55,19 @@ const COLORS = [
 export default function RemindersPage() {
   const { user } = useAuth();
   const { t, locale } = useLanguage();
+  const { hasFeature } = useFeatureAccess();
 
   const [loading, setLoading] = useState(true);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [activeTab, setActiveTab] = useState<'inbox' | 'outbox'>('inbox');
+  const canViewInbox = hasFeature('reminders.tab.inbox');
+  const canViewOutbox = hasFeature('reminders.tab.outbox');
+  const allowedReminderTabs: Array<'inbox' | 'outbox'> = [
+    ...(canViewInbox ? (['inbox'] as const) : []),
+    ...(canViewOutbox ? (['outbox'] as const) : []),
+  ];
+  useEnsureAllowedTab(allowedReminderTabs, activeTab, setActiveTab);
   const [createModalOpen, setCreateModalOpen] = useState(false);
 
   // New reminder form state with auto-save draft protection
@@ -108,7 +117,7 @@ export default function RemindersPage() {
   useEffect(() => {
     if (user) {
       loadData(true);
-      
+
       const handleReminderChange = () => loadData(false);
       window.addEventListener('app-reminder-changed', handleReminderChange);
 
@@ -242,28 +251,30 @@ export default function RemindersPage() {
         <div className="flex flex-col gap-4">
           {/* Sub-tabs */}
           <div className="flex border-b border-border gap-4 shrink-0">
-            <button
-              onClick={() => setActiveTab('inbox')}
-              className={`flex items-center gap-1.5 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
-                activeTab === 'inbox'
+            {canViewInbox && (
+              <button
+                onClick={() => setActiveTab('inbox')}
+                className={`flex items-center gap-1.5 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${activeTab === 'inbox'
                   ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Inbox className="size-4" />
-              {t('reminders.inbox') || 'Inbox (Received)'}
-            </button>
-            <button
-              onClick={() => setActiveTab('outbox')}
-              className={`flex items-center gap-1.5 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
-                activeTab === 'outbox'
+                  }`}
+              >
+                <Inbox className="size-4" />
+                {t('reminders.inbox') || 'Inbox (Received)'}
+              </button>
+            )}
+            {canViewOutbox && (
+              <button
+                onClick={() => setActiveTab('outbox')}
+                className={`flex items-center gap-1.5 pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${activeTab === 'outbox'
                   ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Send className="size-4" />
-              {t('reminders.outbox') || 'Sent Reminders'}
-            </button>
+                  }`}
+              >
+                <Send className="size-4" />
+                {t('reminders.outbox') || 'Sent Reminders'}
+              </button>
+            )}
           </div>
 
           {/* Sticky Notes Grid */}

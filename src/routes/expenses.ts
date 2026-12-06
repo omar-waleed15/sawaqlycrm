@@ -1,12 +1,14 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOrSales } from '../middleware/roleCheck';
+import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
 
 const router = Router();
+const expensesReadAccess = requireAnyFeature(['finance.expenses.operating', 'finance.tab.overview']);
+const expensesWriteAccess = requireFeature('finance.expenses.operating');
 
 // GET /api/expenses — List all expenses (with optional filters)
-router.get('/', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', authMiddleware, expensesReadAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { category, month } = req.query;
   console.log(`[GET /api/expenses] category=${category}, month=${month}`);
 
@@ -50,7 +52,7 @@ router.get('/', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Resp
 });
 
 // GET /api/expenses/stats — Dashboard stats for expenses & salaries
-router.get('/stats', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/stats', authMiddleware, expensesReadAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const now = new Date();
     const year = now.getFullYear();
@@ -144,7 +146,7 @@ router.get('/stats', authMiddleware, ownerOrSales, async (req: AuthRequest, res:
 });
 
 // POST /api/expenses — Create a new expense
-router.post('/', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/', authMiddleware, expensesWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { title, amount, category, date, note, is_recurring, recurrence } = req.body;
 
   if (!title || amount === undefined || !category || !date) {
@@ -180,7 +182,7 @@ router.post('/', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Res
 });
 
 // PUT /api/expenses/:id — Update an expense
-router.put('/:id', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id', authMiddleware, expensesWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { title, amount, category, date, note, is_recurring, recurrence } = req.body;
 
@@ -213,7 +215,7 @@ router.put('/:id', authMiddleware, ownerOrSales, async (req: AuthRequest, res: R
 });
 
 // DELETE /api/expenses/:id — Delete an expense
-router.delete('/:id', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id', authMiddleware, expensesWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
 
   try {

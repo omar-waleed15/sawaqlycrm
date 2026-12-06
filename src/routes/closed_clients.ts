@@ -1,12 +1,18 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOrSalesOrTeamLeaderOrAccountManager, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator } from '../middleware/roleCheck';
+import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
 import multer from 'multer';
 import { populateDynamicDeliverables } from '../lib/deliverables';
 import { calculateMonthlyDeliverables } from '../lib/report_deliverables';
 
 const router = Router();
+const closedClientsListAccess = requireAnyFeature(['closed_clients', 'content', 'reports', 'social', 'tasks', 'ideas']);
+const closedClientDetailAccess = requireAnyFeature(['closed_clients', 'closed_clients.tab.overview', 'closed_clients.onboarding']);
+const clientFaqAccess = requireFeature('closed_clients.tab.faq');
+const clientContentPlanAccess = requireAnyFeature(['closed_clients.content.calendar', 'closed_clients.tab.content', 'content']);
+const clientIdeasAccess = requireAnyFeature(['closed_clients', 'ideas']);
+const clientReportsAccess = requireAnyFeature(['closed_clients.tab.report', 'closed_clients.tab.overview', 'reports', 'reports.tab.custom']);
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -14,7 +20,7 @@ const upload = multer({
 });
 
 // ── List all won clients ─────────────────────────────────────────────────
-router.get('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', authMiddleware, closedClientsListAccess, async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { data, error } = await supabaseAdmin
       .from('clients')
@@ -31,7 +37,7 @@ router.get('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModera
 });
 
 // ── Get single won client ────────────────────────────────────────────────
-router.get('/:id', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/:id', authMiddleware, closedClientDetailAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   try {
     const { data, error } = await supabaseAdmin
@@ -53,7 +59,7 @@ router.get('/:id', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrMod
 // FAQ CRUD
 // ═══════════════════════════════════════════════════════════════════════════
 
-router.get('/:id/faq', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/:id/faq', authMiddleware, clientFaqAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   try {
     const { data, error } = await supabaseAdmin
@@ -69,7 +75,7 @@ router.get('/:id/faq', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerO
   }
 });
 
-router.post('/:id/faq', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/:id/faq', authMiddleware, clientFaqAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { question, answer, sort_order } = req.body;
 
@@ -92,7 +98,7 @@ router.post('/:id/faq', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManager
   }
 });
 
-router.put('/:id/faq/:faqId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id/faq/:faqId', authMiddleware, clientFaqAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { faqId } = req.params;
   const { question, answer, sort_order } = req.body;
 
@@ -116,7 +122,7 @@ router.put('/:id/faq/:faqId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountM
   }
 });
 
-router.delete('/:id/faq/:faqId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id/faq/:faqId', authMiddleware, clientFaqAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { faqId } = req.params;
   try {
     const { error } = await supabaseAdmin.from('client_faq').delete().eq('id', faqId);
@@ -131,7 +137,7 @@ router.delete('/:id/faq/:faqId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccou
 // CONTENT PLANS CRUD
 // ═══════════════════════════════════════════════════════════════════════════
 
-router.get('/:id/content-plans', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/:id/content-plans', authMiddleware, clientContentPlanAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   try {
     const { data, error } = await supabaseAdmin
@@ -147,7 +153,7 @@ router.get('/:id/content-plans', authMiddleware, ownerOrSalesOrTeamLeaderOrAccou
   }
 });
 
-router.post('/:id/content-plans', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/:id/content-plans', authMiddleware, clientContentPlanAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { title, description, content_type, status, scheduled_date, drive_link, notes } = req.body;
 
@@ -176,7 +182,7 @@ router.post('/:id/content-plans', authMiddleware, ownerOrSalesOrTeamLeaderOrAcco
   }
 });
 
-router.put('/:id/content-plans/:planId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id/content-plans/:planId', authMiddleware, clientContentPlanAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { planId } = req.params;
   const { title, description, content_type, status, scheduled_date, drive_link, notes } = req.body;
 
@@ -204,7 +210,7 @@ router.put('/:id/content-plans/:planId', authMiddleware, ownerOrSalesOrTeamLeade
   }
 });
 
-router.delete('/:id/content-plans/:planId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id/content-plans/:planId', authMiddleware, clientContentPlanAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { planId } = req.params;
   try {
     const { error } = await supabaseAdmin.from('client_content_plans').delete().eq('id', planId);
@@ -219,7 +225,7 @@ router.delete('/:id/content-plans/:planId', authMiddleware, ownerOrSalesOrTeamLe
 // IDEAS CRUD
 // ═══════════════════════════════════════════════════════════════════════════
 
-router.get('/:id/ideas', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/:id/ideas', authMiddleware, clientIdeasAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   try {
     const { data, error } = await supabaseAdmin
@@ -235,7 +241,7 @@ router.get('/:id/ideas', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManage
   }
 });
 
-router.post('/:id/ideas', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/:id/ideas', authMiddleware, clientIdeasAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { title, description, color, status, drive_link, attachment_url, attachment_name } = req.body;
 
@@ -264,7 +270,7 @@ router.post('/:id/ideas', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManag
   }
 });
 
-router.put('/:id/ideas/:ideaId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id/ideas/:ideaId', authMiddleware, clientIdeasAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { ideaId } = req.params;
   const { title, description, color, status, drive_link, attachment_url, attachment_name } = req.body;
 
@@ -293,7 +299,7 @@ router.put('/:id/ideas/:ideaId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccou
 });
 
 // POST /api/closed-clients/:id/ideas/upload — Upload attachment for idea
-router.post('/:id/ideas/upload', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, upload.single('file'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/:id/ideas/upload', authMiddleware, clientIdeasAccess, upload.single('file'), async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
 
   if (!req.file) {
@@ -332,7 +338,7 @@ router.post('/:id/ideas/upload', authMiddleware, ownerOrSalesOrTeamLeaderOrAccou
   }
 });
 
-router.delete('/:id/ideas/:ideaId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id/ideas/:ideaId', authMiddleware, clientIdeasAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { ideaId } = req.params;
   try {
     const { error } = await supabaseAdmin.from('client_ideas').delete().eq('id', ideaId);
@@ -348,7 +354,7 @@ router.delete('/:id/ideas/:ideaId', authMiddleware, ownerOrSalesOrTeamLeaderOrAc
 // ═══════════════════════════════════════════════════════════════════════════
 
 // GET /api/closed-clients/:id/reports/monthly-counts — Get real-time Content Hub counts for a specific month
-router.get('/:id/reports/monthly-counts', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/:id/reports/monthly-counts', authMiddleware, clientReportsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const clientId = String(req.params.id);
   const month = String(req.query.month || new Date().toISOString().substring(0, 7));
   try {
@@ -359,7 +365,7 @@ router.get('/:id/reports/monthly-counts', authMiddleware, ownerOrSalesOrTeamLead
   }
 });
 
-router.get('/:id/reports', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/:id/reports', authMiddleware, clientReportsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const clientId = String(req.params.id);
   try {
     const { data, error } = await supabaseAdmin
@@ -391,7 +397,7 @@ router.get('/:id/reports', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountMana
   }
 });
 
-router.post('/:id/reports', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/:id/reports', authMiddleware, clientReportsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const clientId = String(req.params.id);
   const { report_month, views, interactions, messages, num_posts, num_reels, num_stories, num_photos, notes } = req.body;
 
@@ -431,7 +437,7 @@ router.post('/:id/reports', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountMan
   }
 });
 
-router.put('/:id/reports/:reportId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id/reports/:reportId', authMiddleware, clientReportsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { reportId } = req.params;
   const { report_month, views, interactions, messages, num_posts, num_reels, num_stories, num_photos, notes } = req.body;
 
@@ -461,7 +467,7 @@ router.put('/:id/reports/:reportId', authMiddleware, ownerOrSalesOrTeamLeaderOrA
   }
 });
 
-router.delete('/:id/reports/:reportId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id/reports/:reportId', authMiddleware, clientReportsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { reportId } = req.params;
   try {
     const { error } = await supabaseAdmin.from('client_reports').delete().eq('id', reportId);

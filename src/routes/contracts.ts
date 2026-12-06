@@ -1,12 +1,16 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOrSales } from '../middleware/roleCheck';
+import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
 
 const router = Router();
 
+const contractsReadAccess = requireAnyFeature(['finance.tab.contracts', 'finance.tab.overview', 'calendar']);
+const contractsWriteAccess = requireFeature('finance.tab.contracts');
+const financeStatsAccess = requireAnyFeature(['finance.tab.overview', 'dashboard.overview_finance', 'dashboard.sales_panel']);
+
 // GET /api/contracts/finance-stats — Get overview stats for dashboard
-router.get('/finance-stats', authMiddleware, ownerOrSales, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/finance-stats', authMiddleware, financeStatsAccess, async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     // 1. Total Clients
     const { count: totalClients, error: clientsError } = await supabaseAdmin
@@ -120,7 +124,7 @@ router.get('/finance-stats', authMiddleware, ownerOrSales, async (_req: AuthRequ
 });
 
 // GET /api/contracts — List all contracts (with client and installment details)
-router.get('/', authMiddleware, ownerOrSales, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', authMiddleware, contractsReadAccess, async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { data, error } = await supabaseAdmin
       .from('contracts')
@@ -151,7 +155,7 @@ router.get('/', authMiddleware, ownerOrSales, async (_req: AuthRequest, res: Res
 });
 
 // POST /api/contracts — Create a new contract
-router.post('/', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/', authMiddleware, contractsWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { client_id, name, amount, is_recurring, billing_cycle, status, start_date, renewal_date, installments } = req.body;
 
   if (!name || !client_id || !amount || !billing_cycle) {
@@ -210,7 +214,7 @@ router.post('/', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Res
 });
 
 // PUT /api/contracts/:id — Update a contract
-router.put('/:id', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id', authMiddleware, contractsWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { client_id, name, amount, is_recurring, billing_cycle, status, start_date, renewal_date, installments } = req.body;
 
@@ -272,7 +276,7 @@ router.put('/:id', authMiddleware, ownerOrSales, async (req: AuthRequest, res: R
 });
 
 // PATCH /api/contracts/:id/installments/:iid/paid — Toggle installment paid status
-router.patch('/:id/installments/:iid/paid', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch('/:id/installments/:iid/paid', authMiddleware, contractsWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { iid } = req.params;
   const { paid } = req.body;
 
@@ -296,7 +300,7 @@ router.patch('/:id/installments/:iid/paid', authMiddleware, ownerOrSales, async 
 });
 
 // DELETE /api/contracts/:id — Delete a contract
-router.delete('/:id', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id', authMiddleware, contractsWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
 
   try {

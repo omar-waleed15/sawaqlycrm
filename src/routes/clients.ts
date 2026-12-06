@@ -1,13 +1,15 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOnly, ownerOrSalesOrTeamLeaderOrAccountManager, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator } from '../middleware/roleCheck';
+import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
 import { populateDynamicDeliverables } from '../lib/deliverables';
 
 const router = Router();
+const clientsReadAccess = requireAnyFeature(['clients', 'dashboard.sales_panel', 'calendar', 'sales_calendar', 'closed_clients', 'closed_clients.onboarding']);
+const clientsWriteAccess = requireAnyFeature(['clients', 'dashboard.sales_panel', 'closed_clients']);
 
-// GET /api/clients/reports/custom — Get custom client report (owner only)
-router.get('/reports/custom', authMiddleware, ownerOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+// GET /api/clients/reports/custom — Get custom client report
+router.get('/reports/custom', authMiddleware, requireFeature('clients.tab.reports'), async (req: AuthRequest, res: Response): Promise<void> => {
   const { startDate, endDate } = req.query;
 
   if (!startDate || !endDate) {
@@ -126,7 +128,7 @@ router.get('/portal/data', authMiddleware, async (req: AuthRequest, res: Respons
 });
 
 // GET /api/clients — List all clients
-router.get('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', authMiddleware, clientsReadAccess, async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { data, error } = await supabaseAdmin
       .from('clients')
@@ -146,7 +148,7 @@ router.get('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModera
 });
 
 // POST /api/clients — Create a new client
-router.post('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/', authMiddleware, clientsWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { name, company, email, phone, status, pipeline_stage, start_date, address, content_plan_link, num_posts, num_reels, num_stories, num_photos, other_deliverables, done_posts, done_reels, done_stories, done_photos, done_other, deliverables_schedule, user_id, sales_rep_id } = req.body;
 
   if (!name) {
@@ -196,7 +198,7 @@ router.post('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModer
 });
 
 // PUT /api/clients/:id — Update a client
-router.put('/:id', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id', authMiddleware, clientsWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { name, company, email, phone, status, pipeline_stage, start_date, address, content_plan_link, num_posts, num_reels, num_stories, num_photos, other_deliverables, done_posts, done_reels, done_stories, done_photos, done_other, deliverables_schedule, user_id, sales_rep_id } = req.body;
 
@@ -244,7 +246,7 @@ router.put('/:id', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrMod
 });
 
 // DELETE /api/clients/:id — Delete a client
-router.delete('/:id', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id', authMiddleware, clientsWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
 
   try {

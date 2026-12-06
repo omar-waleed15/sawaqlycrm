@@ -3,7 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
+const featureAccess_2 = require("../lib/featureAccess");
 const webhook_1 = require("../lib/webhook");
 const router = (0, express_1.Router)();
 // Helper: build task select query with assignees joined
@@ -33,6 +34,16 @@ const TASK_SELECT = `
 function getCairoDateString(date = new Date()) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(date);
 }
+const tasksReadAccess = (0, featureAccess_1.requireAnyFeature)([
+    'tasks',
+    'dashboard.overview_tasks',
+    'calendar',
+    'closed_clients.tab.tasks',
+    'closed_clients.tab.overview',
+    'team.member.tasks',
+    'profile.tab.tasks',
+]);
+const tasksManageAccess = (0, featureAccess_1.requireFeature)('tasks.action.manage');
 // Helper: check if user is admin/TL
 function isTaskAdmin(role) {
     return role === 'owner' || role === 'team_leader' || role === 'moderation' || role === 'account_manager';
@@ -107,18 +118,25 @@ function enrichTask(task, userId, role) {
     };
 }
 // GET /api/tasks — Get tasks (owner: all, member: assigned/created)
-router.get('/', auth_1.authMiddleware, async (req, res) => {
+router.get('/', auth_1.authMiddleware, tasksReadAccess, async (req, res) => {
     try {
         const { status, priority, assignee_id, archived, client_id } = req.query;
         const userRole = req.user.role;
-        const showArchived = archived === 'true' && userRole !== 'moderation';
-        if (isTaskAdmin(userRole)) {
-            // Admin/TL: see all tasks (optionally filter by assignee)
+        const userFeatures = await (0, featureAccess_2.resolveUserFeatures)(req.user);
+        const canViewArchived = Boolean(userFeatures['tasks.tab.archived']);
+        const canViewAllTasks = isTaskAdmin(userRole) || Boolean(userFeatures['tasks.tab.all_tasks']);
+        const showArchived = archived === 'true' && canViewArchived;
+        if (archived === 'true' && !canViewArchived) {
+            res.json({ tasks: [] });
+            return;
+        }
+        if (canViewAllTasks) {
+            // Admin/TL or user with All Tasks unlocked: see all tasks (optionally filter by assignee)
             let query = supabase_1.supabaseAdmin
                 .from('tasks')
                 .select(TASK_SELECT)
                 .order('created_at', { ascending: false });
-            if (archived === 'all' && (userRole === 'owner' || userRole === 'team_leader' || userRole === 'account_manager')) {
+            if (archived === 'all' && (userRole === 'owner' || userRole === 'team_leader' || userRole === 'account_manager' || userFeatures['tasks.tab.all_tasks'])) {
                 // Return ALL tasks (both active and archived)
             }
             else {
@@ -215,7 +233,7 @@ router.get('/', auth_1.authMiddleware, async (req, res) => {
     }
 });
 // GET /api/tasks/daily — Tasks due today
-router.get('/daily', auth_1.authMiddleware, async (req, res) => {
+router.get('/daily', auth_1.authMiddleware, (0, featureAccess_1.requireAnyFeature)(['tasks.daily', 'tasks']), async (req, res) => {
     try {
         const today = new Date().toISOString().split('T')[0];
         let query = supabase_1.supabaseAdmin
@@ -366,7 +384,7 @@ router.get('/stats', auth_1.authMiddleware, async (req, res) => {
     }
 });
 // POST /api/tasks — Create a new task (owner, team leader, sales, or content creator)
-router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrSalesOrContentCreator, async (req, res) => {
+router.post('/', auth_1.authMiddleware, tasksManageAccess, async (req, res) => {
     const { title, description, priority, due_date, assignee_ids, drive_link, content_type, content_description, client_id, is_deliverable, deliverable_type, deliverable_month, estimated_time_minutes } = req.body;
     if (!title) {
         res.status(400).json({ error: 'Title is required' });
@@ -1020,7 +1038,7 @@ router.put('/:id/assignees/:userId', auth_1.authMiddleware, async (req, res) => 
     }
 });
 // DELETE /api/tasks/:id — Delete task (owner, team leader, or content creator for intern tasks)
-router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrSalesOrContentCreator, async (req, res) => {
+router.delete('/:id', auth_1.authMiddleware, tasksManageAccess, async (req, res) => {
     const { id } = req.params;
     if (!(await canAdministerTask(req.user.id, req.user.role, id))) {
         res.status(403).json({ error: 'Access denied. You cannot administer this task if you are assigned to it.' });
@@ -1042,7 +1060,7 @@ router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrSale
     }
 });
 // POST /api/tasks/target — Set or update task target (owner only)
-router.post('/target', auth_1.authMiddleware, roleCheck_1.ownerOnly, async (req, res) => {
+router.post('/target', auth_1.authMiddleware, (0, featureAccess_1.requireFeature)('team.member.tasks'), async (req, res) => {
     const { user_id, target_tasks, month } = req.body;
     if (!user_id || target_tasks === undefined || !month) {
         res.status(400).json({ error: 'user_id, target_tasks, and month (YYYY-MM) are required' });

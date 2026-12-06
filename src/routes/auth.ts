@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { supabaseAdmin, createTempClient } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
+import { resolveUserFeatures } from '../lib/featureAccess';
 
 const router = Router();
 
@@ -38,6 +39,8 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    const features = await resolveUserFeatures({ id: profile.id, role: profile.role });
+
     res.json({
       access_token: data.session.access_token,
       refresh_token: data.session.refresh_token,
@@ -48,6 +51,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
         role: profile.role,
         avatar_url: profile.avatar_url,
         phone: profile.phone,
+        features,
       },
     });
   } catch (err) {
@@ -85,6 +89,8 @@ router.post('/refresh', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    const features = await resolveUserFeatures({ id: profile.id, role: profile.role });
+
     res.json({
       access_token: data.session.access_token,
       refresh_token: data.session.refresh_token,
@@ -95,6 +101,7 @@ router.post('/refresh', async (req: Request, res: Response): Promise<void> => {
         role: profile.role,
         avatar_url: profile.avatar_url,
         phone: profile.phone,
+        features,
       },
     });
   } catch (err) {
@@ -104,7 +111,8 @@ router.post('/refresh', async (req: Request, res: Response): Promise<void> => {
 
 // GET /api/auth/me
 router.get('/me', authMiddleware, async (req: AuthRequest, res: Response): Promise<void> => {
-  res.json({ user: req.user });
+  const features = await resolveUserFeatures(req.user);
+  res.json({ user: req.user ? { ...req.user, features } : null });
 });
 
 // POST /api/auth/logout

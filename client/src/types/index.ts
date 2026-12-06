@@ -13,6 +13,7 @@ export interface User {
   address?: string | null;
   bio?: string | null;
   created_at?: string;
+  features?: Record<string, boolean>;
 }
 
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
@@ -536,6 +537,15 @@ export interface ClientReport {
   ad_spend?: number;
   roas?: number;
   notes?: string | null;
+  follower_growth?: number;
+  followers_total?: number;
+  reach?: number;
+  likes?: number;
+  comments_count?: number;
+  shares_count?: number;
+  saves_count?: number;
+  synced_from_outstand_at?: string | null;
+  sync_source?: string;
   created_by?: string;
   creator?: { id: string; name: string; avatar_url?: string | null; role: UserRole };
   auto_counts?: { num_posts: number; num_reels: number; num_stories: number; num_photos: number };
@@ -564,6 +574,9 @@ export interface Reminder {
   receiver?: { name: string; avatar_url?: string };
 }
 
+export type OutstandPublishMode = 'crm_only' | 'draft' | 'schedule' | 'publish_now' | 'queued_for_schedule';
+export type OutstandPublishStatus = 'draft' | 'queued_for_schedule' | 'scheduled' | 'publishing' | 'published' | 'partial_error' | 'error' | 'cancelled';
+
 export interface ContentItem {
   id: string;
   client_id?: string;
@@ -576,9 +589,296 @@ export interface ContentItem {
   media_urls?: string[];
   platform?: string;
   scheduled_date?: string;
+  outstand_post_id?: string | null;
+  target_account_ids?: string[];
+  publish_mode?: OutstandPublishMode;
+  publish_status?: OutstandPublishStatus;
+  published_at?: string | null;
+  publish_results?: Array<{
+    accountId?: string;
+    network?: string;
+    username?: string;
+    platformPostId?: string;
+    platformPostUrl?: string;
+    error?: string;
+  }>;
+  first_comment?: string | null;
+  process_media?: boolean;
+  network_options?: Record<string, any>;
+  media_alt_texts?: Record<string, string>;
   client?: { id: string; name: string; company?: string };
   created_at?: string;
   updated_at?: string;
+}
+
+export interface SocialAccount {
+  id: string;
+  outstand_account_id?: string | null;
+  account_id: string;
+  client_id?: string | null;
+  tenant_id?: string | null;
+  platform: string;
+  account_name?: string | null;
+  nickname?: string | null;
+  username?: string | null;
+  avatar_url?: string | null;
+  profile_url?: string | null;
+  account_type?: string | null;
+  is_active?: boolean;
+  has_messaging_scope?: boolean;
+  token_status?: 'active' | 'expired' | 'reconnect_required';
+  token_error?: string | null;
+  last_synced_at?: string | null;
+  last_import_at?: string | null;
+  client?: { id: string; name: string; company?: string | null } | null;
+  suggested_client?: { id: string; name: string } | null;
+}
+
+export interface SocialPostMetric {
+  id: string;
+  account_id: string;
+  outstand_post_id?: string | null;
+  post_id: string;
+  platform: string;
+  post_type: 'post' | 'reel' | 'story' | 'carousel' | 'video' | 'photo';
+  source: 'outstand' | 'imported';
+  status: string;
+  caption?: string | null;
+  media_url?: string | null;
+  permalink?: string | null;
+  posted_at: string;
+  views_count: number;
+  impressions: number;
+  reach: number;
+  like_count: number;
+  comments_count: number;
+  shares_count: number;
+  saves_count: number;
+  engagement_rate?: number | null;
+  computed_engagement_rate?: number;
+  total_interactions?: number;
+  shares_plus_saves?: number;
+  total_plays?: number | null;
+  replays?: number | null;
+  avg_watch_time_ms?: number | null;
+  total_watch_time_ms?: number | null;
+  followers_gained?: number | null;
+  analytics_json?: Record<string, any>;
+  story_expires_at?: string | null;
+}
+
+export interface SocialMonthlyMetricPoint {
+  month_key: string;
+  followers_count: number;
+  net_follower_change: number;
+  views: number;
+  impressions: number;
+  reach: number;
+  total_interactions: number;
+  likes: number;
+  comments_count: number;
+  shares: number;
+  saves: number;
+  posts_count: number;
+  reels_count: number;
+  stories_count: number;
+  carousels_count: number;
+  videos_count: number;
+  output_total: number;
+  engagement_rate: number;
+  mom: {
+    followers_pct: number | null;
+    views_pct: number | null;
+    reach_pct: number | null;
+    interactions_pct: number | null;
+    output_pct: number | null;
+  };
+}
+
+export interface SocialChannelBreakdown {
+  id?: string;
+  outstand_account_id?: string;
+  account_name?: string;
+  username?: string | null;
+  avatar_url?: string | null;
+  platform: string;
+  account_count?: number;
+  followers_count: number;
+  net_follower_change: number;
+  views: number;
+  reach: number;
+  total_interactions: number;
+  likes: number;
+  comments_count: number;
+  shares: number;
+  saves: number;
+  engagement_rate: number;
+  posts_count: number;
+  reels_count: number;
+  stories_count: number;
+  output_total: number;
+  share_of_views_pct: number;
+  deltas: {
+    views_pct: number | null;
+    reach_pct: number | null;
+    interactions_pct: number | null;
+    followers_pct: number | null;
+    output_pct: number | null;
+  };
+}
+
+export interface SocialFormatPerformance {
+  post_type: string;
+  count: number;
+  total_views: number;
+  total_reach: number;
+  total_interactions: number;
+  avg_views: number;
+  avg_reach: number;
+  avg_interactions: number;
+  avg_engagement_rate: number;
+}
+
+export interface SocialAnalyticsOverview {
+  period: { since: string; until: string };
+  accounts: SocialAccount[];
+  scopedAccounts?: SocialAccount[];
+  kpis: {
+    followers_count: number;
+    following_count: number;
+    followers_gained: number;
+    followers_lost: number;
+    net_follower_change: number;
+    views: number;
+    impressions: number;
+    reach: number;
+    total_interactions: number;
+    likes: number;
+    comments: number;
+    shares: number;
+    saves: number;
+    story_views: number;
+    story_interactions: number;
+    messages_received: number;
+    posts_count_reported: number;
+    engagement_rate?: number;
+  };
+  periodComparison?: {
+    previous_period: { since: string; until: string };
+    views_pct: number | null;
+    reach_pct: number | null;
+    interactions_pct: number | null;
+    followers_pct: number | null;
+    likes_pct: number | null;
+    comments_pct: number | null;
+    shares_pct: number | null;
+    saves_pct: number | null;
+    output_pct: number | null;
+  };
+  platformBreakdown?: SocialChannelBreakdown[];
+  accountBreakdown?: SocialChannelBreakdown[];
+  publishedBreakdown: {
+    posts: number;
+    reels: number;
+    stories: number;
+    carousels: number;
+    videos: number;
+    total: number;
+  };
+  dailyTrend: Array<{
+    date: string;
+    followers_count: number;
+    views: number;
+    impressions: number;
+    reach: number;
+    likes: number;
+    comments_count: number;
+    total_interactions: number;
+  }>;
+  monthlyProgress?: {
+    combined: SocialMonthlyMetricPoint[];
+    byPlatform: Record<string, SocialMonthlyMetricPoint[]>;
+    byAccount: Record<string, SocialMonthlyMetricPoint[]>;
+  };
+  topPosts?: SocialPostMetric[];
+  topPostsByAccount?: Record<string, SocialPostMetric[]>;
+  formatPerformance?: SocialFormatPerformance[];
+  posts: SocialPostMetric[];
+  demographics: Record<string, any>;
+}
+
+export interface SocialConversation {
+  id: string;
+  outstand_conversation_id: string;
+  outstand_account_id: string;
+  client_id?: string | null;
+  network: string;
+  participant_id?: string | null;
+  participant_username?: string | null;
+  participant_name?: string | null;
+  participant_avatar_url?: string | null;
+  status: 'open' | 'resolved' | 'archived';
+  unread_count: number;
+  last_message_preview?: string | null;
+  last_message_at?: string | null;
+  last_inbound_at?: string | null;
+  client?: { id: string; name: string; company?: string | null } | null;
+  replyWindow?: {
+    requiresWindow: boolean;
+    isWindowOpen: boolean;
+    windowExpiresAt: string | null;
+    hoursRemaining: number | null;
+  };
+}
+
+export interface SocialMessage {
+  id: string;
+  conversation_uuid: string;
+  outstand_conversation_id: string;
+  outstand_message_id?: string | null;
+  direction: 'inbound' | 'outbound';
+  source: 'contact' | 'api' | 'native_app';
+  status: 'received' | 'read' | 'pending' | 'sent' | 'failed';
+  content?: string | null;
+  attachments?: Array<{ type: string; platformType?: string; url?: string; title?: string; mediaId?: string }>;
+  cached_media_urls?: string[];
+  story_ref?: { type?: string; url?: string; id?: string } | null;
+  reaction?: string | null;
+  error_message?: string | null;
+  scheduled_at?: string | null;
+  sender?: { id: string; name: string; avatar_url?: string | null; role: string } | null;
+  created_at: string;
+}
+
+export interface SocialComment {
+  id: string;
+  outstand_account_id: string;
+  client_id?: string | null;
+  network: string;
+  outstand_post_id?: string | null;
+  platform_post_id: string;
+  comment_id: string;
+  parent_comment_id?: string | null;
+  is_live: boolean;
+  author_id?: string | null;
+  author_username?: string | null;
+  author_name?: string | null;
+  text?: string | null;
+  is_hidden: boolean;
+  is_deleted: boolean;
+  private_reply_sent: boolean;
+  replied_count: number;
+  status: string;
+  commented_at: string;
+  client?: { id: string; name: string; company?: string | null } | null;
+}
+
+export interface SocialReplyStat {
+  user: { id: string; name: string; avatar_url?: string | null; role: string };
+  dms_replied: number;
+  comments_replied: number;
+  comment_to_dm: number;
+  total_actions: number;
 }
 
 export interface TodoItem {
@@ -836,3 +1136,207 @@ export interface ClientOnboarding {
   created_at?: string;
   updated_at?: string;
 }
+
+export type CustomReportExportFormat = 'pdf' | 'docx' | 'xlsx' | 'csv' | 'html';
+
+export type CustomReportSectionId =
+  | 'selectedMetrics'
+  | 'deliverables'
+  | 'platformBreakdown'
+  | 'accountBreakdown'
+  | 'monthlyProgress'
+  | 'formatPerformance'
+  | 'topPosts'
+  | 'demographics'
+  | 'inboxSummary'
+  | 'manualMetrics'
+  | 'notes';
+
+export interface OutstandMetricDef {
+  id: string;
+  category: string;
+  labelEn: string;
+  labelAr: string;
+  format: 'number' | 'percent' | 'signed_percent' | 'signed_number' | 'duration_ms';
+  platformHint?: string;
+}
+
+export interface CustomReportCatalog {
+  categories: Array<{ id: string; labelEn: string; labelAr: string }>;
+  metrics: OutstandMetricDef[];
+  sections: Array<{
+    id: CustomReportSectionId;
+    labelEn: string;
+    labelAr: string;
+    descriptionEn: string;
+    descriptionAr: string;
+  }>;
+  presets: Array<{
+    id: string;
+    labelEn: string;
+    labelAr: string;
+    selectedMetrics: string[];
+    sections: CustomReportSectionId[];
+  }>;
+  allMetricIds: string[];
+}
+
+export interface CustomReportManualMetric {
+  label: string;
+  value: string;
+}
+
+export interface CustomReportConfig {
+  clientId: string;
+  title?: string;
+  lang?: 'en' | 'ar';
+  since: string;
+  until: string;
+  reportMonth?: string;
+  platformFilter?: string[];
+  accountIds?: string[];
+  selectedMetrics: string[];
+  sections: CustomReportSectionId[];
+  topPostsLimit?: number;
+  topPostsSortBy?: 'views' | 'reach' | 'engagements' | 'engagement_rate' | 'shares_saves' | 'watch_time';
+  momMonths?: number;
+  demographicsBreakdowns?: Array<'country' | 'city' | 'age' | 'gender'>;
+  demographicsLimit?: number;
+  showLogo?: boolean;
+  preparedBy?: string;
+  notes?: string;
+  manualMetrics?: CustomReportManualMetric[];
+  refreshFromOutstand?: boolean;
+}
+
+export interface AssembledCustomReport {
+  config: CustomReportConfig;
+  lang: 'en' | 'ar';
+  title: string;
+  periodLabel: string;
+  generatedAtLabel: string;
+  preparedBy: string | null;
+  client: {
+    id: string;
+    name: string;
+    company: string | null;
+    email: string | null;
+    phone: string | null;
+    logo_url: string | null;
+  };
+  connectedAccounts: Array<{
+    id: string;
+    outstand_account_id: string;
+    account_name: string;
+    username: string | null;
+    platform: string;
+    followers_count: number;
+  }>;
+  allMetricValues: Record<string, number | null>;
+  selectedMetricGroups: Array<{
+    category: string;
+    categoryLabel: string;
+    items: Array<{
+      id: string;
+      category: string;
+      label: string;
+      rawValue: number | null;
+      formattedValue: string;
+      platformHint?: string;
+    }>;
+  }>;
+  sections: Record<CustomReportSectionId, boolean>;
+  deliverables?: {
+    rows: Array<{
+      key: string;
+      label: string;
+      target: number;
+      published: number;
+      variance: number;
+      completionPct: number | null;
+    }>;
+    targetTotal: number;
+    publishedTotal: number;
+    completionPct: number | null;
+  };
+  platformBreakdown?: Array<Record<string, any>>;
+  accountBreakdown?: Array<Record<string, any>>;
+  monthlyProgress?: {
+    months: number;
+    combined: Array<Record<string, any>>;
+  };
+  formatPerformance?: Array<Record<string, any>>;
+  topPosts?: Array<Record<string, any>>;
+  demographics?: Array<{
+    accountId: string;
+    accountName: string;
+    platform: string;
+    breakdowns: Array<{
+      breakdown: string;
+      items: Array<{ label: string; value: number; percentage?: number }>;
+    }>;
+  }>;
+  inboxSummary?: {
+    dm_conversations_total: number;
+    dm_unread_conversations: number;
+    inbound_messages_count: number;
+    outbound_replies_count: number;
+    comments_total: number;
+    comments_unreplied: number;
+  };
+  manualMetrics?: CustomReportManualMetric[];
+  notes?: string | null;
+}
+
+export interface SavedCustomReport {
+  id: string;
+  client_id?: string | null;
+  title: string;
+  report_month?: string | null;
+  period_since: string;
+  period_until: string;
+  language: 'en' | 'ar';
+  is_template: boolean;
+  config_json: CustomReportConfig;
+  manual_metrics_json?: CustomReportManualMetric[];
+  created_at: string;
+  updated_at?: string;
+}
+
+export type FeatureLevel = 'main' | 'sub' | 'nested' | 'action';
+export type FeatureUserOverride = 'allow' | 'deny';
+
+export interface FeatureCatalogItem {
+  key: string;
+  parentKey: string | null;
+  level: FeatureLevel;
+  module: string;
+  labelEn: string;
+  labelAr: string;
+  descriptionEn: string;
+  descriptionAr: string;
+  routePrefixes?: string[];
+  defaultRoles: string[];
+}
+
+export interface FeatureAccessPolicy {
+  version: number;
+  updated_at: string;
+  updated_by?: string | null;
+  roles: Record<string, Record<string, boolean>>;
+  users: Record<string, Record<string, FeatureUserOverride>>;
+}
+
+export interface FeatureAccessPolicyResponse {
+  catalog: FeatureCatalogItem[];
+  roles: string[];
+  policy: FeatureAccessPolicy;
+  users: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: UserRole;
+    avatar_url?: string | null;
+  }>;
+}
+

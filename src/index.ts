@@ -1,6 +1,14 @@
+import dns from 'dns';
+import net from 'net';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+
+// Prefer IPv4 on dual-stack hosts so Node fetch avoids Windows IPv6 ETIMEDOUT hiccups.
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
 
 import authRoutes from './routes/auth';
 import userRoutes from './routes/users';
@@ -26,6 +34,9 @@ import rolesRoutes from './routes/roles';
 import clientOnboardingRoutes from './routes/client_onboarding';
 import clientMeetingsRoutes from './routes/client_meetings';
 import reportsRoutes from './routes/reports';
+import socialRoutes, { outstandWebhookHandler } from './routes/social';
+import featureAccessRoutes from './routes/feature_access';
+import { startSocialSyncWorker } from './lib/socialSyncCron';
 
 dotenv.config();
 
@@ -40,6 +51,9 @@ app.use(cors({
   },
   credentials: true,
 }));
+// Outstand webhook MUST run before express.json() so HMAC verifies raw request bytes
+app.post('/api/social/webhooks/outstand', express.raw({ type: 'application/json', limit: '5mb' }), outstandWebhookHandler);
+
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -73,6 +87,8 @@ app.use('/api/roles', rolesRoutes);
 app.use('/api/client-onboarding', clientOnboardingRoutes);
 app.use('/api/client-meetings', clientMeetingsRoutes);
 app.use('/api/reports', reportsRoutes);
+app.use('/api/social', socialRoutes);
+app.use('/api/feature-access', featureAccessRoutes);
 
 // 404 handler
 app.use((_req, res) => {
@@ -87,6 +103,9 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
 
 app.listen(PORT, () => {
   console.log(`🚀 Sawaqly CRM Server running on http://localhost:${PORT}`);
+  if (process.env.ENABLE_SOCIAL_CRON !== 'false') {
+    startSocialSyncWorker();
+  }
 });
 
 export default app;

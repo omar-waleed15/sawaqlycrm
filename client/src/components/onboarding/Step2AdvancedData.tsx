@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ClientOnboarding } from '@/types';
 import { useLanguage } from '@/lib/i18n';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import Step1ClientOverview from './Step1ClientOverview';
 import Step2BrandAssets from './Step2BrandAssets';
 import Step4TargetAudience from './Step4TargetAudience';
@@ -27,40 +28,53 @@ interface Step2AdvancedDataProps {
 export default function Step2AdvancedData({ onboarding, onChange }: Step2AdvancedDataProps) {
   const { locale } = useLanguage();
   const isAr = locale === 'ar';
+  const { hasFeature } = useFeatureAccess();
   const [activeTab, setActiveTab] = useState<'contact' | 'assets' | 'audience' | 'competitors' | 'audit' | 'strategy'>('contact');
 
-  const tabs = [
-    {
-      id: 'contact',
-      label: isAr ? 'معلومات التواصل والحسابات' : 'Contact & Channels',
-      icon: Building2,
-    },
-    {
-      id: 'assets',
-      label: isAr ? 'الأصول والملفات البصرية' : 'Brand Assets & Media',
-      icon: ImageIcon,
-    },
-    {
-      id: 'audience',
-      label: isAr ? 'الجمهور المستهدف بالتفصيل' : 'Audience Persona',
-      icon: Target,
-    },
-    {
-      id: 'competitors',
-      label: isAr ? 'تحليل المنافسين التفصيلي' : 'Competitors Matrix',
-      icon: Users2,
-    },
-    {
-      id: 'audit',
-      label: isAr ? 'تدقيق وسائل التواصل' : 'Social Media Audit',
-      icon: BarChart2,
-    },
-    {
-      id: 'strategy',
-      label: isAr ? 'استراتيجية المحتوى المتقدمة' : 'Content Strategy',
-      icon: Lightbulb,
-    },
-  ] as const;
+  const tabs = useMemo(() => {
+    const all = [
+      {
+        id: 'contact',
+        featureKey: 'closed_clients.onboarding.contact',
+        label: isAr ? 'معلومات التواصل والحسابات' : 'Contact & Channels',
+        icon: Building2,
+      },
+      {
+        id: 'assets',
+        featureKey: 'closed_clients.onboarding.assets',
+        label: isAr ? 'الأصول والملفات البصرية' : 'Brand Assets & Media',
+        icon: ImageIcon,
+      },
+      {
+        id: 'audience',
+        featureKey: 'closed_clients.onboarding.audience',
+        label: isAr ? 'الجمهور المستهدف بالتفصيل' : 'Audience Persona',
+        icon: Target,
+      },
+      {
+        id: 'competitors',
+        featureKey: 'closed_clients.onboarding.competitors',
+        label: isAr ? 'تحليل المنافسين التفصيلي' : 'Competitors Matrix',
+        icon: Users2,
+      },
+      {
+        id: 'audit',
+        featureKey: 'closed_clients.onboarding.audit',
+        label: isAr ? 'تدقيق وسائل التواصل' : 'Social Media Audit',
+        icon: BarChart2,
+      },
+      {
+        id: 'strategy',
+        featureKey: 'closed_clients.onboarding.strategy',
+        label: isAr ? 'استراتيجية المحتوى المتقدمة' : 'Content Strategy',
+        icon: Lightbulb,
+      },
+    ] as const;
+    return all.filter((item) => hasFeature(item.featureKey));
+  }, [hasFeature, isAr]);
+
+  const allowedKeys = useMemo(() => tabs.map((item) => item.id), [tabs]);
+  useEnsureAllowedTab(allowedKeys, activeTab, setActiveTab);
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">

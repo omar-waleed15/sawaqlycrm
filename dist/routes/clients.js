@@ -3,11 +3,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
 const deliverables_1 = require("../lib/deliverables");
 const router = (0, express_1.Router)();
-// GET /api/clients/reports/custom — Get custom client report (owner only)
-router.get('/reports/custom', auth_1.authMiddleware, roleCheck_1.ownerOnly, async (req, res) => {
+const clientsReadAccess = (0, featureAccess_1.requireAnyFeature)(['clients', 'dashboard.sales_panel', 'calendar', 'sales_calendar', 'closed_clients', 'closed_clients.onboarding']);
+const clientsWriteAccess = (0, featureAccess_1.requireAnyFeature)(['clients', 'dashboard.sales_panel', 'closed_clients']);
+// GET /api/clients/reports/custom — Get custom client report
+router.get('/reports/custom', auth_1.authMiddleware, (0, featureAccess_1.requireFeature)('clients.tab.reports'), async (req, res) => {
     const { startDate, endDate } = req.query;
     if (!startDate || !endDate) {
         res.status(400).json({ error: 'startDate and endDate query parameters are required' });
@@ -106,7 +108,7 @@ router.get('/portal/data', auth_1.authMiddleware, async (req, res) => {
     }
 });
 // GET /api/clients — List all clients
-router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (_req, res) => {
+router.get('/', auth_1.authMiddleware, clientsReadAccess, async (_req, res) => {
     try {
         const { data, error } = await supabase_1.supabaseAdmin
             .from('clients')
@@ -124,7 +126,7 @@ router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAcc
     }
 });
 // POST /api/clients — Create a new client
-router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.post('/', auth_1.authMiddleware, clientsWriteAccess, async (req, res) => {
     const { name, company, email, phone, status, pipeline_stage, start_date, address, content_plan_link, num_posts, num_reels, num_stories, num_photos, other_deliverables, done_posts, done_reels, done_stories, done_photos, done_other, deliverables_schedule, user_id, sales_rep_id } = req.body;
     if (!name) {
         res.status(400).json({ error: 'Client name is required' });
@@ -170,7 +172,7 @@ router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAc
     }
 });
 // PUT /api/clients/:id — Update a client
-router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.put('/:id', auth_1.authMiddleware, clientsWriteAccess, async (req, res) => {
     const { id } = req.params;
     const { name, company, email, phone, status, pipeline_stage, start_date, address, content_plan_link, num_posts, num_reels, num_stories, num_photos, other_deliverables, done_posts, done_reels, done_stories, done_photos, done_other, deliverables_schedule, user_id, sales_rep_id } = req.body;
     try {
@@ -236,7 +238,7 @@ router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOr
     }
 });
 // DELETE /api/clients/:id — Delete a client
-router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req, res) => {
+router.delete('/:id', auth_1.authMiddleware, clientsWriteAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin

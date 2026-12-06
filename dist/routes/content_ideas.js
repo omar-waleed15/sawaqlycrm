@@ -3,10 +3,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
 const router = (0, express_1.Router)();
+router.use(auth_1.authMiddleware, (0, featureAccess_1.requireFeature)('ideas'));
 // GET /api/ideas — List all content ideas (owner only)
-router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrContentCreator, async (_req, res) => {
+router.get('/', auth_1.authMiddleware, async (_req, res) => {
     try {
         const { data, error } = await supabase_1.supabaseAdmin
             .from('content_ideas')
@@ -23,7 +24,7 @@ router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrContentCre
     }
 });
 // POST /api/ideas — Create a new content idea (owner only)
-router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrContentCreator, async (req, res) => {
+router.post('/', auth_1.authMiddleware, async (req, res) => {
     const { title, description, content_type, drive_link, content_description, rating } = req.body;
     if (!title) {
         res.status(400).json({ error: 'Title is required' });
@@ -59,7 +60,7 @@ router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrContentCr
     }
 });
 // PUT /api/ideas/:id — Update a content idea (owner only)
-router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrContentCreator, async (req, res) => {
+router.put('/:id', auth_1.authMiddleware, async (req, res) => {
     const { id } = req.params;
     const { title, description, content_type, drive_link, content_description, rating } = req.body;
     const validRatings = ['good', 'medium', 'bad'];
@@ -98,7 +99,7 @@ router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrContent
     }
 });
 // DELETE /api/ideas/:id — Delete a content idea (owner only)
-router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOrContentCreator, async (req, res) => {
+router.delete('/:id', auth_1.authMiddleware, async (req, res) => {
     const { id } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin

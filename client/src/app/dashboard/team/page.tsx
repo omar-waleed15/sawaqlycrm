@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { usersApi } from '@/lib/api';
 import { User, UserRole } from '@/types';
 import Modal from '@/components/Modal';
@@ -43,6 +44,10 @@ export default function TeamPage() {
   const { user } = useAuth();
   const { t, locale } = useLanguage();
   const router = useRouter();
+  const { hasFeature } = useFeatureAccess();
+
+  const canViewDirectoryTab = hasFeature('team.tab.directory');
+  const canViewPerformanceTab = hasFeature('team.tab.performance');
 
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +55,13 @@ export default function TeamPage() {
 
   // Tab control
   const [activeTab, setActiveTab] = useState<'directory' | 'performance'>('directory');
+  const allowedTeamTabs = useMemo(() => {
+    const list: Array<'directory' | 'performance'> = [];
+    if (canViewDirectoryTab) list.push('directory');
+    if (canViewPerformanceTab) list.push('performance');
+    return list;
+  }, [canViewDirectoryTab, canViewPerformanceTab]);
+  useEnsureAllowedTab(allowedTeamTabs, activeTab, setActiveTab);
 
   // Performance data & filter states
   const [performanceData, setPerformanceData] = useState<import('@/types').UserPerformanceRecord[]>([]);
@@ -73,14 +85,13 @@ export default function TeamPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    // Redirect if not owner or team_leader
-    if (user && user.role !== 'owner' && user.role !== 'team_leader') {
-      router.replace('/dashboard');
-      return;
+    if (!user) return;
+    if (canViewDirectoryTab) {
+      loadUsers();
+    } else {
+      setLoading(false);
     }
-
-    loadUsers();
-  }, [user, router]);
+  }, [user, canViewDirectoryTab]);
 
   const loadUsers = async () => {
     try {
@@ -144,10 +155,10 @@ export default function TeamPage() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'performance') {
+    if (activeTab === 'performance' && canViewPerformanceTab) {
       loadPerformance(startDate, endDate);
     }
-  }, [activeTab, startDate, endDate]);
+  }, [activeTab, startDate, endDate, canViewPerformanceTab]);
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -645,36 +656,40 @@ export default function TeamPage() {
           <h1 className="page-header-title">{t('team.title')}</h1>
           <p className="page-header-subtitle">{t('team.subtitle')}</p>
         </div>
-        {(user.role === 'owner' || user.role === 'team_leader') && activeTab === 'directory' && (
+        {canViewDirectoryTab && activeTab === 'directory' && (
           <Button onClick={() => { resetForm(); setIsCreateOpen(true); }} className="gap-1.5">
             <Plus className="size-4" /> {t('team.addMember')}
           </Button>
         )}
       </div>
 
-      {/* Tabs switcher (Only visible for owner) */}
-      {user.role === 'owner' && (
+      {/* Tabs switcher */}
+      {allowedTeamTabs.length > 0 && (
         <div className="flex border-b border-border mb-3 gap-6">
-          <button
-            onClick={() => setActiveTab('directory')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === 'directory'
-                ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            👥 {t('team.directory')}
-          </button>
-          <button
-            onClick={() => setActiveTab('performance')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === 'performance'
-                ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            📈 {t('team.performance')}
-          </button>
+          {canViewDirectoryTab && (
+            <button
+              onClick={() => setActiveTab('directory')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeTab === 'directory'
+                  ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              👥 {t('team.directory')}
+            </button>
+          )}
+          {canViewPerformanceTab && (
+            <button
+              onClick={() => setActiveTab('performance')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeTab === 'performance'
+                  ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              📈 {t('team.performance')}
+            </button>
+          )}
         </div>
       )}
 

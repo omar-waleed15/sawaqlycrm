@@ -3,10 +3,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
 const router = (0, express_1.Router)();
+const expensesReadAccess = (0, featureAccess_1.requireAnyFeature)(['finance.expenses.operating', 'finance.tab.overview']);
+const expensesWriteAccess = (0, featureAccess_1.requireFeature)('finance.expenses.operating');
 // GET /api/expenses — List all expenses (with optional filters)
-router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.get('/', auth_1.authMiddleware, expensesReadAccess, async (req, res) => {
     const { category, month } = req.query;
     console.log(`[GET /api/expenses] category=${category}, month=${month}`);
     try {
@@ -44,7 +46,7 @@ router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res
     }
 });
 // GET /api/expenses/stats — Dashboard stats for expenses & salaries
-router.get('/stats', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.get('/stats', auth_1.authMiddleware, expensesReadAccess, async (req, res) => {
     try {
         const now = new Date();
         const year = now.getFullYear();
@@ -131,7 +133,7 @@ router.get('/stats', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req
     }
 });
 // POST /api/expenses — Create a new expense
-router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.post('/', auth_1.authMiddleware, expensesWriteAccess, async (req, res) => {
     const { title, amount, category, date, note, is_recurring, recurrence } = req.body;
     if (!title || amount === undefined || !category || !date) {
         res.status(400).json({ error: 'Title, amount, category, and date are required' });
@@ -163,7 +165,7 @@ router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, re
     }
 });
 // PUT /api/expenses/:id — Update an expense
-router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.put('/:id', auth_1.authMiddleware, expensesWriteAccess, async (req, res) => {
     const { id } = req.params;
     const { title, amount, category, date, note, is_recurring, recurrence } = req.body;
     try {
@@ -199,7 +201,7 @@ router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, 
     }
 });
 // DELETE /api/expenses/:id — Delete an expense
-router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.delete('/:id', auth_1.authMiddleware, expensesWriteAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin

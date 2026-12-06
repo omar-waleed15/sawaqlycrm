@@ -1,8 +1,10 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
+import { requireFeature } from '../middleware/featureAccess';
 
 const router = Router();
+router.use(authMiddleware, requireFeature('chat'));
 
 // GET /api/chat
 router.get('/', authMiddleware, async (req: AuthRequest, res: Response): Promise<void> => {

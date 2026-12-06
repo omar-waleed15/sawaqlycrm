@@ -890,6 +890,299 @@ export const reportsApi = {
       `monthly_reports_${month}.xlsx`
     );
   },
+  syncFromOutstand: (client_id: string, report_month: string) =>
+    request<{ report: import('@/types').ClientReport; summary: any }>('/reports/monthly/sync-outstand', {
+      method: 'POST',
+      body: JSON.stringify({ client_id, report_month }),
+    }),
+  getCustomCatalog: () =>
+    request<import('@/types').CustomReportCatalog>('/reports/custom/catalog'),
+  previewCustomReport: (config: import('@/types').CustomReportConfig) =>
+    request<{ report: import('@/types').AssembledCustomReport }>('/reports/custom/preview', {
+      method: 'POST',
+      body: JSON.stringify(config),
+    }),
+  exportCustomReport: async (
+    format: import('@/types').CustomReportExportFormat,
+    payload: { config?: import('@/types').CustomReportConfig; savedReportId?: string; fallbackFilename?: string }
+  ) => {
+    return downloadAuthorizedFile(
+      '/reports/custom/export',
+      payload.fallbackFilename || `custom_report.${format}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ format, config: payload.config, savedReportId: payload.savedReportId }),
+      }
+    );
+  },
+  fetchCustomReportHtml: async (payload: {
+    config?: import('@/types').CustomReportConfig;
+    savedReportId?: string;
+  }): Promise<string> => {
+    const res = await fetchWithAuth('/reports/custom/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ format: 'html', config: payload.config, savedReportId: payload.savedReportId }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `HTTP ${res.status}`);
+    }
+    return res.text();
+  },
+  listCustomReports: (params?: { clientId?: string; templatesOnly?: boolean }) => {
+    const q = new URLSearchParams();
+    if (params?.clientId) q.set('clientId', params.clientId);
+    if (params?.templatesOnly) q.set('templatesOnly', 'true');
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return request<{ reports: import('@/types').SavedCustomReport[]; warning?: string }>(`/reports/custom${qs}`);
+  },
+  saveCustomReport: (data: {
+    config: import('@/types').CustomReportConfig;
+    title?: string;
+    isTemplate?: boolean;
+    syncToClientPortal?: boolean;
+  }) =>
+    request<{ report: import('@/types').SavedCustomReport }>('/reports/custom', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  deleteCustomReport: (id: string) =>
+    request<{ success: boolean }>(`/reports/custom/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+};
+
+// Outstand.so Social Hub, Analytics, Scheduling & Unified Inbox API
+export const socialApi = {
+  getUsage: () =>
+    request<{
+      usage: any;
+      webhookConfig: { hasSecret: boolean; recommendedUrl: string; orgId: string | null };
+    }>('/social/usage'),
+  listNetworks: () => request<{ networks: any }>('/social/networks'),
+  getWebhookLogs: () => request<{ logs: any[] }>('/social/webhooks/logs'),
+  listAccounts: (params?: { clientId?: string; unmappedOnly?: boolean }) => {
+    const sp = new URLSearchParams();
+    if (params?.clientId) sp.set('clientId', params.clientId);
+    if (params?.unmappedOnly) sp.set('unmappedOnly', 'true');
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    return request<{
+      accounts: import('@/types').SocialAccount[];
+      unmappedAccounts: import('@/types').SocialAccount[];
+      allAccounts: import('@/types').SocialAccount[];
+    }>(`/social/accounts${qs}`);
+  },
+  syncAccounts: () =>
+    request<{
+      syncedCount: number;
+      unmappedCount: number;
+      accounts: import('@/types').SocialAccount[];
+    }>('/social/accounts/sync', { method: 'POST' }),
+  assignAccount: (id: string, client_id: string, run_initial_import = true) =>
+    request<{ account: import('@/types').SocialAccount; initialImport: any }>(
+      `/social/accounts/${encodeURIComponent(id)}/assign`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ client_id, run_initial_import }),
+      }
+    ),
+  startOAuth: (data: { network: string; clientId: string; redirectUri?: string; includeMessagingScopes?: boolean }) =>
+    request<{ authUrl: string; raw?: any }>('/social/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  getPendingOAuth: (sessionToken: string) =>
+    request<any>(`/social/oauth/pending/${encodeURIComponent(sessionToken)}`),
+  finalizePendingOAuth: (sessionToken: string, data: { accountIds: string[]; clientId?: string; network?: string }) =>
+    request<{ finalized: any; importedJobs: any[] }>(
+      `/social/oauth/finalize/${encodeURIComponent(sessionToken)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }
+    ),
+  disconnectAccount: (id: string, localOnly = false) =>
+    request<{ success: boolean }>(
+      `/social/accounts/${encodeURIComponent(id)}${localOnly ? '?localOnly=true' : ''}`,
+      { method: 'DELETE' }
+    ),
+  getClientOverview: (
+    clientId: string,
+    params?: {
+      since?: string;
+      until?: string;
+      accountId?: string;
+      platform?: string;
+      months?: number;
+      sortBy?: string;
+      refresh?: boolean;
+    }
+  ) => {
+    const sp = new URLSearchParams();
+    if (params?.since) sp.set('since', params.since);
+    if (params?.until) sp.set('until', params.until);
+    if (params?.accountId) sp.set('accountId', params.accountId);
+    if (params?.platform) sp.set('platform', params.platform);
+    if (params?.months) sp.set('months', String(params.months));
+    if (params?.sortBy) sp.set('sortBy', params.sortBy);
+    if (params?.refresh) sp.set('refresh', 'true');
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    return request<import('@/types').SocialAnalyticsOverview>(
+      `/social/clients/${encodeURIComponent(clientId)}/overview${qs}`
+    );
+  },
+  syncClientHistory: (
+    clientId: string,
+    data?: { months?: number; includePostImport?: boolean; forceRefresh?: boolean }
+  ) =>
+    request<{ syncedAccounts: number; totalMonthsSynced: number; queuedImports: number; warning?: string }>(
+      `/social/clients/${encodeURIComponent(clientId)}/sync-history`,
+      { method: 'POST', body: JSON.stringify(data || {}) }
+    ),
+  getAgencyOverview: (refresh = false) =>
+    request<{ clients: any[] }>(`/social/overview/agency${refresh ? '?refresh=true' : ''}`),
+  syncAccountMetrics: (accountId: string, data?: { since?: string; until?: string }) =>
+    request<{ success: boolean; result: any }>(
+      `/social/accounts/${encodeURIComponent(accountId)}/sync-metrics`,
+      { method: 'POST', body: JSON.stringify(data || {}) }
+    ),
+  getPostAnalytics: (outstandPostId: string, includeRetention = false) =>
+    request<{ analytics: any }>(
+      `/social/posts/${encodeURIComponent(outstandPostId)}/analytics${includeRetention ? '?includeRetention=true' : ''}`
+    ),
+  importAccountPosts: (accountId: string, data?: { since?: string; until?: string; limit?: number }) =>
+    request<{ job?: any; skippedReason?: string }>(
+      `/social/accounts/${encodeURIComponent(accountId)}/import`,
+      { method: 'POST', body: JSON.stringify(data || {}) }
+    ),
+  listImportJobs: (accountId: string) =>
+    request<{ jobs: any[] }>(`/social/accounts/${encodeURIComponent(accountId)}/imports`),
+  getUnreadInboxCount: () =>
+    request<{ unreadDms: number; openComments: number; total: number }>('/social/inbox/unread-count'),
+  listConversations: (params?: {
+    clientId?: string;
+    accountId?: string;
+    network?: string;
+    status?: string;
+    unreadOnly?: boolean;
+    sync?: boolean;
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.clientId) sp.set('clientId', params.clientId);
+    if (params?.accountId) sp.set('accountId', params.accountId);
+    if (params?.network) sp.set('network', params.network);
+    if (params?.status) sp.set('status', params.status);
+    if (params?.unreadOnly) sp.set('unreadOnly', 'true');
+    if (params?.sync) sp.set('sync', 'true');
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    return request<{ conversations: import('@/types').SocialConversation[] }>(
+      `/social/inbox/conversations${qs}`
+    );
+  },
+  listConversationMessages: (id: string, sync = true) =>
+    request<{
+      conversation: import('@/types').SocialConversation;
+      messages: import('@/types').SocialMessage[];
+    }>(`/social/inbox/conversations/${encodeURIComponent(id)}/messages?sync=${sync}`),
+  replyConversation: (
+    id: string,
+    data: {
+      content?: string;
+      media_urls?: string[];
+      scheduled_at?: string;
+      instagram?: Record<string, any>;
+    }
+  ) =>
+    request<{ message: import('@/types').SocialMessage }>(
+      `/social/inbox/conversations/${encodeURIComponent(id)}/reply`,
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
+  markConversationRead: (id: string) =>
+    request<{ success: boolean }>(`/social/inbox/conversations/${encodeURIComponent(id)}/read`, {
+      method: 'POST',
+    }),
+  updateConversationStatus: (id: string, status: 'open' | 'resolved' | 'archived') =>
+    request<{ conversation: import('@/types').SocialConversation }>(
+      `/social/inbox/conversations/${encodeURIComponent(id)}/status`,
+      { method: 'PATCH', body: JSON.stringify({ status }) }
+    ),
+  reactToMessage: (conversationId: string, messageId: string, emoji: string) =>
+    request<{ success: boolean; reaction: string | null }>(
+      `/social/inbox/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/react`,
+      { method: 'POST', body: JSON.stringify({ emoji }) }
+    ),
+  listComments: (params?: {
+    clientId?: string;
+    accountId?: string;
+    network?: string;
+    status?: string;
+    isLive?: boolean;
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.clientId) sp.set('clientId', params.clientId);
+    if (params?.accountId) sp.set('accountId', params.accountId);
+    if (params?.network) sp.set('network', params.network);
+    if (params?.status) sp.set('status', params.status);
+    if (params?.isLive) sp.set('isLive', 'true');
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    return request<{ comments: import('@/types').SocialComment[] }>(`/social/inbox/comments${qs}`);
+  },
+  syncPostComments: (outstandPostId: string, accountId?: string) =>
+    request<{ syncedCount: number }>(
+      `/social/inbox/posts/${encodeURIComponent(outstandPostId)}/sync-comments`,
+      { method: 'POST', body: JSON.stringify({ accountId }) }
+    ),
+  replyComment: (commentRowId: string, content: string) =>
+    request<{ reply: any }>(`/social/inbox/comments/${encodeURIComponent(commentRowId)}/reply`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+  privateReplyComment: (
+    commentRowId: string,
+    data: { content: string; quick_replies?: Array<{ title: string; id: string }> }
+  ) =>
+    request<{ result: any }>(
+      `/social/inbox/comments/${encodeURIComponent(commentRowId)}/private-reply`,
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
+  hideComment: (commentRowId: string, hidden: boolean) =>
+    request<{ success: boolean; hidden: boolean }>(
+      `/social/inbox/comments/${encodeURIComponent(commentRowId)}/hide`,
+      { method: 'PATCH', body: JSON.stringify({ hidden }) }
+    ),
+  deleteComment: (commentRowId: string) =>
+    request<{ success: boolean }>(`/social/inbox/comments/${encodeURIComponent(commentRowId)}`, {
+      method: 'DELETE',
+    }),
+  getModeratorStats: (params?: { since?: string; until?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.since) sp.set('since', params.since);
+    if (params?.until) sp.set('until', params.until);
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    return request<{ stats: import('@/types').SocialReplyStat[] }>(
+      `/social/inbox/moderator-stats${qs}`
+    );
+  },
+  uploadMediaToOutstand: (file: File, onProgress?: (percent: number) => void) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return uploadFile('/social/media/upload', fd, onProgress) as Promise<{ id: string; url: string }>;
+  },
+  publishContent: (contentId: string, data?: { publish_mode?: string; scheduled_date?: string }) =>
+    request<any>(`/social/posts/publish-content/${encodeURIComponent(contentId)}`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    }),
+  cancelPost: (outstandPostId: string) =>
+    request<{ success: boolean }>(`/social/posts/${encodeURIComponent(outstandPostId)}/cancel`, {
+      method: 'POST',
+    }),
+  deleteRemotePost: (outstandPostId: string) =>
+    request<{ success: boolean }>(`/social/posts/${encodeURIComponent(outstandPostId)}/remote`, {
+      method: 'DELETE',
+    }),
 };
 
 async function fetchWithAuth(endpoint: string, init: RequestInit = {}): Promise<Response> {
@@ -928,8 +1221,12 @@ async function fetchWithAuth(endpoint: string, init: RequestInit = {}): Promise<
   return res;
 }
 
-async function downloadAuthorizedFile(endpoint: string, fallbackFilename: string): Promise<void> {
-  const res = await fetchWithAuth(endpoint);
+async function downloadAuthorizedFile(
+  endpoint: string,
+  fallbackFilename: string,
+  init: RequestInit = {}
+): Promise<void> {
+  const res = await fetchWithAuth(endpoint, init);
   if (!res.ok) {
     const errData = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
     const err = new Error(errData.error || `HTTP ${res.status}`) as Error & { code?: string };
@@ -957,6 +1254,33 @@ async function downloadAuthorizedFile(endpoint: string, fallbackFilename: string
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// ── Feature Access Control API ─────────────────────────────────────────────
+export const featureAccessApi = {
+  me: () =>
+    request<{ features: Record<string, boolean>; policyVersion: number; updatedAt: string }>(
+      '/feature-access/me'
+    ),
+
+  getPolicy: () =>
+    request<import('@/types').FeatureAccessPolicyResponse>('/feature-access/policy'),
+
+  updatePolicy: (payload: {
+    roles?: Record<string, Record<string, boolean>>;
+    users?: Record<string, Record<string, import('@/types').FeatureUserOverride>>;
+  }) =>
+    request<{ policy: import('@/types').FeatureAccessPolicy }>('/feature-access/policy', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  resetPolicy: (payload: { scope: 'all' | 'role' | 'user'; role?: string; userId?: string }) =>
+    request<{ policy: import('@/types').FeatureAccessPolicy }>('/feature-access/reset', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
 
 
 

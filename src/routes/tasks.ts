@@ -1,7 +1,8 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOnly, ownerOrTeamLeader, ownerOrTeamLeaderOrSales, ownerOrTeamLeaderOrSalesOrContentCreator } from '../middleware/roleCheck';
+import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
+import { isAnyFeatureEnabledForUser, isFeatureEnabledForUser, resolveUserFeatures } from '../lib/featureAccess';
 import { sendWebhookNotification } from '../lib/webhook';
 
 const router = Router();
@@ -34,6 +35,17 @@ const TASK_SELECT = `
 function getCairoDateString(date: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(date);
 }
+
+const tasksReadAccess = requireAnyFeature([
+  'tasks',
+  'dashboard.overview_tasks',
+  'calendar',
+  'closed_clients.tab.tasks',
+  'closed_clients.tab.overview',
+  'team.member.tasks',
+  'profile.tab.tasks',
+]);
+const tasksManageAccess = requireFeature('tasks.action.manage');
 
 // Helper: check if user is admin/TL
 function isTaskAdmin(role: string): boolean {
@@ -115,21 +127,29 @@ function enrichTask(task: any, userId: string, role: string): any {
 }
 
 // GET /api/tasks — Get tasks (owner: all, member: assigned/created)
-router.get('/', authMiddleware, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', authMiddleware, tasksReadAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { status, priority, assignee_id, archived, client_id } = req.query;
     const userRole = req.user!.role;
-    const showArchived = archived === 'true' && userRole !== 'moderation';
+    const userFeatures = await resolveUserFeatures(req.user);
+    const canViewArchived = Boolean(userFeatures['tasks.tab.archived']);
+    const canViewAllTasks = isTaskAdmin(userRole) || Boolean(userFeatures['tasks.tab.all_tasks']);
+    const showArchived = archived === 'true' && canViewArchived;
 
-    if (isTaskAdmin(userRole)) {
-      // Admin/TL: see all tasks (optionally filter by assignee)
+    if (archived === 'true' && !canViewArchived) {
+      res.json({ tasks: [] });
+      return;
+    }
+
+    if (canViewAllTasks) {
+      // Admin/TL or user with All Tasks unlocked: see all tasks (optionally filter by assignee)
       let query = supabaseAdmin
         .from('tasks')
         .select(TASK_SELECT)
 
         .order('created_at', { ascending: false });
 
-      if (archived === 'all' && (userRole === 'owner' || userRole === 'team_leader' || userRole === 'account_manager')) {
+      if (archived === 'all' && (userRole === 'owner' || userRole === 'team_leader' || userRole === 'account_manager' || userFeatures['tasks.tab.all_tasks'])) {
         // Return ALL tasks (both active and archived)
       } else {
         query = query.eq('is_archived', showArchived);
@@ -232,7 +252,7 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response): Promise
 });
 
 // GET /api/tasks/daily — Tasks due today
-router.get('/daily', authMiddleware, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/daily', authMiddleware, requireAnyFeature(['tasks.daily', 'tasks']), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const today = new Date().toISOString().split('T')[0];
 
@@ -394,7 +414,7 @@ router.get('/stats', authMiddleware, async (req: AuthRequest, res: Response): Pr
 });
 
 // POST /api/tasks — Create a new task (owner, team leader, sales, or content creator)
-router.post('/', authMiddleware, ownerOrTeamLeaderOrSalesOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/', authMiddleware, tasksManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { title, description, priority, due_date, assignee_ids, drive_link, content_type, content_description, client_id, is_deliverable, deliverable_type, deliverable_month, estimated_time_minutes } = req.body;
 
   if (!title) {
@@ -1074,7 +1094,7 @@ router.put('/:id/assignees/:userId', authMiddleware, async (req: AuthRequest, re
 });
 
 // DELETE /api/tasks/:id — Delete task (owner, team leader, or content creator for intern tasks)
-router.delete('/:id', authMiddleware, ownerOrTeamLeaderOrSalesOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id', authMiddleware, tasksManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
 
   if (!(await canAdministerTask(req.user!.id, req.user!.role, id as string))) {
@@ -1100,7 +1120,7 @@ router.delete('/:id', authMiddleware, ownerOrTeamLeaderOrSalesOrContentCreator, 
 });
 
 // POST /api/tasks/target — Set or update task target (owner only)
-router.post('/target', authMiddleware, ownerOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/target', authMiddleware, requireFeature('team.member.tasks'), async (req: AuthRequest, res: Response): Promise<void> => {
   const { user_id, target_tasks, month } = req.body;
 
   if (!user_id || target_tasks === undefined || !month) {

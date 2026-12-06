@@ -67,10 +67,7 @@ export default function CreateTaskPage() {
   const [linkInputs, setLinkInputs] = useState<string[]>(['']);
 
   useEffect(() => {
-    if (user?.role !== 'owner' && user?.role !== 'team_leader' && user?.role !== 'moderation' && user?.role !== 'account_manager' && user?.role !== 'content_creator') {
-      router.replace('/dashboard');
-      return;
-    }
+    if (!user) return;
     usersApi.list().then(data => {
       let list = (data.users || []).filter((u: any) => u.role !== 'client');
       if (user?.role === 'content_creator') {

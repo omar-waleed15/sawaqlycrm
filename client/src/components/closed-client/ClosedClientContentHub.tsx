@@ -3,9 +3,10 @@
 import { useEffect, useState, useRef } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
-import { contentsApi } from '@/lib/api';
-import { ContentItem, Client } from '@/types';
+import { contentsApi, socialApi } from '@/lib/api';
+import { ContentItem, Client, SocialAccount } from '@/types';
 import { ContentTable } from '@/components/content-hub/ContentTable';
+import OutstandSchedulerSection, { OutstandSchedulerState } from '@/components/social/OutstandSchedulerSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -108,11 +109,19 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
   const dialogContentRef = useRef<HTMLDivElement>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  const canManage = user && ['owner', 'team_leader', 'account_manager', 'content_creator'].includes(user.role);
+  const canManage = user && ['owner', 'team_leader', 'account_manager', 'moderation', 'content_creator', 'content_creator_intern'].includes(user.role);
 
   // State
   const [contents, setContents] = useState<ContentItem[]>([]);
+  const [clientSocialAccounts, setClientSocialAccounts] = useState<SocialAccount[]>([]);
   const [loading, setLoading] = useState(true);
+  const [outstandState, setOutstandState] = useState<OutstandSchedulerState>({
+    target_account_ids: [],
+    publish_mode: 'crm_only',
+    first_comment: '',
+    process_media: false,
+    network_options: {},
+  });
   
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -172,6 +181,7 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
   useEffect(() => {
     if (clientId) {
       fetchContents();
+      socialApi.listAccounts({ clientId }).then(r => setClientSocialAccounts(r.accounts || [])).catch(() => {});
     }
   }, [clientId]);
 
@@ -188,6 +198,13 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
       description: '',
       sound: '',
       drive_link: '',
+    });
+    setOutstandState({
+      target_account_ids: clientSocialAccounts.map(a => a.outstand_account_id).filter(Boolean) as string[],
+      publish_mode: 'crm_only',
+      first_comment: '',
+      process_media: false,
+      network_options: {},
     });
     setSelectedFiles([]);
     setFilePreviews([]);
@@ -209,6 +226,13 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
       description: item.description || '',
       sound: item.sound || '',
       drive_link: item.drive_link || '',
+    });
+    setOutstandState({
+      target_account_ids: Array.isArray(item.target_account_ids) ? item.target_account_ids : [],
+      publish_mode: item.publish_mode || 'crm_only',
+      first_comment: item.first_comment || '',
+      process_media: Boolean(item.process_media),
+      network_options: item.network_options || {},
     });
     setSelectedFiles([]);
     setFilePreviews([]);
@@ -289,6 +313,11 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
         sound: formData.sound || undefined,
         drive_link: formData.drive_link || undefined,
         media_urls: finalMediaUrls,
+        target_account_ids: outstandState.target_account_ids,
+        publish_mode: outstandState.publish_mode,
+        first_comment: outstandState.first_comment || undefined,
+        process_media: outstandState.process_media,
+        network_options: outstandState.network_options,
       };
 
       if (editingItem) {
@@ -394,6 +423,23 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
           items={filteredContents}
           onEdit={handleOpenEdit}
           onDelete={handleDeleteItem}
+          onPublishNow={async (item) => {
+            try {
+              await socialApi.publishContent(item.id, { publish_mode: 'publish_now' });
+              void fetchContents();
+            } catch (err: any) {
+              alert(err?.message || 'Outstand publish failed');
+            }
+          }}
+          onCancelSchedule={async (item) => {
+            if (!item.outstand_post_id) return;
+            try {
+              await socialApi.cancelPost(item.outstand_post_id);
+              void fetchContents();
+            } catch (err: any) {
+              alert(err?.message || 'Cancel schedule failed');
+            }
+          }}
           showClientColumn={false}
           canManage={!!canManage}
         />
@@ -803,6 +849,14 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
                 </div>
               )}
             </div>
+
+            <OutstandSchedulerSection
+              accounts={clientSocialAccounts}
+              value={outstandState}
+              onChange={setOutstandState}
+              scheduledDateIso={formData.scheduled_date || undefined}
+              onAppendMediaUrl={(url) => setUploadedUrls((prev) => [...prev, url])}
+            />
 
             <DialogFooter className="pt-4 border-t gap-2 flex flex-row justify-end">
               <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSaving}>

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
+const featureAccess_1 = require("../middleware/featureAccess");
 const router = (0, express_1.Router)();
 const ALL_SYSTEM_ROLES = [
     'team_leader',
@@ -20,7 +21,7 @@ const ALL_SYSTEM_ROLES = [
 ];
 // GET /api/roles — List role descriptions
 // Owner sees all roles; other members see only their own role
-router.get('/', auth_1.authMiddleware, async (req, res) => {
+router.get('/', auth_1.authMiddleware, (0, featureAccess_1.requireFeature)('roles'), async (req, res) => {
     try {
         const user = req.user;
         if (!user) {

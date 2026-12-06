@@ -54,13 +54,7 @@ export default function SalesCalendarPage() {
   const router = useRouter();
   const { t, locale } = useLanguage();
 
-  useEffect(() => {
-    if (user && user.role !== 'sales' && user.role !== 'owner') {
-      router.replace('/dashboard/calendar');
-    }
-  }, [user, router]);
-
-  const isOwnerOrTL = user?.role === 'owner';
+  const isOwnerOrTL = user?.role === 'owner' || user?.role === 'team_leader';
   const canEditBriefQuestions = user?.role === 'owner' || user?.role === 'team_leader';
 
   // Calendar State

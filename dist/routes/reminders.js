@@ -6,9 +6,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
+const featureAccess_1 = require("../middleware/featureAccess");
 const webhook_1 = require("../lib/webhook");
 const multer_1 = __importDefault(require("multer"));
 const router = (0, express_1.Router)();
+router.use(auth_1.authMiddleware, (0, featureAccess_1.requireFeature)('reminders'));
 const upload = (0, multer_1.default)({
     storage: multer_1.default.memoryStorage(),
     limits: { fileSize: 20 * 1024 * 1024 }, // 20MB limit

@@ -1,11 +1,13 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
+import { requireFeature } from '../middleware/featureAccess';
 import { sendWebhookNotification } from '../lib/webhook';
 
 import multer from 'multer';
 
 const router = Router();
+router.use(authMiddleware, requireFeature('reminders'));
 
 const upload = multer({
   storage: multer.memoryStorage(),

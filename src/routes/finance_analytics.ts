@@ -1,11 +1,11 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOnly, ownerOrSales } from '../middleware/roleCheck';
+import { requireFeature } from '../middleware/featureAccess';
 
 const router = Router();
 
-router.get('/', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', authMiddleware, requireFeature('finance.tab.analytics'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const today = new Date();
     const currentMonth = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, '0')}`;
@@ -433,7 +433,7 @@ const parseLocalDate = (dateStr: string): Date => {
 };
 
 // GET /api/finance-analytics/custom-report — Get custom financial reports (owner/sales)
-router.get('/custom-report', authMiddleware, ownerOrSales, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/custom-report', authMiddleware, requireFeature('finance.tab.report'), async (req: AuthRequest, res: Response): Promise<void> => {
   const { startDate, endDate } = req.query;
 
   if (!startDate || !endDate) {

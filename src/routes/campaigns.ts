@@ -2,8 +2,10 @@ import { Router, Response } from 'express';
 import multer from 'multer';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
+import { requireFeature } from '../middleware/featureAccess';
 
 const router = Router();
+router.use(authMiddleware, requireFeature('campaigns.tab.campaigns'));
 const upload = multer({ storage: multer.memoryStorage() });
 
 const WAPILOT_API_TOKEN = process.env.WAPILOT_API_TOKEN || '';

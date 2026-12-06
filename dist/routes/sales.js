@@ -4,10 +4,12 @@ const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
 const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
 const briefQuestions_1 = require("../lib/briefQuestions");
 const router = (0, express_1.Router)();
+const salesFeatureAccess = (0, featureAccess_1.requireAnyFeature)(['dashboard.sales_panel', 'clients', 'sales_calendar', 'calendar']);
 // GET /api/sales/dashboard — Fetch personal sales stats, targets, call logs, phone list, historical deals
-router.get('/dashboard', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.get('/dashboard', auth_1.authMiddleware, salesFeatureAccess, async (req, res) => {
     const isOwner = req.user.role === 'owner' || req.user.role === 'team_leader';
     let userId = req.user.id;
     const filterUserId = req.query.userId && typeof req.query.userId === 'string' ? req.query.userId : null;
@@ -159,7 +161,7 @@ router.get('/target/:userId/:month', auth_1.authMiddleware, async (req, res) => 
     }
 });
 // POST /api/sales/leads — Add a new prospective lead / deal (owner or sales)
-router.post('/leads', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.post('/leads', auth_1.authMiddleware, salesFeatureAccess, async (req, res) => {
     const body = req.body;
     const salesRepId = req.user.id;
     try {
@@ -222,7 +224,7 @@ router.post('/leads', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (re
     }
 });
 // GET /api/sales/leads/:leadId — Get a single lead with their details and call logs (owner or sales)
-router.get('/leads/:leadId', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.get('/leads/:leadId', auth_1.authMiddleware, salesFeatureAccess, async (req, res) => {
     const { leadId } = req.params;
     const salesRepId = req.user.id;
     try {
@@ -264,7 +266,7 @@ function parseCairoTimeToISO(dateStr) {
     return str;
 }
 // POST /api/sales/leads/:leadId/calls — Log a call outcome and comments (owner or sales)
-router.post('/leads/:leadId/calls', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.post('/leads/:leadId/calls', auth_1.authMiddleware, salesFeatureAccess, async (req, res) => {
     const { leadId } = req.params;
     const { notes, outcome, meeting_date, meeting_attendees, meeting_notes, meeting_title, brief_questions, brief_answers } = req.body;
     const salesRepId = req.user.id;
@@ -436,7 +438,7 @@ router.post('/leads/:leadId/calls', auth_1.authMiddleware, roleCheck_1.ownerOrSa
     }
 });
 // POST /api/sales/leads/:leadId/close-won — Close a deal (contract creation is optional)
-router.post('/leads/:leadId/close-won', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.post('/leads/:leadId/close-won', auth_1.authMiddleware, salesFeatureAccess, async (req, res) => {
     const { leadId } = req.params;
     const { name, amount, is_recurring, billing_cycle, start_date, renewal_date, tasks } = req.body;
     const salesRepId = req.user.id;
@@ -534,7 +536,7 @@ router.post('/leads/:leadId/close-won', auth_1.authMiddleware, roleCheck_1.owner
     }
 });
 // GET /api/sales/calendar-events — Fetch meetings, call logs, contracts for Sales Calendar
-router.get('/calendar-events', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.get('/calendar-events', auth_1.authMiddleware, salesFeatureAccess, async (req, res) => {
     try {
         const isOwner = req.user.role === 'owner' || req.user.role === 'team_leader';
         let targetUserId = req.user.id;

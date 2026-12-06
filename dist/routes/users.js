@@ -6,9 +6,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
+const featureAccess_2 = require("../lib/featureAccess");
 const multer_1 = __importDefault(require("multer"));
 const router = (0, express_1.Router)();
+const teamDirectoryManageAccess = (0, featureAccess_1.requireAnyFeature)(['team.tab.directory', 'settings.tab.users']);
 const upload = (0, multer_1.default)({
     storage: multer_1.default.memoryStorage(),
     limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit for avatars is plenty
@@ -34,8 +36,8 @@ router.get('/', auth_1.authMiddleware, async (req, res) => {
         res.status(500).json({ error: 'Failed to fetch users' });
     }
 });
-// GET /api/users/performance — Get performance stats for team members (owner only)
-router.get('/performance', auth_1.authMiddleware, roleCheck_1.ownerOnly, async (req, res) => {
+// GET /api/users/performance — Get performance stats for team members
+router.get('/performance', auth_1.authMiddleware, (0, featureAccess_1.requireFeature)('team.tab.performance'), async (req, res) => {
     const { startDate, endDate } = req.query;
     try {
         const sDate = startDate ? String(startDate) : undefined;
@@ -381,22 +383,22 @@ router.post('/profile/avatar', auth_1.authMiddleware, upload.single('avatar'), a
         res.status(500).json({ error: err.message || 'Failed to upload avatar' });
     }
 });
-// POST /api/users — Create a new team member (owner or team leader)
-router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+// POST /api/users — Create a new team member
+router.post('/', auth_1.authMiddleware, teamDirectoryManageAccess, async (req, res) => {
     const { name, email, password, role, phone } = req.body;
     if (!name || !email || !password) {
         res.status(400).json({ error: 'Name, email, and password are required' });
         return;
     }
-    // Prevent team leaders from creating an owner account
-    if (req.user?.role === 'team_leader' && role === 'owner') {
-        res.status(403).json({ error: 'Team leaders cannot create owner accounts' });
+    // Prevent non-owners from creating an owner account
+    if (req.user?.role !== 'owner' && role === 'owner') {
+        res.status(403).json({ error: 'Only owners can create owner accounts' });
         return;
     }
     const validRoles = ['owner', 'team_leader', 'sales', 'member', 'developer', 'graphic_designer', 'video_editor', 'reel_maker', 'moderation', 'account_manager', 'client', 'content_creator', 'content_creator_intern', 'hr'];
     const userRole = validRoles.includes(role) ? role : 'member';
-    if (req.user?.role === 'team_leader' && userRole === 'owner') {
-        res.status(403).json({ error: 'Team leaders cannot create owner accounts' });
+    if (req.user?.role !== 'owner' && userRole === 'owner') {
+        res.status(403).json({ error: 'Only owners can create owner accounts' });
         return;
     }
     try {
@@ -434,12 +436,12 @@ router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async
         res.status(500).json({ error: 'Failed to create user' });
     }
 });
-// PUT /api/users/:id — Update user (owner or team leader)
-router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+// PUT /api/users/:id — Update user
+router.put('/:id', auth_1.authMiddleware, teamDirectoryManageAccess, async (req, res) => {
     const id = req.params.id;
     const { name, role, email, password, phone, emergency_contact_name, emergency_contact_phone, national_id, address, bio } = req.body;
     try {
-        // Guards for non-owners (e.g. team_leader)
+        // Guards for non-owners
         if (req.user?.role !== 'owner') {
             const { data: targetProfile, error: fetchError } = await supabase_1.supabaseAdmin
                 .from('profiles')
@@ -451,11 +453,15 @@ router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, asy
                 return;
             }
             if (targetProfile.role === 'owner') {
-                res.status(403).json({ error: 'Team leaders cannot modify owner accounts' });
+                res.status(403).json({ error: 'Only owners can modify owner accounts' });
                 return;
             }
             if (role === 'owner') {
-                res.status(403).json({ error: 'Team leaders cannot promote users to owner' });
+                res.status(403).json({ error: 'Only owners can promote users to owner' });
+                return;
+            }
+            if ((email || password) && !(await (0, featureAccess_2.isFeatureEnabledForUser)(req.user, 'settings.tab.users'))) {
+                res.status(403).json({ error: 'Credential edits require User Accounts access.' });
                 return;
             }
         }
@@ -554,8 +560,8 @@ router.get('/:id', auth_1.authMiddleware, async (req, res) => {
         res.status(500).json({ error: err.message || 'Failed to fetch user' });
     }
 });
-// DELETE /api/users/:id — Remove a team member (owner or team leader)
-router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+// DELETE /api/users/:id — Remove a team member
+router.delete('/:id', auth_1.authMiddleware, teamDirectoryManageAccess, async (req, res) => {
     const id = req.params.id;
     if (req.user?.id === id) {
         res.status(400).json({ error: 'Cannot delete your own account' });

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { campaignsApi } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -48,20 +49,25 @@ export default function CampaignsPage() {
   const { locale, t } = useLanguage();
   const { user } = useAuth();
   const router = useRouter();
+  const { hasFeature } = useFeatureAccess();
 
-  // Navigation Guard: only owner
-  useEffect(() => {
-    if (user && user.role !== 'owner') {
-      router.replace('/dashboard');
-    }
-  }, [user, router]);
-  
+  const canViewCampaignsTab = hasFeature('campaigns.tab.campaigns');
+  const canViewConverterTab = hasFeature('campaigns.tab.converter');
+
   // State
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<'campaigns' | 'converter'>('campaigns');
-  
+
+  const allowedCampaignTabs = useMemo(() => {
+    const list: Array<'campaigns' | 'converter'> = [];
+    if (canViewCampaignsTab) list.push('campaigns');
+    if (canViewConverterTab) list.push('converter');
+    return list;
+  }, [canViewCampaignsTab, canViewConverterTab]);
+  useEnsureAllowedTab(allowedCampaignTabs, activeTab, setActiveTab);
+
   // Create Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [name, setName] = useState('');
@@ -76,7 +82,7 @@ export default function CampaignsPage() {
     try {
       if (!silent) setLoading(true);
       else setRefreshing(true);
-      
+
       const data = await campaignsApi.list();
       setCampaigns(data.campaigns || []);
     } catch (err) {
@@ -88,8 +94,13 @@ export default function CampaignsPage() {
   };
 
   useEffect(() => {
-    loadCampaigns();
-  }, []);
+    if (canViewCampaignsTab) {
+      loadCampaigns();
+    } else {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canViewCampaignsTab]);
 
   useEffect(() => {
     const hasActive = campaigns.some(c => c.status === 'sending');
@@ -115,7 +126,7 @@ export default function CampaignsPage() {
         const text = event.target?.result as string;
         const lines = text.split(/\r?\n/);
         let count = 0;
-        
+
         let skipHeader = false;
         if (lines.length > 0 && (lines[0].toLowerCase().includes('phone') || lines[0].toLowerCase().includes('number') || lines[0].toLowerCase().includes('mobile'))) {
           skipHeader = true;
@@ -223,8 +234,8 @@ export default function CampaignsPage() {
             <span>{locale === 'ar' ? 'حملات الواتساب الجماعية' : 'WhatsApp Broadcast Campaigns'}</span>
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            {locale === 'ar' 
-              ? 'أنشئ حملات إرسال جماعي، ارفع قوائم العملاء، وتابع سير الرسائل لحظة بلحظة.' 
+            {locale === 'ar'
+              ? 'أنشئ حملات إرسال جماعي، ارفع قوائم العملاء، وتابع سير الرسائل لحظة بلحظة.'
               : 'Create broadcast campaigns, upload phone number files, and track message delivery status in real-time.'}
           </p>
         </div>
@@ -240,28 +251,30 @@ export default function CampaignsPage() {
 
       {/* Sub-Tabs Selector */}
       <div className="flex border-b border-border gap-6 shrink-0 mt-2">
-        <button
-          onClick={() => setActiveTab('campaigns')}
-          className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${
-            activeTab === 'campaigns'
-              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <Megaphone className="size-4" />
-          <span>{locale === 'ar' ? 'حملات البث' : 'Broadcast Campaigns'}</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('converter')}
-          className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${
-            activeTab === 'converter'
-              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <FileSpreadsheet className="size-4" />
-          <span>{locale === 'ar' ? 'محول الإكسل (Excel)' : 'Excel to CSV Converter'}</span>
-        </button>
+        {canViewCampaignsTab && (
+          <button
+            onClick={() => setActiveTab('campaigns')}
+            className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${activeTab === 'campaigns'
+                ? 'border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+          >
+            <Megaphone className="size-4" />
+            <span>{locale === 'ar' ? 'حملات البث' : 'Broadcast Campaigns'}</span>
+          </button>
+        )}
+        {canViewConverterTab && (
+          <button
+            onClick={() => setActiveTab('converter')}
+            className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${activeTab === 'converter'
+                ? 'border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+          >
+            <FileSpreadsheet className="size-4" />
+            <span>{locale === 'ar' ? 'محول الإكسل (Excel)' : 'Excel to CSV Converter'}</span>
+          </button>
+        )}
       </div>
 
       {/* Campaigns Grid / Converter View */}
@@ -277,8 +290,8 @@ export default function CampaignsPage() {
           <Megaphone className="size-12 stroke-[1.2] text-muted-foreground/50 mb-2" />
           <h3 className="text-sm font-bold text-foreground">{locale === 'ar' ? 'لا توجد حملات' : 'No Campaigns Created'}</h3>
           <p className="text-xs text-muted-foreground max-w-sm">
-            {locale === 'ar' 
-              ? 'لم تقم بإنشاء أي حملة بعد. اضغط على الزر أعلاه للبدء بالبث الجماعي.' 
+            {locale === 'ar'
+              ? 'لم تقم بإنشاء أي حملة بعد. اضغط على الزر أعلاه للبدء بالبث الجماعي.'
               : 'No broadcast campaigns have been created yet. Click the button above to start your first campaign.'}
           </p>
         </div>
@@ -290,7 +303,7 @@ export default function CampaignsPage() {
             const pendingCount = c.stats?.pending_count || 0;
             const totalRecipients = c.recipient_count;
             const progress = totalRecipients > 0 ? Math.round(((successCount + failedCount) / totalRecipients) * 100) : 0;
-            
+
             // Auto complete indicator
             const isCompleted = c.status === 'completed' || (totalRecipients > 0 && successCount + failedCount >= totalRecipients);
 
@@ -305,23 +318,22 @@ export default function CampaignsPage() {
                     </div>
 
                     {/* Status Badge */}
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold tracking-wide uppercase shrink-0 font-sans ${
-                      isCompleted
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold tracking-wide uppercase shrink-0 font-sans ${isCompleted
                         ? 'bg-purple-50 text-purple-600 dark:bg-purple-950/20 dark:text-purple-400 border border-purple-200/50'
                         : c.status === 'sending'
-                        ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400 border border-emerald-200/50 flex items-center gap-1'
-                        : c.status === 'paused'
-                        ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-200/50'
-                        : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/20 dark:text-indigo-400 border border-indigo-200/50'
-                    }`}>
+                          ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400 border border-emerald-200/50 flex items-center gap-1'
+                          : c.status === 'paused'
+                            ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-200/50'
+                            : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/20 dark:text-indigo-400 border border-indigo-200/50'
+                      }`}>
                       {c.status === 'sending' && <Loader2 className="size-2.5 animate-spin" />}
-                      {isCompleted 
+                      {isCompleted
                         ? (locale === 'ar' ? 'مكتملة' : 'Completed')
                         : c.status === 'sending'
-                        ? (locale === 'ar' ? 'جاري الإرسال' : 'Sending')
-                        : c.status === 'paused'
-                        ? (locale === 'ar' ? 'متوقفة مؤقتاً' : 'Paused')
-                        : (locale === 'ar' ? 'في الانتظار' : 'Pending')}
+                          ? (locale === 'ar' ? 'جاري الإرسال' : 'Sending')
+                          : c.status === 'paused'
+                            ? (locale === 'ar' ? 'متوقفة مؤقتاً' : 'Paused')
+                            : (locale === 'ar' ? 'في الانتظار' : 'Pending')}
                     </span>
                   </div>
 
@@ -336,7 +348,7 @@ export default function CampaignsPage() {
                       <div className="bg-emerald-500 h-full transition-all duration-300" style={{ width: `${totalRecipients > 0 ? (successCount / totalRecipients) * 100 : 0}%` }} />
                       <div className="bg-rose-500 h-full transition-all duration-300" style={{ width: `${totalRecipients > 0 ? (failedCount / totalRecipients) * 100 : 0}%` }} />
                     </div>
-                    
+
                     {/* Counter Metrics */}
                     <div className="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-border/30 text-center">
                       <div className="flex flex-col items-center">
@@ -473,7 +485,7 @@ export default function CampaignsPage() {
           {/* File Upload picker */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{locale === 'ar' ? 'قائمة أرقام الهواتف (CSV / TXT)' : 'Recipient Phone List (CSV / TXT)'}</label>
-            
+
             <div className="relative border-2 border-dashed border-border/80 hover:border-indigo-400 dark:hover:border-indigo-800 rounded-xl p-6 text-center cursor-pointer transition-colors bg-muted/20 flex flex-col items-center justify-center gap-1.5 group">
               <input
                 type="file"
@@ -483,7 +495,7 @@ export default function CampaignsPage() {
                 disabled={submitting}
               />
               <Upload className="size-8 stroke-[1.2] text-muted-foreground group-hover:text-indigo-500 transition-colors" />
-              
+
               <span className="text-xs font-bold text-foreground mt-1">
                 {selectedFile ? selectedFile.name : (locale === 'ar' ? 'اسحب الملف هنا أو اضغط للاختيار' : 'Drag & drop your file here, or click to browse')}
               </span>
@@ -497,8 +509,8 @@ export default function CampaignsPage() {
               <div className="flex items-center gap-2 mt-2 px-3.5 py-2.5 rounded-lg border bg-indigo-50/50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/20 dark:border-indigo-900/50 dark:text-indigo-400 text-xs font-bold font-sans">
                 <Sparkles className="size-4 shrink-0 text-indigo-500" />
                 <span>
-                  {locale === 'ar' 
-                    ? `نجاح: تم رصد عدد ${previewNumberCount} رقم عميل جاهز للإرسال.` 
+                  {locale === 'ar'
+                    ? `نجاح: تم رصد عدد ${previewNumberCount} رقم عميل جاهز للإرسال.`
                     : `Success: Found ${previewNumberCount} valid customer phone numbers in list.`}
                 </span>
               </div>
@@ -507,9 +519,9 @@ export default function CampaignsPage() {
 
           {/* Footer Controls */}
           <div className="flex gap-3 justify-end pt-3 border-t mt-2 shrink-0">
-            <Button 
-              type="button" 
-              variant="outline" 
+            <Button
+              type="button"
+              variant="outline"
               onClick={() => {
                 setIsCreateOpen(false);
                 setError('');

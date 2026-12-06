@@ -1,9 +1,11 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOnly, ownerOrTeamLeaderOnly } from '../middleware/roleCheck';
+import { requireAnyFeature } from '../middleware/featureAccess';
 
 const router = Router();
+const salariesManageAccess = requireAnyFeature(['finance.expenses.salaries', 'team.member.financials']);
+const mySalaryAccess = requireAnyFeature(['my_salary', 'profile.tab.financials']);
 
 const SALARY_SELECT = `
   *,
@@ -52,7 +54,7 @@ const attachAdvancesToSalaries = async (salaries: any[]) => {
 };
 
 // GET /api/salaries — List all salary records (filter: ?month=YYYY-MM)
-router.get('/', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   let { month } = req.query;
 
   try {
@@ -117,7 +119,7 @@ router.get('/', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, 
 });
 
 // GET /api/salaries/my-salary — Get logged-in user's own salary statement & history
-router.get('/my-salary', authMiddleware, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/my-salary', authMiddleware, mySalaryAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   let { month } = req.query;
 
   try {
@@ -202,7 +204,7 @@ router.get('/my-salary', authMiddleware, async (req: AuthRequest, res: Response)
 });
 
 // POST /api/salaries — Create or upsert a salary record
-router.post('/', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { user_id, amount, month, paid, paid_date, is_recurring, recurrence, note, installments } = req.body;
 
   if (!user_id || amount === undefined || !month) {
@@ -295,7 +297,7 @@ router.post('/', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest,
 });
 
 // PUT /api/salaries/:id — Update a salary record
-router.put('/:id', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { amount, paid, paid_date, is_recurring, recurrence, note, installments } = req.body;
 
@@ -351,7 +353,7 @@ router.put('/:id', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthReques
 });
 
 // PATCH /api/salaries/:id/installments/:instId/paid — Toggle installment paid status
-router.patch('/:id/installments/:instId/paid', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch('/:id/installments/:instId/paid', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { instId } = req.params;
   const { paid } = req.body;
 
@@ -369,7 +371,7 @@ router.patch('/:id/installments/:instId/paid', authMiddleware, ownerOrTeamLeader
 });
 
 // DELETE /api/salaries/:id — Delete a salary record
-router.delete('/:id', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
 
   try {
@@ -386,7 +388,7 @@ router.delete('/:id', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthReq
 });
 
 // POST /api/salaries/:id/penalties — Add a penalty to a salary record (Owner/Team Leader)
-router.post('/:id/penalties', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/:id/penalties', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { amount, notes } = req.body;
 
@@ -418,7 +420,7 @@ router.post('/:id/penalties', authMiddleware, ownerOrTeamLeaderOnly, async (req:
 });
 
 // DELETE /api/salaries/:id/penalties/:penaltyId — Delete a penalty (Owner/Team Leader)
-router.delete('/:id/penalties/:penaltyId', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id/penalties/:penaltyId', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { penaltyId } = req.params;
 
   try {
@@ -439,7 +441,7 @@ router.delete('/:id/penalties/:penaltyId', authMiddleware, ownerOrTeamLeaderOnly
 });
 
 // POST /api/salaries/:id/bonuses — Add a bonus to a salary record (Owner/Team Leader)
-router.post('/:id/bonuses', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/:id/bonuses', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { amount, notes } = req.body;
 
@@ -471,7 +473,7 @@ router.post('/:id/bonuses', authMiddleware, ownerOrTeamLeaderOnly, async (req: A
 });
 
 // DELETE /api/salaries/:id/bonuses/:bonusId — Delete a bonus (Owner/Team Leader)
-router.delete('/:id/bonuses/:bonusId', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id/bonuses/:bonusId', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { bonusId } = req.params;
 
   try {
@@ -492,7 +494,7 @@ router.delete('/:id/bonuses/:bonusId', authMiddleware, ownerOrTeamLeaderOnly, as
 });
 
 // POST /api/salaries/:id/advances — Add a salary advance to a salary record (Owner/Team Leader)
-router.post('/:id/advances', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/:id/advances', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { amount, notes, date } = req.body;
 
@@ -525,7 +527,7 @@ router.post('/:id/advances', authMiddleware, ownerOrTeamLeaderOnly, async (req: 
 });
 
 // DELETE /api/salaries/:id/advances/:advanceId — Delete a salary advance
-router.delete('/:id/advances/:advanceId', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id/advances/:advanceId', authMiddleware, salariesManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { advanceId } = req.params;
 
   try {

@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -20,12 +21,15 @@ import { User } from '@/types';
 import Modal from '@/components/Modal';
 import { SocialCredentialsAccessPanel } from '@/components/onboarding/SocialCredentialsAccessControl';
 import GlobalBriefTemplatePanel from '@/components/onboarding/GlobalBriefTemplatePanel';
+import FeatureAccessControlPanel from '@/components/settings/FeatureAccessControlPanel';
 
 export default function SettingsPage() {
   const { user, setUser } = useAuth();
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const { theme, setTheme } = useTheme();
+  const { hasFeature } = useFeatureAccess();
+  const isAr = locale === 'ar';
 
   const [agencyName, setAgencyName] = useState('Sawaqly Marketing Agency');
   const [supportEmail, setSupportEmail] = useState('support@sawaqly.com');
@@ -210,8 +214,37 @@ export default function SettingsPage() {
     }, 800);
   };
 
-  // Tab state (default to profile)
-  const [activeTab, setActiveTab] = useState<'profile' | 'agency' | 'users'>('profile');
+  // Tab state (default to profile, supports ?tab=features&userId=...)
+  const [activeTab, setActiveTab] = useState<'profile' | 'agency' | 'users' | 'features'>('profile');
+  const [targetFeatureUserId, setTargetFeatureUserId] = useState<string | undefined>(undefined);
+
+  const canViewProfileTab = hasFeature('settings.tab.profile');
+  const canViewAgencyTab = hasFeature('settings.tab.agency');
+  const canViewUsersTab = hasFeature('settings.tab.users');
+  const canViewFeaturesTab = user?.role === 'owner';
+
+  const allowedSettingsTabs = useMemo(() => {
+    const list: Array<'profile' | 'agency' | 'users' | 'features'> = [];
+    if (canViewProfileTab) list.push('profile');
+    if (canViewAgencyTab) list.push('agency');
+    if (canViewUsersTab) list.push('users');
+    if (canViewFeaturesTab) list.push('features');
+    return list;
+  }, [canViewProfileTab, canViewAgencyTab, canViewUsersTab, canViewFeaturesTab]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const tabParam = sp.get('tab');
+    const userIdParam = sp.get('userId') || undefined;
+    if (userIdParam) setTargetFeatureUserId(userIdParam);
+    if (tabParam === 'features' && canViewFeaturesTab) setActiveTab('features');
+    else if (tabParam === 'users' && canViewUsersTab) setActiveTab('users');
+    else if (tabParam === 'agency' && canViewAgencyTab) setActiveTab('agency');
+    else if (tabParam === 'profile' && canViewProfileTab) setActiveTab('profile');
+  }, [canViewFeaturesTab, canViewUsersTab, canViewAgencyTab, canViewProfileTab]);
+
+  useEnsureAllowedTab(allowedSettingsTabs, activeTab, setActiveTab);
 
   // User management state
   const [users, setUsers] = useState<User[]>([]);
@@ -228,10 +261,10 @@ export default function SettingsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (activeTab === 'users' && user?.role === 'owner') {
+    if (activeTab === 'users' && canViewUsersTab) {
       loadUsers();
     }
-  }, [activeTab, user]);
+  }, [activeTab, canViewUsersTab]);
 
   const loadUsers = async () => {
     try {
@@ -732,32 +765,36 @@ export default function SettingsPage() {
       </div>
 
       {/* Tabs switcher */}
-      {(user?.role === 'owner' || user?.role === 'team_leader') && (
-        <div className="flex border-b border-border mb-4 gap-6">
-          <button
-            onClick={() => setActiveTab('profile')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === 'profile'
-                ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            👤 {t('settings.myProfile')}
-          </button>
-          <button
-            onClick={() => setActiveTab('agency')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === 'agency'
-                ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            🏢 {t('settings.agencySettings')}
-          </button>
-          {user?.role === 'owner' && (
+      {allowedSettingsTabs.length > 1 && (
+        <div className="flex border-b border-border mb-4 gap-6 overflow-x-auto no-scrollbar">
+          {canViewProfileTab && (
+            <button
+              onClick={() => setActiveTab('profile')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'profile'
+                  ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              👤 {t('settings.myProfile')}
+            </button>
+          )}
+          {canViewAgencyTab && (
+            <button
+              onClick={() => setActiveTab('agency')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'agency'
+                  ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              🏢 {t('settings.agencySettings')}
+            </button>
+          )}
+          {canViewUsersTab && (
             <button
               onClick={() => setActiveTab('users')}
-              className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'users'
                   ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -766,12 +803,24 @@ export default function SettingsPage() {
               👥 {t('settings.userAccounts')}
             </button>
           )}
+          {canViewFeaturesTab && (
+            <button
+              onClick={() => setActiveTab('features')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'features'
+                  ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              🛡️ {isAr ? 'التحكم في الميزات والتبويبات' : 'Feature Access Control'}
+            </button>
+          )}
         </div>
       )}
 
-      {activeTab === 'profile' ? (
+      {activeTab === 'profile' && canViewProfileTab ? (
         renderProfileView()
-      ) : activeTab === 'agency' ? (
+      ) : activeTab === 'agency' && canViewAgencyTab ? (
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-6">
           {/* Main Settings Panel */}
           <div className="flex flex-col gap-6">
@@ -870,7 +919,7 @@ export default function SettingsPage() {
               </CardContent>
             </Card>
 
-            {(user?.role === 'owner' || user?.role === 'team_leader') && (
+            {canViewAgencyTab && (
               <GlobalBriefTemplatePanel />
             )}
           </div>
@@ -931,9 +980,21 @@ export default function SettingsPage() {
             </Card>
           </div>
         </div>
-      ) : (
+      ) : activeTab === 'features' && canViewFeaturesTab ? (
+        <Card>
+          <CardHeader className="border-b">
+            <CardTitle className="text-base text-start flex items-center gap-2">
+              <ShieldCheck className="size-4 text-[#1D61E7]" />
+              <span>{isAr ? 'التحكم في الميزات والتبويبات' : 'Feature Access Control'}</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-5">
+            <FeatureAccessControlPanel initialUserId={targetFeatureUserId} />
+          </CardContent>
+        </Card>
+      ) : activeTab === 'users' && canViewUsersTab ? (
         renderUsersView()
-      )}
+      ) : null}
 
       {/* EDIT CREDENTIALS MODAL */}
       <Modal

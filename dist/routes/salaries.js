@@ -3,8 +3,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
 const router = (0, express_1.Router)();
+const salariesManageAccess = (0, featureAccess_1.requireAnyFeature)(['finance.expenses.salaries', 'team.member.financials']);
+const mySalaryAccess = (0, featureAccess_1.requireAnyFeature)(['my_salary', 'profile.tab.financials']);
 const SALARY_SELECT = `
   *,
   user:profiles!salaries_user_id_fkey(id, name, email, role, avatar_url),
@@ -51,7 +53,7 @@ const attachAdvancesToSalaries = async (salaries) => {
     return salaries;
 };
 // GET /api/salaries — List all salary records (filter: ?month=YYYY-MM)
-router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.get('/', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     let { month } = req.query;
     try {
         if (!month || typeof month !== 'string') {
@@ -107,7 +109,7 @@ router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async 
     }
 });
 // GET /api/salaries/my-salary — Get logged-in user's own salary statement & history
-router.get('/my-salary', auth_1.authMiddleware, async (req, res) => {
+router.get('/my-salary', auth_1.authMiddleware, mySalaryAccess, async (req, res) => {
     let { month } = req.query;
     try {
         const userId = req.user.id;
@@ -180,7 +182,7 @@ router.get('/my-salary', auth_1.authMiddleware, async (req, res) => {
     }
 });
 // POST /api/salaries — Create or upsert a salary record
-router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.post('/', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { user_id, amount, month, paid, paid_date, is_recurring, recurrence, note, installments } = req.body;
     if (!user_id || amount === undefined || !month) {
         res.status(400).json({ error: 'User, amount, and month are required' });
@@ -275,7 +277,7 @@ router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async
     }
 });
 // PUT /api/salaries/:id — Update a salary record
-router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.put('/:id', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { id } = req.params;
     const { amount, paid, paid_date, is_recurring, recurrence, note, installments } = req.body;
     try {
@@ -341,7 +343,7 @@ router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, asy
     }
 });
 // PATCH /api/salaries/:id/installments/:instId/paid — Toggle installment paid status
-router.patch('/:id/installments/:instId/paid', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.patch('/:id/installments/:instId/paid', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { instId } = req.params;
     const { paid } = req.body;
     try {
@@ -360,7 +362,7 @@ router.patch('/:id/installments/:instId/paid', auth_1.authMiddleware, roleCheck_
     }
 });
 // DELETE /api/salaries/:id — Delete a salary record
-router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.delete('/:id', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin
@@ -378,7 +380,7 @@ router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, 
     }
 });
 // POST /api/salaries/:id/penalties — Add a penalty to a salary record (Owner/Team Leader)
-router.post('/:id/penalties', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.post('/:id/penalties', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { id } = req.params;
     const { amount, notes } = req.body;
     if (amount === undefined || isNaN(Number(amount))) {
@@ -406,7 +408,7 @@ router.post('/:id/penalties', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLead
     }
 });
 // DELETE /api/salaries/:id/penalties/:penaltyId — Delete a penalty (Owner/Team Leader)
-router.delete('/:id/penalties/:penaltyId', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.delete('/:id/penalties/:penaltyId', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { penaltyId } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin
@@ -424,7 +426,7 @@ router.delete('/:id/penalties/:penaltyId', auth_1.authMiddleware, roleCheck_1.ow
     }
 });
 // POST /api/salaries/:id/bonuses — Add a bonus to a salary record (Owner/Team Leader)
-router.post('/:id/bonuses', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.post('/:id/bonuses', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { id } = req.params;
     const { amount, notes } = req.body;
     if (amount === undefined || isNaN(Number(amount))) {
@@ -452,7 +454,7 @@ router.post('/:id/bonuses', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeader
     }
 });
 // DELETE /api/salaries/:id/bonuses/:bonusId — Delete a bonus (Owner/Team Leader)
-router.delete('/:id/bonuses/:bonusId', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.delete('/:id/bonuses/:bonusId', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { bonusId } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin
@@ -470,7 +472,7 @@ router.delete('/:id/bonuses/:bonusId', auth_1.authMiddleware, roleCheck_1.ownerO
     }
 });
 // POST /api/salaries/:id/advances — Add a salary advance to a salary record (Owner/Team Leader)
-router.post('/:id/advances', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.post('/:id/advances', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { id } = req.params;
     const { amount, notes, date } = req.body;
     if (amount === undefined || isNaN(Number(amount))) {
@@ -499,7 +501,7 @@ router.post('/:id/advances', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeade
     }
 });
 // DELETE /api/salaries/:id/advances/:advanceId — Delete a salary advance
-router.delete('/:id/advances/:advanceId', auth_1.authMiddleware, roleCheck_1.ownerOrTeamLeaderOnly, async (req, res) => {
+router.delete('/:id/advances/:advanceId', auth_1.authMiddleware, salariesManageAccess, async (req, res) => {
     const { advanceId } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin

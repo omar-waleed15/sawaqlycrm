@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState, use } from 'react';
+import { useEffect, useState, use, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { tasksApi, usersApi, clientsApi } from '@/lib/api';
 import { Task, TaskAssignee, TaskStatus, User, Client } from '@/types';
 import TaskCard from '@/components/TaskCard';
@@ -114,12 +115,26 @@ export default function MemberTasksPage({ params }: { params: Promise<{ memberId
   const { user } = useAuth();
   const { t, locale } = useLanguage();
   const router = useRouter();
+  const { hasFeature } = useFeatureAccess();
+
+  const canViewMemberOverview = hasFeature('team.member.overview');
+  const canViewMemberFinancials = hasFeature('team.member.financials');
+  const canViewMemberTasks = hasFeature('team.member.tasks');
 
   const [member, setMember] = useState<User | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeMainTab, setActiveMainTab] = useState<'overview' | 'financials' | 'tasks'>('overview');
+
+  const allowedMemberTabs = useMemo(() => {
+    const list: Array<'overview' | 'financials' | 'tasks'> = [];
+    if (canViewMemberOverview) list.push('overview');
+    if (canViewMemberFinancials) list.push('financials');
+    if (canViewMemberTasks) list.push('tasks');
+    return list;
+  }, [canViewMemberOverview, canViewMemberFinancials, canViewMemberTasks]);
+  useEnsureAllowedTab(allowedMemberTabs, activeMainTab, setActiveMainTab);
   const [activeStatus, setActiveStatus] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
   const [searchQuery, setSearchQuery] = useState('');
@@ -169,10 +184,7 @@ export default function MemberTasksPage({ params }: { params: Promise<{ memberId
   };
 
   useEffect(() => {
-    if (user && user.role !== 'owner' && user.role !== 'team_leader' && user.role !== 'account_manager') {
-      router.replace('/dashboard');
-      return;
-    }
+    if (!user) return;
     const load = async () => {
       try {
         const [usersData, tasksData, clientsData, memberData] = await Promise.all([
@@ -217,7 +229,7 @@ export default function MemberTasksPage({ params }: { params: Promise<{ memberId
     }
   }, [targetMonth, memberId, member]);
 
-  if (!user || (user.role !== 'owner' && user.role !== 'team_leader' && user.role !== 'account_manager')) return null;
+  if (!user) return null;
 
   const targetVal = targetTasks === '' ? 0 : Number(targetTasks);
   const achievementRate = targetVal > 0 ? Math.round((completedTasks / targetVal) * 100) : 0;
@@ -297,65 +309,81 @@ export default function MemberTasksPage({ params }: { params: Promise<{ memberId
       </div>
 
       {/* Profile Header */}
-      <div className="flex items-center gap-4 mb-8">
-        <Avatar className="size-14 ring-4 ring-[#1D61E7]/10 shadow-lg shrink-0 overflow-hidden">
-          {member.avatar_url ? (
-            <img src={member.avatar_url} alt={member.name} className="size-full object-cover" />
-          ) : (
-            <AvatarFallback className="bg-[#1D61E7] text-white font-extrabold text-lg">
-              {getInitials(member.name)}
-            </AvatarFallback>
-          )}
-        </Avatar>
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl font-bold tracking-tight">{member.name}</h1>
-            <Badge variant="outline" className="text-[10px] py-0.5 px-2">
-              {member.role === 'owner' ? t('role.owner') : member.role === 'sales' ? t('role.sales') : t('role.teamMember')}
-            </Badge>
+      <div className="flex items-center justify-between gap-4 flex-wrap mb-8">
+        <div className="flex items-center gap-4">
+          <Avatar className="size-14 ring-4 ring-[#1D61E7]/10 shadow-lg shrink-0 overflow-hidden">
+            {member.avatar_url ? (
+              <img src={member.avatar_url} alt={member.name} className="size-full object-cover" />
+            ) : (
+              <AvatarFallback className="bg-[#1D61E7] text-white font-extrabold text-lg">
+                {getInitials(member.name)}
+              </AvatarFallback>
+            )}
+          </Avatar>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl font-bold tracking-tight">{member.name}</h1>
+              <Badge variant="outline" className="text-[10px] py-0.5 px-2">
+                {member.role === 'owner' ? t('role.owner') : member.role === 'sales' ? t('role.sales') : t('role.teamMember')}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">{t('memberDetail.email')} {member.email}</p>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">{t('memberDetail.email')} {member.email}</p>
         </div>
+
+        {user.role === 'owner' && member.role !== 'owner' && (
+          <Link href={`/dashboard/settings?tab=features&userId=${member.id}`}>
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs font-semibold">
+              <span>🛡️</span>
+              <span>{locale === 'ar' ? 'إدارة صلاحيات الميزات' : 'Manage Features'}</span>
+            </Button>
+          </Link>
+        )}
       </div>
 
       {/* Tabs Navigation */}
       <div className="flex border-b border-border mb-6 gap-2 sm:gap-6 overflow-x-auto pb-1 scrollbar-none">
-        <button
-          onClick={() => setActiveMainTab('overview')}
-          className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
-            activeMainTab === 'overview'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <UserCircle className="size-4" />
-          {t('profile.overviewTab')}
-        </button>
+        {canViewMemberOverview && (
+          <button
+            onClick={() => setActiveMainTab('overview')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
+              activeMainTab === 'overview'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <UserCircle className="size-4" />
+            {t('profile.overviewTab')}
+          </button>
+        )}
 
+        {canViewMemberFinancials && (
+          <button
+            onClick={() => setActiveMainTab('financials')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
+              activeMainTab === 'financials'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Wallet className="size-4" />
+            {t('profile.financialsTab')}
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveMainTab('financials')}
-          className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
-            activeMainTab === 'financials'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <Wallet className="size-4" />
-          {t('profile.financialsTab')}
-        </button>
-
-        <button
-          onClick={() => setActiveMainTab('tasks')}
-          className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
-            activeMainTab === 'tasks'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <CheckSquare className="size-4" />
-          {t('profile.tasksTab')} ({tasks.length})
-        </button>
+        {canViewMemberTasks && (
+          <button
+            onClick={() => setActiveMainTab('tasks')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 shrink-0 ${
+              activeMainTab === 'tasks'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <CheckSquare className="size-4" />
+            {t('profile.tasksTab')} ({tasks.length})
+          </button>
+        )}
       </div>
 
       {activeMainTab === 'overview' && (
@@ -369,11 +397,11 @@ export default function MemberTasksPage({ params }: { params: Promise<{ memberId
       )}
 
 
-      {activeMainTab === 'financials' && (
+      {activeMainTab === 'financials' && canViewMemberFinancials && (
         <ProfileFinancialsTab
           member={member}
           currentUser={user}
-          canManage={user.role === 'owner' || user.role === 'team_leader' || user.role === 'account_manager'}
+          canManage={canViewMemberFinancials}
         />
       )}
 

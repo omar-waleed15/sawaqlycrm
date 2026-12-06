@@ -1,12 +1,29 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOrSalesOrTeamLeaderOrAccountManager } from '../middleware/roleCheck';
+import { requireAnyFeature } from '../middleware/featureAccess';
 
 const router = Router();
+const projectsAccess = requireAnyFeature([
+  'dashboard.sales_panel',
+  'finance.tab.overview',
+  'finance.tab.contracts',
+  'tasks',
+]);
+
+function isMissingProjectsTableError(error: any): boolean {
+  const code = String(error?.code || '');
+  const message = String(error?.message || '').toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    message.includes('schema cache') ||
+    message.includes('does not exist')
+  );
+}
 
 // GET /api/projects — List all projects (with client details)
-router.get('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManager, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', authMiddleware, projectsAccess, async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { data, error } = await supabaseAdmin
       .from('projects')
@@ -17,6 +34,10 @@ router.get('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManager, async 
       .order('created_at', { ascending: false });
 
     if (error) {
+      if (isMissingProjectsTableError(error)) {
+        res.json({ projects: [] });
+        return;
+      }
       res.status(500).json({ error: error.message });
       return;
     }
@@ -28,7 +49,7 @@ router.get('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManager, async 
 });
 
 // POST /api/projects — Create a new project
-router.post('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManager, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/', authMiddleware, projectsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { client_id, name, description, status, budget, start_date, end_date } = req.body;
 
   if (!name || !client_id) {
@@ -78,7 +99,7 @@ router.post('/', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManager, async
 });
 
 // PUT /api/projects/:id — Update a project
-router.put('/:id', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManager, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id', authMiddleware, projectsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
   const { client_id, name, description, status, budget, start_date, end_date } = req.body;
 
@@ -126,7 +147,7 @@ router.put('/:id', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManager, asy
 });
 
 // DELETE /api/projects/:id — Delete a project
-router.delete('/:id', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManager, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:id', authMiddleware, projectsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
 
   try {

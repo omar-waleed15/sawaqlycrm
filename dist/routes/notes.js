@@ -3,7 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
+const featureAccess_1 = require("../middleware/featureAccess");
 const router = (0, express_1.Router)();
+router.use(auth_1.authMiddleware, (0, featureAccess_1.requireFeature)('notes'));
 // GET /api/notes — List all personal notes for the authenticated user
 router.get('/', auth_1.authMiddleware, async (req, res) => {
     try {

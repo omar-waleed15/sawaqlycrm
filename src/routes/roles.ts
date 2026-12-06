@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
+import { requireFeature } from '../middleware/featureAccess';
 
 const router = Router();
 
@@ -21,7 +22,7 @@ const ALL_SYSTEM_ROLES = [
 
 // GET /api/roles — List role descriptions
 // Owner sees all roles; other members see only their own role
-router.get('/', authMiddleware, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', authMiddleware, requireFeature('roles'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const user = req.user;
     if (!user) {

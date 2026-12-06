@@ -1,10 +1,9 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import {
-  ownerOnly,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
-} from '../middleware/roleCheck';
+import { ownerOnly } from '../middleware/roleCheck';
+import { requireAnyFeature } from '../middleware/featureAccess';
+import { isFeatureEnabledForUser } from '../lib/featureAccess';
 import {
   decryptSocialCredentials,
   encryptSocialCredentials,
@@ -77,17 +76,20 @@ function prepareOnboardingResponse(
   return sanitized;
 }
 
+const onboardingAccess = requireAnyFeature(['closed_clients.onboarding', 'clients']);
+const briefTemplateReadAccess = requireAnyFeature(['closed_clients.onboarding', 'settings.tab.agency', 'calendar', 'sales_calendar']);
+
 // GET /api/client-onboarding/brief-template — Load global default Client Brief questions
 router.get(
   '/brief-template',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  briefTemplateReadAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const questions = await getDefaultBriefQuestions();
       res.json({
         questions,
-        can_edit: canEditBriefQuestions(req.user),
+        can_edit: canEditBriefQuestions(req.user) || (await isFeatureEnabledForUser(req.user, 'settings.tab.agency')),
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to load default brief questions' });
@@ -95,14 +97,14 @@ router.get(
   }
 );
 
-// PUT /api/client-onboarding/brief-template — Save global default Client Brief questions (owner or team_leader only)
+// PUT /api/client-onboarding/brief-template — Save global default Client Brief questions
 router.put(
   '/brief-template',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  briefTemplateReadAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
-    if (!canEditBriefQuestions(req.user)) {
-      res.status(403).json({ error: 'Access denied. Only Owner and Team Leader can edit brief questions.' });
+    if (!canEditBriefQuestions(req.user) && !(await isFeatureEnabledForUser(req.user, 'settings.tab.agency'))) {
+      res.status(403).json({ error: 'Access denied. Agency Settings access required to edit brief questions.' });
       return;
     }
 
@@ -119,10 +121,10 @@ router.put(
 router.post(
   '/brief-template/reset',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  briefTemplateReadAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
-    if (!canEditBriefQuestions(req.user)) {
-      res.status(403).json({ error: 'Access denied. Only Owner and Team Leader can reset brief questions.' });
+    if (!canEditBriefQuestions(req.user) && !(await isFeatureEnabledForUser(req.user, 'settings.tab.agency'))) {
+      res.status(403).json({ error: 'Access denied. Agency Settings access required to reset brief questions.' });
       return;
     }
 
@@ -139,7 +141,7 @@ router.post(
 router.get(
   '/credentials-access',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  onboardingAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const policy = await getSocialCredentialsAccessPolicy();
@@ -170,7 +172,7 @@ router.put(
 );
 
 // GET /api/client-onboarding/:clientId
-router.get('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/:clientId', authMiddleware, onboardingAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const clientId = req.params.clientId as string;
 
   try {
@@ -273,7 +275,7 @@ router.get('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManage
 });
 
 // PUT /api/client-onboarding/:clientId — Upsert full or partial onboarding
-router.put('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:clientId', authMiddleware, onboardingAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const clientId = req.params.clientId as string;
   const {
     current_step,
@@ -432,7 +434,7 @@ router.put('/:clientId', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManage
 router.post(
   '/:clientId/brief-questions/sync-defaults',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  onboardingAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
     if (!canEditBriefQuestions(req.user)) {
       res.status(403).json({
@@ -494,7 +496,7 @@ router.post(
 router.post(
   '/:clientId/brief-questions/reset',
   authMiddleware,
-  ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator,
+  onboardingAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
     if (!canEditBriefQuestions(req.user)) {
       res.status(403).json({
@@ -540,7 +542,7 @@ router.post(
 );
 
 // PUT /api/client-onboarding/:clientId/step/:stepNum — Update specific step
-router.put('/:clientId/step/:stepNum', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:clientId/step/:stepNum', authMiddleware, onboardingAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const clientId = req.params.clientId as string;
   const stepNum = req.params.stepNum as string;
   const stepNumber = parseInt(stepNum, 10);
@@ -605,7 +607,7 @@ router.put('/:clientId/step/:stepNum', authMiddleware, ownerOrSalesOrTeamLeaderO
 });
 
 // POST /api/client-onboarding/:clientId/upload — Upload asset file
-router.post('/:clientId/upload', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, upload.single('file'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/:clientId/upload', authMiddleware, onboardingAccess, upload.single('file'), async (req: AuthRequest, res: Response): Promise<void> => {
   const clientId = req.params.clientId as string;
   const category = (req.body.category || 'general').toLowerCase().replace(/[^a-z0-9_]/g, '_');
 
@@ -654,7 +656,7 @@ router.post('/:clientId/upload', authMiddleware, ownerOrSalesOrTeamLeaderOrAccou
 });
 
 // DELETE /api/client-onboarding/:clientId/upload — Delete asset file
-router.delete('/:clientId/upload', authMiddleware, ownerOrSalesOrTeamLeaderOrAccountManagerOrModeratorOrContentCreator, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/:clientId/upload', authMiddleware, onboardingAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { storage_path } = req.body;
 
   if (!storage_path) {

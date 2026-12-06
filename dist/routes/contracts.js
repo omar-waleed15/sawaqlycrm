@@ -3,10 +3,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const supabase_1 = require("../lib/supabase");
 const auth_1 = require("../middleware/auth");
-const roleCheck_1 = require("../middleware/roleCheck");
+const featureAccess_1 = require("../middleware/featureAccess");
 const router = (0, express_1.Router)();
+const contractsReadAccess = (0, featureAccess_1.requireAnyFeature)(['finance.tab.contracts', 'finance.tab.overview', 'calendar']);
+const contractsWriteAccess = (0, featureAccess_1.requireFeature)('finance.tab.contracts');
+const financeStatsAccess = (0, featureAccess_1.requireAnyFeature)(['finance.tab.overview', 'dashboard.overview_finance', 'dashboard.sales_panel']);
 // GET /api/contracts/finance-stats — Get overview stats for dashboard
-router.get('/finance-stats', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (_req, res) => {
+router.get('/finance-stats', auth_1.authMiddleware, financeStatsAccess, async (_req, res) => {
     try {
         // 1. Total Clients
         const { count: totalClients, error: clientsError } = await supabase_1.supabaseAdmin
@@ -110,7 +113,7 @@ router.get('/finance-stats', auth_1.authMiddleware, roleCheck_1.ownerOrSales, as
     }
 });
 // GET /api/contracts — List all contracts (with client and installment details)
-router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (_req, res) => {
+router.get('/', auth_1.authMiddleware, contractsReadAccess, async (_req, res) => {
     try {
         const { data, error } = await supabase_1.supabaseAdmin
             .from('contracts')
@@ -136,7 +139,7 @@ router.get('/', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (_req, re
     }
 });
 // POST /api/contracts — Create a new contract
-router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.post('/', auth_1.authMiddleware, contractsWriteAccess, async (req, res) => {
     const { client_id, name, amount, is_recurring, billing_cycle, status, start_date, renewal_date, installments } = req.body;
     if (!name || !client_id || !amount || !billing_cycle) {
         res.status(400).json({ error: 'Contract name, Client, Amount, and Billing Cycle are required' });
@@ -189,7 +192,7 @@ router.post('/', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, re
     }
 });
 // PUT /api/contracts/:id — Update a contract
-router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.put('/:id', auth_1.authMiddleware, contractsWriteAccess, async (req, res) => {
     const { id } = req.params;
     const { client_id, name, amount, is_recurring, billing_cycle, status, start_date, renewal_date, installments } = req.body;
     try {
@@ -253,7 +256,7 @@ router.put('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, 
     }
 });
 // PATCH /api/contracts/:id/installments/:iid/paid — Toggle installment paid status
-router.patch('/:id/installments/:iid/paid', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.patch('/:id/installments/:iid/paid', auth_1.authMiddleware, contractsWriteAccess, async (req, res) => {
     const { iid } = req.params;
     const { paid } = req.body;
     try {
@@ -274,7 +277,7 @@ router.patch('/:id/installments/:iid/paid', auth_1.authMiddleware, roleCheck_1.o
     }
 });
 // DELETE /api/contracts/:id — Delete a contract
-router.delete('/:id', auth_1.authMiddleware, roleCheck_1.ownerOrSales, async (req, res) => {
+router.delete('/:id', auth_1.authMiddleware, contractsWriteAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const { error } = await supabase_1.supabaseAdmin

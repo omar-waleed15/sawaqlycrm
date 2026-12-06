@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import {
   Loader2,
   UserCog,
@@ -28,9 +27,10 @@ import {
 interface ClosedClientAccountProps {
   client: Client;
   onClientUpdated: () => void;
+  compact?: boolean;
 }
 
-export default function ClosedClientAccount({ client, onClientUpdated }: ClosedClientAccountProps) {
+export default function ClosedClientAccount({ client, onClientUpdated, compact = false }: ClosedClientAccountProps) {
   const { t } = useLanguage();
 
   // Linked user state
@@ -78,7 +78,10 @@ export default function ClosedClientAccount({ client, onClientUpdated }: ClosedC
   }, [client.user_id]);
 
   useEffect(() => {
-    loadLinkedUser();
+    const timer = setTimeout(() => {
+      void loadLinkedUser();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadLinkedUser]);
 
   // Create client account
@@ -116,8 +119,8 @@ export default function ClosedClientAccount({ client, onClientUpdated }: ClosedC
       setTimeout(() => {
         onClientUpdated();
       }, 1000);
-    } catch (err: any) {
-      setCreateError(err.message || 'Failed to create account');
+    } catch (err: unknown) {
+      setCreateError(err instanceof Error ? err.message : 'Failed to create account');
     } finally {
       setCreating(false);
     }
@@ -165,8 +168,8 @@ export default function ClosedClientAccount({ client, onClientUpdated }: ClosedC
         loadLinkedUser();
         onClientUpdated();
       }, 1500);
-    } catch (err: any) {
-      setEditError(err.message || 'Failed to update credentials');
+    } catch (err: unknown) {
+      setEditError(err instanceof Error ? err.message : 'Failed to update credentials');
     } finally {
       setEditSubmitting(false);
     }
@@ -178,13 +181,13 @@ export default function ClosedClientAccount({ client, onClientUpdated }: ClosedC
     setRemoving(true);
     try {
       // 1. Unlink from client record
-      await clientsApi.update(client.id, { user_id: null } as any);
+      await clientsApi.update(client.id, { user_id: null } as unknown as Partial<Client>);
       // 2. Delete the user account
       await usersApi.delete(linkedUser.id);
       setShowRemoveConfirm(false);
       onClientUpdated();
-    } catch (err: any) {
-      alert(err.message || 'Failed to remove account');
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to remove account');
     } finally {
       setRemoving(false);
     }
@@ -201,11 +204,13 @@ export default function ClosedClientAccount({ client, onClientUpdated }: ClosedC
   // ─── Linked Account View ─────────────────────────────────────────────
   if (linkedUser) {
     return (
-      <div className="max-w-2xl mx-auto space-y-6">
-        <div className="mb-2">
-          <h2 className="text-xl font-bold text-foreground">{t('closedClients.account.title')}</h2>
-          <p className="text-sm text-muted-foreground mt-1.5">{t('closedClients.account.desc')}</p>
-        </div>
+      <div className={compact ? 'space-y-3' : 'max-w-2xl mx-auto space-y-6'}>
+        {!compact && (
+          <div className="mb-2">
+            <h2 className="text-xl font-bold text-foreground">{t('closedClients.account.title')}</h2>
+            <p className="text-sm text-muted-foreground mt-1.5">{t('closedClients.account.desc')}</p>
+          </div>
+        )}
 
         <Card className="border border-border bg-card shadow-sm rounded-xl overflow-hidden">
           <CardHeader className="border-b border-border/60 pb-4 px-6 pt-6">
@@ -408,11 +413,13 @@ export default function ClosedClientAccount({ client, onClientUpdated }: ClosedC
 
   // ─── No Account View — Create Form ────────────────────────────────────
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div className="mb-2">
-        <h2 className="text-xl font-bold text-foreground">{t('closedClients.account.title')}</h2>
-        <p className="text-sm text-muted-foreground mt-1.5">{t('closedClients.account.desc')}</p>
-      </div>
+    <div className={compact ? 'space-y-3' : 'max-w-2xl mx-auto space-y-6'}>
+      {!compact && (
+        <div className="mb-2">
+          <h2 className="text-xl font-bold text-foreground">{t('closedClients.account.title')}</h2>
+          <p className="text-sm text-muted-foreground mt-1.5">{t('closedClients.account.desc')}</p>
+        </div>
+      )}
 
       <Card className="border border-border bg-card shadow-sm rounded-xl overflow-hidden">
         <CardHeader className="border-b border-border/60 pb-4 px-6 pt-6">

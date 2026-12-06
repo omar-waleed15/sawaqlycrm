@@ -85,6 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const res = await authApi.refresh(refreshToken);
           localStorage.setItem('access_token', res.access_token);
           localStorage.setItem('refresh_token', res.refresh_token);
+          if (res.user) setUser(res.user);
         } catch {
           // Keep current session
         }

@@ -1,10 +1,13 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin, createTempClient } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
-import { ownerOnly, ownerOrTeamLeaderOnly } from '../middleware/roleCheck';
+import { ownerOnly } from '../middleware/roleCheck';
+import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
+import { isFeatureEnabledForUser } from '../lib/featureAccess';
 import multer from 'multer';
 
 const router = Router();
+const teamDirectoryManageAccess = requireAnyFeature(['team.tab.directory', 'settings.tab.users']);
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -34,8 +37,8 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response): Promise
   }
 });
 
-// GET /api/users/performance — Get performance stats for team members (owner only)
-router.get('/performance', authMiddleware, ownerOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+// GET /api/users/performance — Get performance stats for team members
+router.get('/performance', authMiddleware, requireFeature('team.tab.performance'), async (req: AuthRequest, res: Response): Promise<void> => {
   const { startDate, endDate } = req.query;
 
   try {
@@ -407,8 +410,8 @@ router.post('/profile/avatar', authMiddleware, upload.single('avatar'), async (r
   }
 });
 
-// POST /api/users — Create a new team member (owner or team leader)
-router.post('/', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+// POST /api/users — Create a new team member
+router.post('/', authMiddleware, teamDirectoryManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { name, email, password, role, phone } = req.body;
 
   if (!name || !email || !password) {
@@ -416,17 +419,17 @@ router.post('/', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest,
     return;
   }
 
-  // Prevent team leaders from creating an owner account
-  if (req.user?.role === 'team_leader' && role === 'owner') {
-    res.status(403).json({ error: 'Team leaders cannot create owner accounts' });
+  // Prevent non-owners from creating an owner account
+  if (req.user?.role !== 'owner' && role === 'owner') {
+    res.status(403).json({ error: 'Only owners can create owner accounts' });
     return;
   }
 
   const validRoles = ['owner', 'team_leader', 'sales', 'member', 'developer', 'graphic_designer', 'video_editor', 'reel_maker', 'moderation', 'account_manager', 'client', 'content_creator', 'content_creator_intern', 'hr'];
   const userRole = validRoles.includes(role) ? role : 'member';
 
-  if (req.user?.role === 'team_leader' && userRole === 'owner') {
-    res.status(403).json({ error: 'Team leaders cannot create owner accounts' });
+  if (req.user?.role !== 'owner' && userRole === 'owner') {
+    res.status(403).json({ error: 'Only owners can create owner accounts' });
     return;
   }
 
@@ -469,13 +472,13 @@ router.post('/', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest,
   }
 });
 
-// PUT /api/users/:id — Update user (owner or team leader)
-router.put('/:id', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+// PUT /api/users/:id — Update user
+router.put('/:id', authMiddleware, teamDirectoryManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = req.params.id as string;
   const { name, role, email, password, phone, emergency_contact_name, emergency_contact_phone, national_id, address, bio } = req.body;
 
   try {
-    // Guards for non-owners (e.g. team_leader)
+    // Guards for non-owners
     if (req.user?.role !== 'owner') {
       const { data: targetProfile, error: fetchError } = await supabaseAdmin
         .from('profiles')
@@ -489,12 +492,17 @@ router.put('/:id', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthReques
       }
 
       if (targetProfile.role === 'owner') {
-        res.status(403).json({ error: 'Team leaders cannot modify owner accounts' });
+        res.status(403).json({ error: 'Only owners can modify owner accounts' });
         return;
       }
 
       if (role === 'owner') {
-        res.status(403).json({ error: 'Team leaders cannot promote users to owner' });
+        res.status(403).json({ error: 'Only owners can promote users to owner' });
+        return;
+      }
+
+      if ((email || password) && !(await isFeatureEnabledForUser(req.user, 'settings.tab.users'))) {
+        res.status(403).json({ error: 'Credential edits require User Accounts access.' });
         return;
       }
     }
@@ -595,8 +603,8 @@ router.get('/:id', authMiddleware, async (req: AuthRequest, res: Response): Prom
   }
 });
 
-// DELETE /api/users/:id — Remove a team member (owner or team leader)
-router.delete('/:id', authMiddleware, ownerOrTeamLeaderOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+// DELETE /api/users/:id — Remove a team member
+router.delete('/:id', authMiddleware, teamDirectoryManageAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = req.params.id as string;
 
   if (req.user?.id === id) {

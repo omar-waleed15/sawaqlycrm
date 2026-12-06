@@ -78,11 +78,7 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
   const [taskCreatedAt, setTaskCreatedAt] = useState<string>('');
 
   useEffect(() => {
-    const allowedRoles = ['owner', 'team_leader', 'moderation', 'account_manager', 'content_creator'];
-    if (!allowedRoles.includes(user?.role || '')) {
-      router.replace('/dashboard');
-      return;
-    }
+    if (!user) return;
 
     Promise.all([
       tasksApi.get(id),
@@ -98,8 +94,9 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
       const isCreator = tData.creator_id === user?.id;
       const hasInternAssignee = tData.task_assignees?.some((a: any) => a.user?.role === 'content_creator_intern');
       const isAssigned = !!myA;
+      const canManageByFeature = Boolean(user?.features?.['tasks.action.manage']);
 
-      const canEditTask = isOwnerRole || isOtherAdminRole || ((isCreator || (user?.role === 'content_creator' && hasInternAssignee)) && !isAssigned);
+      const canEditTask = isOwnerRole || isOtherAdminRole || canManageByFeature || ((isCreator || (user?.role === 'content_creator' && hasInternAssignee)) && !isAssigned);
 
       if (!canEditTask) {
         router.replace(`/dashboard/tasks/${id}`);

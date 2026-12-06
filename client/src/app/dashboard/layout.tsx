@@ -4,36 +4,18 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
+import { FeatureAccessProvider, useFeatureAccess } from '@/lib/featureAccess';
+import FeatureGate from '@/components/FeatureGate';
 import Sidebar from '@/components/Sidebar';
 import { Menu, LogOut } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n';
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, logout } = useAuth();
+function DashboardShell({ children }: { children: React.ReactNode }) {
+  const { user, logout } = useAuth();
   const { t } = useLanguage();
-  const router = useRouter();
+  const { hasFeature } = useFeatureAccess();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
-
-  useEffect(() => {
-    if (!loading) {
-      if (!user) {
-        router.replace('/login');
-      } else if (user.role === 'client') {
-        router.replace('/client');
-      }
-    }
-  }, [user, loading, router]);
-
-  if (loading) {
-    return (
-      <div className="loading-spinner" style={{ minHeight: '100vh' }}>
-        <div className="spinner" />
-      </div>
-    );
-  }
-
-  if (!user) return null;
 
   const getInitials = (name: string) =>
     name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -59,20 +41,35 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <span className="text-sm font-bold text-foreground tracking-tight">{t('common.appName')}</span>
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/dashboard/profile" title={t('nav.myProfile')}>
-            {user?.avatar_url ? (
+          {hasFeature('profile') ? (
+            <Link href="/dashboard/profile" title={t('nav.myProfile')}>
+              {user?.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt={user.name}
+                  className="size-8 rounded-full object-cover shrink-0 border border-border hover:ring-2 hover:ring-primary transition-all"
+                  title={`${user.name} (${user.role})`}
+                />
+              ) : (
+                <div className="size-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-[11px] font-bold shrink-0 hover:ring-2 hover:ring-primary transition-all" title={`${user?.name} (${user?.role})`}>
+                  {user?.name ? getInitials(user.name) : '?'}
+                </div>
+              )}
+            </Link>
+          ) : (
+            user?.avatar_url ? (
               <img
                 src={user.avatar_url}
                 alt={user.name}
-                className="size-8 rounded-full object-cover shrink-0 border border-border hover:ring-2 hover:ring-primary transition-all"
+                className="size-8 rounded-full object-cover shrink-0 border border-border"
                 title={`${user.name} (${user.role})`}
               />
             ) : (
-              <div className="size-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-[11px] font-bold shrink-0 hover:ring-2 hover:ring-primary transition-all" title={`${user?.name} (${user?.role})`}>
+              <div className="size-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-[11px] font-bold shrink-0" title={`${user?.name} (${user?.role})`}>
                 {user?.name ? getInitials(user.name) : '?'}
               </div>
-            )}
-          </Link>
+            )
+          )}
           <button
             onClick={logout}
             className="p-2 -mr-2 text-muted-foreground hover:text-rose-500 hover:bg-rose-50 rounded-md transition-colors"
@@ -97,8 +94,39 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         onUnreadChange={setHasUnread}
       />
       <main className="main-content">
-        {children}
+        <FeatureGate>{children}</FeatureGate>
       </main>
     </div>
+  );
+}
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading) {
+      if (!user) {
+        router.replace('/login');
+      } else if (user.role === 'client') {
+        router.replace('/client');
+      }
+    }
+  }, [user, loading, router]);
+
+  if (loading) {
+    return (
+      <div className="loading-spinner" style={{ minHeight: '100vh' }}>
+        <div className="spinner" />
+      </div>
+    );
+  }
+
+  if (!user) return null;
+
+  return (
+    <FeatureAccessProvider>
+      <DashboardShell>{children}</DashboardShell>
+    </FeatureAccessProvider>
   );
 }

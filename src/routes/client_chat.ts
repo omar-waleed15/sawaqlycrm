@@ -1,21 +1,14 @@
 import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
+import { requireFeature } from '../middleware/featureAccess';
+import { isFeatureEnabledForUser } from '../lib/featureAccess';
 
 const router = Router();
-
-// Staff role restriction helper
-const staffOnly = (req: AuthRequest, res: Response, next: any) => {
-  const role = req.user!.role;
-  if (!['owner', 'team_leader', 'account_manager', 'moderation'].includes(role)) {
-    res.status(403).json({ error: 'Access denied. Staff only.' });
-    return;
-  }
-  next();
-};
+const staffClientChatAccess = requireFeature('client_chat');
 
 // GET /api/client-chat/rooms — List all available client chat rooms (Staff only)
-router.get('/rooms', authMiddleware, staffOnly, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/rooms', authMiddleware, staffClientChatAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     // 1. Fetch all clients who have a linked user account (user_id is not null)
     const { data: clients, error: clientsErr } = await supabaseAdmin
@@ -82,8 +75,8 @@ router.get('/rooms/:client_id/messages', authMiddleware, async (req: AuthRequest
         res.status(403).json({ error: 'Access denied. You can only view your own chat room.' });
         return;
       }
-    } else if (!['owner', 'team_leader', 'account_manager', 'moderation'].includes(role)) {
-      res.status(403).json({ error: 'Access denied. Unauthorized role.' });
+    } else if (!(await isFeatureEnabledForUser(req.user, 'client_chat'))) {
+      res.status(403).json({ error: 'Client chat is disabled for your account.' });
       return;
     }
 
@@ -131,8 +124,8 @@ router.post('/rooms/:client_id/messages', authMiddleware, async (req: AuthReques
         res.status(403).json({ error: 'Access denied. You can only send messages to your own chat room.' });
         return;
       }
-    } else if (!['owner', 'team_leader', 'account_manager', 'moderation'].includes(role)) {
-      res.status(403).json({ error: 'Access denied. Unauthorized role.' });
+    } else if (!(await isFeatureEnabledForUser(req.user, 'client_chat'))) {
+      res.status(403).json({ error: 'Client chat is disabled for your account.' });
       return;
     }
 

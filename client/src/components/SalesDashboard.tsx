@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { salesApi, attachmentsApi, usersApi, projectsApi, tasksApi, contractsApi, clientsApi, clientMeetingsApi } from '@/lib/api';
 import { SalesDashboardData, Client, SalesCallLog, User, Project, Contract, Task } from '@/types';
 import { useAuth } from '@/lib/auth';
+import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import Modal from '@/components/Modal';
 import StageUpdateModal from '@/components/StageUpdateModal';
 import PreMeetingBriefModal from '@/components/onboarding/PreMeetingBriefModal';
@@ -87,6 +88,15 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
   const [loading, setLoading] = useState(true);
   const [expandedLeads, setExpandedLeads] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<'leads' | 'closed'>('leads');
+  const { hasFeature } = useFeatureAccess();
+
+  const canViewLeadsTab = hasFeature('dashboard.sales.leads');
+  const canViewClosedTab = hasFeature('dashboard.sales.closed');
+  const allowedSalesTabs = [
+    ...(canViewLeadsTab ? (['leads'] as const) : []),
+    ...(canViewClosedTab ? (['closed'] as const) : []),
+  ];
+  useEnsureAllowedTab(allowedSalesTabs, activeTab, setActiveTab);
 
   // Prospect detail modal state
   const [detailDeal, setDetailDeal] = useState<Client | null>(null);
@@ -232,7 +242,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
       
     projectsApi.list()
       .then(res => setProjects(res.projects || []))
-      .catch(err => console.error('Failed to load projects:', err));
+      .catch(() => setProjects([]));
   }, [fetchDashboard]);
 
   // Open prospect detail modal and fetch associated contracts/projects
@@ -635,22 +645,26 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
       {/* ── Tabs & Lead Management Lists ──────────────────────────────────────── */}
       <div className="space-y-4">
         <div className="flex border-b">
-          <button
-            onClick={() => setActiveTab('leads')}
-            className={`px-4 py-2 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${
-              activeTab === 'leads' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {t('sales.phoneList')} ({data?.phoneList?.length || 0})
-          </button>
-          <button
-            onClick={() => setActiveTab('closed')}
-            className={`px-4 py-2 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${
-              activeTab === 'closed' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {t('sales.history')} ({data?.historicalDeals?.length || 0})
-          </button>
+          {canViewLeadsTab && (
+            <button
+              onClick={() => setActiveTab('leads')}
+              className={`px-4 py-2 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${
+                activeTab === 'leads' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {t('sales.phoneList')} ({data?.phoneList?.length || 0})
+            </button>
+          )}
+          {canViewClosedTab && (
+            <button
+              onClick={() => setActiveTab('closed')}
+              className={`px-4 py-2 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${
+                activeTab === 'closed' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {t('sales.history')} ({data?.historicalDeals?.length || 0})
+            </button>
+          )}
         </div>
 
         {activeTab === 'leads' ? (
