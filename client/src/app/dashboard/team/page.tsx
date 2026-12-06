@@ -665,29 +665,29 @@ export default function TeamPage() {
 
       {/* Tabs switcher */}
       {allowedTeamTabs.length > 0 && (
-        <div className="flex border-b border-border mb-3 gap-6">
+        <div className="flex border-b border-border mb-5 gap-6">
           {canViewDirectoryTab && (
             <button
               onClick={() => setActiveTab('directory')}
-              className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
                 activeTab === 'directory'
-                  ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
+                  ? 'border-[#1D61E7] text-[#1D61E7] dark:text-[#60a5fa]'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
             >
-              👥 {t('team.directory')}
+              {t('team.directory')}
             </button>
           )}
           {canViewPerformanceTab && (
             <button
               onClick={() => setActiveTab('performance')}
-              className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
                 activeTab === 'performance'
-                  ? 'border-[#1D61E7] text-[#1D61E7] dark:border-[#1D61E7] dark:text-[#1D61E7]'
+                  ? 'border-[#1D61E7] text-[#1D61E7] dark:text-[#60a5fa]'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
             >
-              📈 {t('team.performance')}
+              {t('team.performance')}
             </button>
           )}
         </div>
@@ -697,75 +697,85 @@ export default function TeamPage() {
         <>
           {/* Stats Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-        <Card className="hover:shadow-md transition-shadow">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <span className="text-sm font-medium text-muted-foreground">{t('team.totalTeam')}</span>
-            <Users className="size-4 text-[#1D61E7]" />
+            <span className="text-xs font-medium text-muted-foreground">{t('team.totalTeam')}</span>
+            <div className="size-8 rounded-[9px] bg-[#1D61E7]/10 text-[#1D61E7] flex items-center justify-center">
+              <Users className="size-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalTeamCount}</div>
+            <div className="text-2xl font-bold tabular-nums">{totalTeamCount}</div>
             <p className="text-[11px] text-muted-foreground mt-1">{t('team.registeredAccounts')}</p>
           </CardContent>
         </Card>
 
-        <Card className="hover:shadow-md transition-shadow">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <span className="text-sm font-medium text-muted-foreground">{t('team.admins')}</span>
-            <Shield className="size-4 text-rose-500" />
+            <span className="text-xs font-medium text-muted-foreground">{t('team.admins')}</span>
+            <div className="size-8 rounded-[9px] bg-muted text-foreground flex items-center justify-center">
+              <Shield className="size-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{ownerCount}</div>
+            <div className="text-2xl font-bold tabular-nums">{ownerCount}</div>
             <p className="text-[11px] text-muted-foreground mt-1">{t('team.fullControl')}</p>
           </CardContent>
         </Card>
 
-        <Card className="hover:shadow-md transition-shadow">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <span className="text-sm font-medium text-muted-foreground">{t('team.teamLeaders')}</span>
-            <Target className="size-4 text-amber-500" />
+            <span className="text-xs font-medium text-muted-foreground">{t('team.teamLeaders')}</span>
+            <div className="size-8 rounded-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <Target className="size-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{teamLeaderCount}</div>
+            <div className="text-2xl font-bold tabular-nums">{teamLeaderCount}</div>
             <p className="text-[11px] text-muted-foreground mt-1">{t('team.leadAssignTasks')}</p>
           </CardContent>
         </Card>
 
-        <Card className="hover:shadow-md transition-shadow">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <span className="text-sm font-medium text-muted-foreground">{t('team.salesLabel')}</span>
-            <BadgeDollarSign className="size-4 text-green-500" />
+            <span className="text-xs font-medium text-muted-foreground">{t('team.salesLabel')}</span>
+            <div className="size-8 rounded-[9px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <BadgeDollarSign className="size-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{salesCount}</div>
+            <div className="text-2xl font-bold tabular-nums">{salesCount}</div>
             <p className="text-[11px] text-muted-foreground mt-1">{t('team.clientRelations')}</p>
           </CardContent>
         </Card>
 
-        <Card className="hover:shadow-md transition-shadow">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <span className="text-sm font-medium text-muted-foreground">{t('team.membersLabel')}</span>
-            <UserSquare2 className="size-4 text-blue-500" />
+            <span className="text-xs font-medium text-muted-foreground">{t('team.membersLabel')}</span>
+            <div className="size-8 rounded-[9px] bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+              <UserSquare2 className="size-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{memberCount}</div>
+            <div className="text-2xl font-bold tabular-nums">{memberCount}</div>
             <p className="text-[11px] text-muted-foreground mt-1">{t('team.taskExecution')}</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Search & Actions Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-4 mb-6 border rounded-xl bg-card">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-4 mb-6 border border-border rounded-[14px] bg-card">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             type="text"
             placeholder={t('team.searchPlaceholder')}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="pl-9 w-full max-w-md"
+            className="ps-9 w-full max-w-md rounded-[10px]"
           />
         </div>
-        <div className="text-xs text-muted-foreground self-center">
+        <div className="text-xs text-muted-foreground self-center tabular-nums">
           {t('team.showingOf', { 
             shown: filteredTeamMembers.length, 
             total: totalTeamCount 
@@ -985,7 +995,7 @@ export default function TeamPage() {
             <Button type="submit" disabled={submitting}>
               {submitting ? (
                 <>
-                  <Loader2 className="mr-2 size-4 animate-spin" /> {t('team.creating')}
+                  <Loader2 className="me-2 size-4 animate-spin" /> {t('team.creating')}
                 </>
               ) : t('team.createAccount')}
             </Button>
@@ -1077,7 +1087,7 @@ export default function TeamPage() {
             <Button type="submit" disabled={submitting}>
               {submitting ? (
                 <>
-                  <Loader2 className="mr-2 size-4 animate-spin" /> {t('team.saving')}
+                  <Loader2 className="me-2 size-4 animate-spin" /> {t('team.saving')}
                 </>
               ) : t('common.saveChanges')}
             </Button>

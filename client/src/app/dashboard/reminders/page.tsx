@@ -226,20 +226,20 @@ export default function RemindersPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6 max-w-7xl mx-auto">
+    <div className="page-container fade-in flex flex-col gap-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-start border-b pb-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground">
-            📌 {t('nav.reminders') || 'Reminders'}
+      <div className="page-header mb-0 pb-4 border-b border-border flex-wrap">
+        <div className="page-header-left">
+          <h1 className="page-header-title">
+            {t('nav.reminders') || 'Reminders'}
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="page-header-subtitle">
             {t('reminders.subtitle') || 'Send sticky note reminders and follow-up tasks to team members'}
           </p>
         </div>
         <Button
           onClick={() => setCreateModalOpen(true)}
-          className="flex items-center gap-1.5 self-start sm:self-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
+          className="flex items-center gap-1.5 self-start sm:self-auto bg-[#1D61E7] hover:bg-[#1553c7] text-white font-semibold"
         >
           <Plus className="size-4" />
           {t('reminders.createTitle') || 'New Reminder'}
@@ -326,7 +326,7 @@ export default function RemindersPage() {
                       href={r.review_link.startsWith('http') ? r.review_link : `https://${r.review_link}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition-colors w-fit border border-indigo-200 dark:border-indigo-800"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1D61E7]/10 hover:bg-[#1D61E7]/20 text-[#1D61E7] dark:text-[#60a5fa] text-xs font-bold transition-colors w-fit border border-[#1D61E7]/25"
                     >
                       <ExternalLink className="size-3.5 shrink-0" />
                       <span>{locale === 'ar' ? 'فتح رابط المراجعة ↗' : 'Open Link to Review ↗'}</span>
@@ -347,7 +347,7 @@ export default function RemindersPage() {
                           {att.type === 'image' ? (
                             <img src={att.url} alt={att.name} className="size-5 rounded object-cover" />
                           ) : (
-                            <FileText className="size-3.5 text-indigo-600" />
+                            <FileText className="size-3.5 text-[#1D61E7]" />
                           )}
                           <span className="max-w-[120px] truncate group-hover:underline">{att.name}</span>
                           <ExternalLink className="size-3 opacity-60" />
@@ -395,7 +395,7 @@ export default function RemindersPage() {
                               onClick={() => handleMarkRead(r.id)}
                               size="sm"
                               variant="outline"
-                              className="h-7 text-[10px] py-0 px-2 flex-1 bg-white/50 hover:bg-white/80 border-black/10 text-foreground"
+                              className="h-7 text-[10px] py-0 px-2 flex-1 bg-background/70 hover:bg-background border-border text-foreground"
                             >
                               📖 {t('reminders.markRead') || 'Read'}
                             </Button>
@@ -404,7 +404,7 @@ export default function RemindersPage() {
                             <Button
                               onClick={() => handleMarkDone(r.id)}
                               size="sm"
-                              className="h-7 text-[10px] py-0 px-2 flex-1 bg-indigo-600 text-white hover:bg-indigo-700 font-bold"
+                              className="h-7 text-[10px] py-0 px-2 flex-1 bg-[#1D61E7] text-white hover:bg-[#1553c7] font-bold"
                             >
                               ✅ {t('common.done') || 'Done'}
                             </Button>
@@ -525,7 +525,7 @@ export default function RemindersPage() {
           {/* Attach Photos or Files */}
           <div className="flex flex-col gap-1.5">
             <Label className="flex items-center gap-1.5 text-xs font-semibold">
-              <Paperclip className="size-3.5 text-indigo-600" />
+              <Paperclip className="size-3.5 text-[#1D61E7]" />
               {locale === 'ar' ? 'إرفاق صور أو ملفات (اختياري)' : 'Attach Photos or Files (Optional)'}
             </Label>
             <div className="flex flex-col gap-2">
@@ -579,7 +579,7 @@ export default function RemindersPage() {
             >
               {t('common.cancel') || 'Cancel'}
             </Button>
-            <Button type="submit" disabled={submitting} className="bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5">
+            <Button type="submit" disabled={submitting} className="bg-[#1D61E7] hover:bg-[#1553c7] text-white flex items-center gap-1.5">
               {submitting ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (

@@ -38,7 +38,7 @@ interface ProjectCardProps {
 
 const PROJECT_STATUS_CONFIG: Record<string, { labelKey: string; className: string; bgBarClass: string }> = {
   planning: { labelKey: 'clients.planning', className: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300', bgBarClass: 'bg-slate-400' },
-  active: { labelKey: 'clients.active', className: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300', bgBarClass: 'bg-indigo-500' },
+  active: { labelKey: 'clients.active', className: 'bg-[#e8f0fe] text-[#1D61E7] dark:bg-[#1D61E7]/20 dark:text-[#60A5FA]', bgBarClass: 'bg-[#1D61E7]' },
   on_hold: { labelKey: 'clients.onHold', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300', bgBarClass: 'bg-amber-500' },
   completed: { labelKey: 'status.completed', className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300', bgBarClass: 'bg-emerald-500' },
 };
@@ -93,7 +93,7 @@ function ProjectTasksTable({ projectTasks, t, locale }: { projectTasks: Task[]; 
                   <td className="py-3 px-4 font-semibold text-foreground text-start">
                     <a
                       href={`/dashboard/tasks/${tTask.id}`}
-                      className="hover:underline hover:text-indigo-600 dark:hover:text-indigo-400"
+                      className="hover:underline hover:text-[#1D61E7] dark:hover:text-[#60A5FA]"
                     >
                       {tTask.title}
                     </a>
@@ -107,7 +107,7 @@ function ProjectTasksTable({ projectTasks, t, locale }: { projectTasks: Task[]; 
                             <div
                               key={a.id}
                               title={`${a.user.name} (${a.status})`}
-                              className="size-5 rounded-full ring-2 ring-background bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-[7px] font-bold text-white shrink-0"
+                              className="size-5 rounded-full ring-2 ring-background bg-[#0F172A] dark:bg-[#1D61E7] flex items-center justify-center text-[7px] font-bold text-white shrink-0"
                             >
                               {getInitials(a.user.name)}
                             </div>
@@ -228,7 +228,7 @@ export default function ProjectCard({
 
         {/* Title & Description */}
         <div className="flex flex-col text-start flex-1">
-          <h3 className="text-sm font-semibold text-foreground leading-snug group-hover:text-indigo-600 transition-colors">
+          <h3 className="text-sm font-semibold text-foreground leading-snug group-hover:text-[#1D61E7] dark:group-hover:text-[#60A5FA] transition-colors">
             {project.name}
           </h3>
           {project.description ? (
@@ -249,7 +249,7 @@ export default function ProjectCard({
             <span className={cn(
               "text-xs font-extrabold tabular-nums",
               rate >= 100 ? 'text-emerald-600 dark:text-emerald-400' :
-              rate >= 50 ? 'text-indigo-600 dark:text-indigo-400' :
+              rate >= 50 ? 'text-[#1D61E7] dark:text-[#60A5FA]' :
               rate > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
             )}>
               {rate}% ({totalTasks} {t('common.tasks')})
@@ -280,7 +280,7 @@ export default function ProjectCard({
             </div>
 
             {/* Expand Tasks Indicator */}
-            <div className="flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 transition-colors">
+            <div className="flex items-center gap-1 text-xs font-bold text-[#1D61E7] dark:text-[#60A5FA] hover:text-[#1650C4] transition-colors">
               {isExpanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
               <span>{isExpanded ? t('common.close') : `${t('common.view')} (${totalTasks})`}</span>
             </div>

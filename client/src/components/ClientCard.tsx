@@ -70,7 +70,7 @@ export default function ClientCard({
         {/* Header Row: Avatar, Name/Company & Actions Dropdown */}
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="size-11 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-xs">
+            <div className="size-11 rounded-full bg-[#0F172A] dark:bg-[#1D61E7] flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-xs">
               {client.name.charAt(0).toUpperCase()}
             </div>
             <div className="text-start min-w-0">
@@ -128,24 +128,24 @@ export default function ClientCard({
         <div className="bg-muted/20 border border-border/40 rounded-lg p-3 flex flex-col gap-2 text-start">
           {client.email && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0">
-              <Mail className="size-3.5 shrink-0 text-indigo-500/80" />
+              <Mail className="size-3.5 shrink-0 text-[#1D61E7]/80" />
               <span className="truncate" title={client.email}>{client.email}</span>
             </div>
           )}
           {client.phone && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Phone className="size-3.5 shrink-0 text-indigo-500/80" />
+              <Phone className="size-3.5 shrink-0 text-[#1D61E7]/80" />
               <span>{client.phone}</span>
             </div>
           )}
           {client.address && (
             <div className="flex items-start gap-2 text-xs text-muted-foreground">
-              <MapPin className="size-3.5 shrink-0 text-indigo-500/80 mt-0.5" />
+              <MapPin className="size-3.5 shrink-0 text-[#1D61E7]/80 mt-0.5" />
               <span className="line-clamp-2 leading-tight" title={client.address}>{client.address}</span>
             </div>
           )}
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Calendar className="size-3.5 shrink-0 text-indigo-500/80" />
+            <Calendar className="size-3.5 shrink-0 text-[#1D61E7]/80" />
             <span>{t('clients.startDate')}: <strong className="text-foreground/90 font-semibold">{client.start_date ? formatDate(client.start_date, locale) : t('clients.notSpecified')}</strong></span>
           </div>
         </div>
@@ -157,7 +157,7 @@ export default function ClientCard({
           </h4>
           <div className="grid grid-cols-2 gap-3 mt-1 text-start">
             {[
-              { label: t('clients.posts'), done: client.done_posts ?? 0, total: client.num_posts ?? 0, color: 'bg-indigo-500' },
+              { label: t('clients.posts'), done: client.done_posts ?? 0, total: client.num_posts ?? 0, color: 'bg-[#1D61E7]' },
               { label: t('clients.reels'), done: client.done_reels ?? 0, total: client.num_reels ?? 0, color: 'bg-purple-500' },
               { label: t('clients.stories'), done: client.done_stories ?? 0, total: client.num_stories ?? 0, color: 'bg-pink-500' },
               { label: t('clients.photos'), done: client.done_photos ?? 0, total: client.num_photos ?? 0, color: 'bg-emerald-500' },
@@ -201,7 +201,7 @@ export default function ClientCard({
               href={client.content_plan_link}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 mt-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/30 text-xs transition-colors border border-indigo-200/50 dark:border-indigo-800/40 w-full"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 mt-2 rounded-lg bg-[#e8f0fe] dark:bg-[#1D61E7]/20 text-[#1D61E7] dark:text-[#60A5FA] font-bold hover:bg-[#dbeafe] dark:hover:bg-[#1D61E7]/30 text-xs transition-colors border border-[#1D61E7]/25 dark:border-[#1D61E7]/40 w-full"
             >
               {t('clients.openContentPlan')} <ExternalLink className="size-3" />
             </a>
@@ -217,7 +217,7 @@ export default function ClientCard({
           <div className="h-px bg-border/60 my-2" />
           <button
             onClick={(e) => { e.stopPropagation(); onToggleExpand(); }}
-            className="flex items-center justify-between w-full text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 transition-colors py-1 select-none"
+            className="flex items-center justify-between w-full text-xs font-bold text-[#1D61E7] dark:text-[#60A5FA] hover:text-[#1650C4] transition-colors py-1 select-none"
           >
             <div className="flex items-center gap-1.5">
               <Sliders className="size-3.5" />
@@ -245,7 +245,7 @@ export default function ClientCard({
               className="h-7 text-xs bg-background"
               onClick={() => onNewTaskClick(client.id)}
             >
-              <Plus className="size-3.5 mr-1 rtl:ml-1 rtl:mr-0 text-indigo-500" /> {t('tasks.createTask')}
+              <Plus className="size-3.5 me-1 text-[#1D61E7]" /> {t('tasks.createTask')}
             </Button>
           </div>
 
@@ -280,7 +280,7 @@ export default function ClientCard({
                           </span>
                         )}
                         {tData.is_deliverable && (
-                          <span className="text-[9px] font-bold text-indigo-500 uppercase">
+                          <span className="text-[9px] font-bold text-[#1D61E7] dark:text-[#60A5FA] uppercase">
                             🎯 {tData.deliverable_type}
                           </span>
                         )}

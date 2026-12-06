@@ -340,7 +340,7 @@ export default function SettingsPage() {
 
         {usersLoading ? (
           <div className="flex justify-center py-12">
-            <Loader2 className="size-8 animate-spin text-indigo-600" />
+            <Loader2 className="size-8 animate-spin text-[#1D61E7]" />
           </div>
         ) : filteredUsers.length === 0 ? (
           <div className="empty-state py-12 border rounded-xl bg-card">
@@ -371,7 +371,7 @@ export default function SettingsPage() {
                             {u.avatar_url ? (
                               <img src={u.avatar_url} alt={u.name} className="size-8 rounded-full object-cover shrink-0 border border-border" />
                             ) : (
-                              <div className="size-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                              <div className="size-8 rounded-full bg-[#1D61E7] text-white font-bold text-xs flex items-center justify-center shrink-0">
                                 {getInitials(u.name)}
                               </div>
                             )}
@@ -469,7 +469,7 @@ export default function SettingsPage() {
                     {profileAvatarUrl ? (
                       <img src={profileAvatarUrl} alt={profileName} className="size-full object-cover" />
                     ) : (
-                      <AvatarFallback className="bg-gradient-to-br from-indigo-500 to-violet-600 text-white text-2xl font-bold">
+                      <AvatarFallback className="bg-[#0F172A] dark:bg-[#1D61E7] text-white text-2xl font-bold">
                         {profileName ? getInitials(profileName) : '?'}
                       </AvatarFallback>
                     )}

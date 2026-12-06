@@ -235,41 +235,41 @@ export default function ClientPortalCalendarPage() {
   if (loading) {
     return (
       <div className="flex justify-center items-center py-20">
-        <Loader2 className="size-5 animate-spin text-white" />
+        <Loader2 className="size-6 animate-spin text-[#1D61E7]" />
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="bg-[#1c0e11] border border-[#481c22] text-[#f87171] text-[10px] uppercase font-mono tracking-wider px-4 py-3 rounded-none max-w-md mx-auto">
+      <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-medium px-4 py-3 rounded-[12px] max-w-md mx-auto">
         {error || 'Failed to load calendar'}
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-6 text-[#0F172A] text-start font-sans" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      
+    <div className="flex flex-col gap-6 text-foreground text-start font-sans" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+
       {/* Header */}
-      <div className="border-b border-[#E2E8F0] pb-6">
-        <h1 className="text-xl font-extrabold uppercase tracking-widest text-[#0F172A] font-mono">{t('portal.editorialCalendar')}</h1>
-        <p className="text-[10px] text-[#64748B] uppercase tracking-wider font-semibold mt-1 text-start">{t('portal.editorialCalendarDesc')}</p>
+      <div className="border-b border-border pb-5">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('portal.editorialCalendar')}</h1>
+        <p className="text-sm text-muted-foreground mt-1 text-start">{t('portal.editorialCalendarDesc')}</p>
       </div>
 
       {/* Calendar Card */}
-      <div className="border border-[#E2E8F0] bg-white w-full p-5 rounded-2xl shadow-xs">
+      <div className="border border-border bg-card w-full p-5 rounded-[14px] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
         <div className="flex items-center justify-between mb-6" dir="ltr">
           <button
             onClick={handlePrevMonth}
-            className="p-1.5 border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-slate-700 hover:text-slate-900 rounded-full transition-colors shadow-xs"
+            className="p-1.5 border border-border bg-muted/40 hover:bg-muted text-foreground rounded-full transition-colors"
           >
             <ChevronLeft className="size-4" />
           </button>
-          <h4 className="text-xs font-bold text-[#0F172A] uppercase tracking-widest font-mono">{monthLabel}</h4>
+          <h4 className="text-sm font-bold text-foreground">{monthLabel}</h4>
           <button
             onClick={handleNextMonth}
-            className="p-1.5 border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-slate-700 hover:text-slate-900 rounded-full transition-colors shadow-xs"
+            className="p-1.5 border border-border bg-muted/40 hover:bg-muted text-foreground rounded-full transition-colors"
           >
             <ChevronRight className="size-4" />
           </button>
@@ -278,16 +278,16 @@ export default function ClientPortalCalendarPage() {
         {/* Day headers */}
         <div className="grid grid-cols-7 gap-1 mb-2">
           {dayNames.map(d => (
-            <div key={d} className="text-center text-[9px] font-bold text-[#64748B] uppercase tracking-widest py-1 font-mono">
+            <div key={d} className="text-center text-xs font-semibold text-muted-foreground py-1">
               {d}
             </div>
           ))}
         </div>
 
         {/* Grid cells */}
-        <div className="grid grid-cols-7 gap-1 bg-[#E2E8F0] p-0.5 border border-[#E2E8F0] rounded-xl overflow-hidden shadow-xs">
+        <div className="grid grid-cols-7 gap-[1px] bg-border border border-border rounded-[12px] overflow-hidden">
           {calendarDays.map((day, idx) => {
-            if (day === null) return <div key={`pad-${idx}`} className="bg-slate-50 min-h-[95px]" />;
+            if (day === null) return <div key={`pad-${idx}`} className="bg-muted/30 min-h-[95px]" />;
             
             const dateStr = `${calendarMonth.year}-${String(calendarMonth.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
             const dayPlans = plansByDate.get(dateStr) || [];
@@ -307,17 +307,17 @@ export default function ClientPortalCalendarPage() {
                   setSelectedDate(dateStr);
                   setIsModalOpen(true);
                 }}
-                className={`min-h-[95px] p-2 flex flex-col bg-white hover:bg-slate-50 cursor-pointer select-none transition-colors border text-start ${
+                className={`min-h-[95px] p-2 flex flex-col bg-card hover:bg-muted/30 cursor-pointer select-none transition-colors text-start ${
                   isSelected
-                    ? 'border-[#1D61E7] ring-1 ring-[#1D61E7]/30'
+                    ? 'ring-2 ring-inset ring-[#1D61E7]'
                     : isToday
-                    ? 'border-[#FFD200] bg-yellow-50/10'
-                    : 'border-[#F1F5F9]'
+                    ? 'ring-2 ring-inset ring-[#FFD200] bg-[#FFD200]/5'
+                    : ''
                 }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className={`text-[9px] font-bold font-mono flex items-center justify-center size-5 rounded-full ${
-                    isToday ? 'bg-[#1D61E7] text-white font-extrabold' : 'text-[#94A3B8]'
+                  <span className={`text-xs font-semibold tabular-nums flex items-center justify-center size-6 rounded-full ${
+                    isToday ? 'bg-[#1D61E7] text-white font-bold' : 'text-muted-foreground'
                   }`}>
                     {day}
                   </span>
@@ -329,12 +329,12 @@ export default function ClientPortalCalendarPage() {
                     return (
                       <div
                         key={`${plan.id}-${pIdx}`}
-                        className={`text-[8px] font-extrabold px-1.5 py-0.5 border uppercase tracking-wider font-mono truncate flex items-center gap-1 rounded-md ${
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 border truncate flex items-center gap-1 rounded-md ${
                           isUnfilledTarget
-                            ? 'bg-slate-50 border-dashed border-[#E2E8F0] text-slate-500'
+                            ? 'bg-muted/60 border-dashed border-border text-muted-foreground'
                             : plan.status === 'published'
-                            ? 'bg-green-50 border-green-200 text-green-700'
-                            : 'bg-[#1D61E7]/10 border-[#1D61E7]/25 text-[#1D61E7]'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800/50 dark:text-emerald-300'
+                            : 'bg-[#1D61E7]/10 border-[#1D61E7]/25 text-[#1D61E7] dark:text-[#60a5fa]'
                         }`}
                         title={plan.title}
                       >
@@ -345,7 +345,7 @@ export default function ClientPortalCalendarPage() {
                   })}
 
                   {hasMore && (
-                    <div className="text-[7px] font-extrabold text-[#64748B] text-center mt-auto bg-slate-100 py-0.5 border border-dashed border-[#E2E8F0] rounded-md">
+                    <div className="text-[10px] font-semibold text-muted-foreground text-center mt-auto bg-muted/60 py-0.5 border border-dashed border-border rounded-md">
                       +{extraCount} {locale === 'ar' ? 'المزيد' : 'more'}
                     </div>
                   )}
@@ -359,17 +359,17 @@ export default function ClientPortalCalendarPage() {
       {/* Handcrafted Custom Modal Popup */}
       {isModalOpen && selectedDate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 font-sans" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-          <div className="w-full max-w-[430px] border border-[#E2E8F0] bg-white p-6 shadow-2xl flex flex-col gap-5 text-[#0F172A] max-h-[85vh] rounded-2xl text-start">
-            
+          <div className="w-full max-w-[440px] border border-border bg-card p-6 shadow-2xl flex flex-col gap-5 text-foreground max-h-[85vh] rounded-[16px] text-start">
+
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3 text-start">
-              <div className="space-y-1">
-                <span className="text-[8px] font-bold text-[#94A3B8] uppercase tracking-widest font-mono">{t('portal.selectedDate')}</span>
-                <h3 className="text-xs font-bold text-[#0F172A] uppercase tracking-wider font-mono">{formatFullDateStr(selectedDate)}</h3>
+            <div className="flex items-center justify-between border-b border-border pb-3 text-start">
+              <div className="space-y-0.5">
+                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{t('portal.selectedDate')}</span>
+                <h3 className="text-sm font-bold text-foreground">{formatFullDateStr(selectedDate)}</h3>
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="h-7 w-7 flex items-center justify-center border border-[#E2E8F0] hover:border-slate-300 text-slate-400 hover:text-slate-700 transition-colors bg-[#F8FAFC] rounded-lg shadow-xs"
+                className="h-7 w-7 flex items-center justify-center border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors bg-muted/40 rounded-lg"
               >
                 <X className="size-4" />
               </button>
@@ -381,7 +381,7 @@ export default function ClientPortalCalendarPage() {
               {/* Target Outline Slots */}
               {selectedDatePlans.filter(p => p.isTargetSlot).length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <h4 className="text-[9px] font-bold uppercase tracking-widest text-[#64748B] flex items-center gap-1.5 border-b border-[#E2E8F0] pb-1.5 font-mono text-start">
+                  <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 border-b border-border pb-1.5 text-start">
                     {t('portal.contentOutlines')} ({selectedDatePlans.filter(p => p.isTargetSlot).length})
                   </h4>
                   <div className="flex flex-col gap-2">
@@ -390,18 +390,18 @@ export default function ClientPortalCalendarPage() {
                        .map(slot => (
                         <div
                           key={slot.id}
-                          className={`p-3 border flex items-center justify-between gap-3 text-start rounded-xl ${
-                            slot.isFilled ? 'border-[#E2E8F0] bg-[#F8FAFC]' : 'border-dashed border-[#E2E8F0] bg-transparent'
+                          className={`p-3 border flex items-center justify-between gap-3 text-start rounded-[12px] ${
+                            slot.isFilled ? 'border-border bg-muted/40' : 'border-dashed border-border bg-transparent'
                           }`}
                         >
                           <div className="flex-1 overflow-hidden space-y-1 text-start">
-                            <h5 className="font-bold text-[10px] text-[#0F172A] uppercase tracking-wider font-mono">{slot.title}</h5>
-                            <div className="flex items-center gap-2 text-[8px] text-[#64748B] font-bold uppercase font-mono">
+                            <h5 className="font-semibold text-xs text-foreground">{slot.title}</h5>
+                            <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-medium capitalize">
                               <span>{slot.content_type}</span>
                               {slot.isFilled && (
                                 <>
                                   <span>•</span>
-                                  <span className="text-green-600">{t('portal.filled')}</span>
+                                  <span className="text-emerald-600 dark:text-emerald-400">{t('portal.filled')}</span>
                                 </>
                               )}
                             </div>
@@ -412,7 +412,7 @@ export default function ClientPortalCalendarPage() {
                               href={slot.content?.drive_link || slot.plan?.drive_link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-3 py-1 border border-[#E2E8F0] hover:border-[#1D61E7] bg-white text-[9px] font-bold uppercase tracking-widest font-mono text-[#1D61E7] hover:text-[#1553c7] transition-all rounded-lg shadow-xs"
+                              className="inline-flex items-center gap-1 px-3 py-1 border border-border hover:border-[#1D61E7] bg-card text-xs font-semibold text-[#1D61E7] dark:text-[#60a5fa] transition-all rounded-lg"
                             >
                               <ExternalLink className="size-3" /> {t('portal.viewAsset')}
                             </a>
@@ -425,7 +425,7 @@ export default function ClientPortalCalendarPage() {
 
               {/* Other Scheduled Plans */}
               <div className="flex flex-col gap-2">
-                <h4 className="text-[9px] font-bold uppercase tracking-widest text-[#64748B] flex items-center gap-1.5 border-b border-[#E2E8F0] pb-1.5 font-mono text-start">
+                <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 border-b border-border pb-1.5 text-start">
                   <Megaphone className="size-3.5 shrink-0" /> {t('portal.scheduledPubs')} ({selectedDatePlans.filter(p => !p.isTargetSlot).length})
                 </h4>
                 {selectedDatePlans.filter(p => !p.isTargetSlot).length > 0 ? (
@@ -433,47 +433,47 @@ export default function ClientPortalCalendarPage() {
                     {selectedDatePlans
                       .filter(p => !p.isTargetSlot)
                       .map(plan => (
-                        <div key={plan.id} className="border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3 text-start rounded-xl shadow-xs">
+                        <div key={plan.id} className="border border-border bg-card p-4 flex flex-col gap-3 text-start rounded-[12px]">
                           <div className="flex items-center justify-between gap-2">
-                            <h5 className="text-[10px] font-bold text-[#0F172A] uppercase tracking-wider font-mono">{plan.title || 'Untitled Content'}</h5>
-                            <span className={`inline-flex items-center px-1.5 py-0.5 border text-[8px] font-mono font-extrabold uppercase tracking-wider rounded-md ${STATUS_STYLES[plan.status] || ''}`}>
+                            <h5 className="text-xs font-semibold text-foreground">{plan.title || 'Untitled Content'}</h5>
+                            <span className={`inline-flex items-center px-2 py-0.5 border text-[10px] font-semibold capitalize rounded-full ${STATUS_STYLES[plan.status] || ''}`}>
                               {plan.status}
                             </span>
                           </div>
-                          
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                             {plan.content_type && (
-                              <span className={`inline-flex items-center px-1.5 py-0.5 border text-[8px] font-mono font-extrabold uppercase tracking-wider rounded-md ${TYPE_STYLES[plan.content_type] || 'border-[#E2E8F0] text-slate-400'}`}>
+                              <span className={`inline-flex items-center px-2 py-0.5 border text-[10px] font-semibold capitalize rounded-md ${TYPE_STYLES[plan.content_type] || 'border-border text-muted-foreground'}`}>
                                 {plan.content_type}
                               </span>
                             )}
                             {plan.platform && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 border border-[#1D61E7]/20 bg-[#1D61E7]/5 text-[8px] font-mono font-extrabold uppercase tracking-wider rounded-md text-[#1D61E7]">
+                              <span className="inline-flex items-center px-2 py-0.5 border border-[#1D61E7]/20 bg-[#1D61E7]/10 text-[10px] font-semibold capitalize rounded-md text-[#1D61E7] dark:text-[#60a5fa]">
                                 {plan.platform}
                               </span>
                             )}
                           </div>
 
                           {plan.caption && (
-                            <p className="text-[10px] text-[#64748B] mt-2 leading-relaxed bg-[#F8FAFC] p-2.5 border border-[#E2E8F0] rounded-xl whitespace-pre-wrap">
+                            <p className="text-xs text-muted-foreground mt-1 leading-relaxed bg-muted/40 p-2.5 border border-border rounded-[10px] whitespace-pre-wrap">
                               {plan.caption}
                             </p>
                           )}
 
                           {plan.sound && (
-                            <p className="text-[9px] text-[#64748B] font-mono flex items-center gap-1">
+                            <p className="text-[11px] text-muted-foreground flex items-center gap-1">
                               <span>🎵</span> <span className="truncate">{plan.sound}</span>
                             </p>
                           )}
 
                           {plan.media_urls && plan.media_urls.length > 0 && (
-                            <div className="flex gap-1.5 overflow-x-auto mt-2 py-1">
+                            <div className="flex gap-1.5 overflow-x-auto mt-1 py-1">
                               {plan.media_urls.map((url: string, index: number) => {
                                 const isVideo = url.toLowerCase().endsWith('.mp4') || url.includes('/video/');
                                 return (
-                                  <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="size-12 shrink-0 rounded-lg overflow-hidden border border-[#E2E8F0] bg-slate-900 flex items-center justify-center relative hover:opacity-85 transition-opacity">
+                                  <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="size-12 shrink-0 rounded-lg overflow-hidden border border-border bg-slate-900 flex items-center justify-center relative hover:opacity-85 transition-opacity">
                                     {isVideo ? (
-                                      <span className="text-[8px] text-white font-mono font-bold">VIDEO</span>
+                                      <span className="text-[9px] text-white font-bold">VIDEO</span>
                                     ) : (
                                       <img src={url} alt="" className="size-full object-cover" />
                                     )}
@@ -488,7 +488,7 @@ export default function ClientPortalCalendarPage() {
                               href={plan.drive_link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest font-mono text-[#1D61E7] hover:text-[#1553c7] mt-1 w-fit transition-colors"
+                              className="flex items-center gap-1 text-xs font-semibold text-[#1D61E7] dark:text-[#60a5fa] hover:underline mt-1 w-fit transition-colors"
                             >
                               <ExternalLink className="size-3" /> {t('portal.viewAsset')}
                             </a>
@@ -497,7 +497,7 @@ export default function ClientPortalCalendarPage() {
                       ))}
                   </div>
                 ) : (
-                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider font-mono py-2 text-start italic">
+                  <p className="text-xs text-muted-foreground py-2 text-start italic">
                     {t('portal.noPubs')}
                   </p>
                 )}

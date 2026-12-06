@@ -57,22 +57,21 @@ export default function MySalaryPage() {
   const netSalary = Math.max(0, baseSalary + bonusTotal - totalDeductions);
 
   return (
-    <div className="container mx-auto p-4 sm:p-6 max-w-6xl space-y-6 text-start">
+    <div className="page-container fade-in space-y-6 text-start">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Wallet className="size-7 text-primary" />
+      <div className="page-header mb-0 pb-4 border-b border-border flex-wrap">
+        <div className="page-header-left">
+          <h1 className="page-header-title">
             {t('mySalary.title')}
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="page-header-subtitle">
             {t('mySalary.subtitle')}
           </p>
         </div>
 
         {/* Month Filter Picker */}
-        <div className="flex items-center gap-2 bg-card p-1.5 rounded-xl border border-border shadow-xs w-full sm:w-auto">
-          <CalendarIcon className="size-4 text-muted-foreground ml-2 shrink-0" />
+        <div className="flex items-center gap-2 bg-card p-1.5 rounded-[10px] border border-border w-full sm:w-auto">
+          <CalendarIcon className="size-4 text-muted-foreground ms-2 shrink-0" />
           <input
             type="month"
             className="bg-transparent text-sm font-semibold text-foreground focus:outline-none cursor-pointer py-1 px-2 w-full sm:w-40"
@@ -188,30 +187,30 @@ export default function MySalaryPage() {
             </div>
 
             {/* Card 5: Net Payable Salary */}
-            <div className="bg-card border-2 border-primary/40 rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-3 bg-gradient-to-br from-primary/5 to-transparent">
+            <div className="bg-[#0F172A] dark:bg-[#111827] border border-[#0F172A] dark:border-[#1D61E7]/40 rounded-[14px] p-5 shadow-sm flex flex-col justify-between space-y-3 text-white">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                   {t('mySalary.netSalary')}
                 </span>
-                <div className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 ${salary.paid ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'}`}>
+                <div className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold flex items-center gap-1 ${salary.paid ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
                   {salary.paid ? (
                     <>
-                      <CheckCircle2 className="size-3.5" />
+                      <CheckCircle2 className="size-3" />
                       {t('finance.paid')}
                     </>
                   ) : (
                     <>
-                      <Clock className="size-3.5" />
+                      <Clock className="size-3" />
                       {t('finance.unpaid')}
                     </>
                   )}
                 </div>
               </div>
               <div>
-                <div className="text-3xl font-black text-primary">
+                <div className="text-3xl font-bold text-[#FFD200] tabular-nums">
                   {formatCurrency(netSalary, locale)}
                 </div>
-                <span className="text-[11px] text-muted-foreground font-semibold mt-1 block">
+                <span className="text-[11px] text-slate-400 font-medium mt-1 block">
                   {salary.paid && salary.paid_date ? `Paid on ${formatDate(salary.paid_date, locale)}` : 'End of month payout'}
                 </span>
               </div>

@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { FeatureAccessProvider, useFeatureAccess } from '@/lib/featureAccess';
 import FeatureGate from '@/components/FeatureGate';
 import Sidebar from '@/components/Sidebar';
+import DashboardTopbar from '@/components/DashboardTopbar';
 import { Menu, LogOut } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n';
 
@@ -23,22 +24,22 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="app-layout">
       {/* Mobile Topbar */}
-      <header className="mobile-topbar md:hidden flex items-center justify-between px-4 border-b border-border bg-background fixed top-0 left-0 right-0 z-40 h-[68px]">
+      <header className="mobile-topbar md:hidden flex items-center justify-between px-4 border-b border-border bg-card fixed top-0 left-0 right-0 z-40 h-[68px]">
         <button
           onClick={() => setSidebarOpen(true)}
-          className="p-2 -ml-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors relative"
+          className="p-2 -ms-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors relative"
           title={t('nav.openMenu')}
         >
           <Menu className="size-6" />
           {hasUnread && (
-            <span className="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-rose-500 animate-pulse border-2 border-background" />
+            <span className="absolute top-1.5 end-1.5 size-2.5 rounded-full bg-rose-500 animate-pulse border-2 border-card" />
           )}
         </button>
         <div className="flex items-center gap-2">
-          <div className="size-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-base shrink-0">
-            S
+          <div className="size-8 flex items-center justify-center overflow-hidden shrink-0">
+            <img src="/logo.png" alt="Sawaqly Marketing Agency" className="size-full object-contain" />
           </div>
-          <span className="text-sm font-bold text-foreground tracking-tight">{t('common.appName')}</span>
+          <span className="text-sm font-semibold text-foreground tracking-tight">{t('common.appName') || 'Sawaqly'}</span>
         </div>
         <div className="flex items-center gap-2">
           {hasFeature('profile') ? (
@@ -47,11 +48,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 <img
                   src={user.avatar_url}
                   alt={user.name}
-                  className="size-8 rounded-full object-cover shrink-0 border border-border hover:ring-2 hover:ring-primary transition-all"
+                  className="size-8 rounded-lg object-cover shrink-0 border border-border hover:ring-2 hover:ring-[#1D61E7] transition-all"
                   title={`${user.name} (${user.role})`}
                 />
               ) : (
-                <div className="size-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-[11px] font-bold shrink-0 hover:ring-2 hover:ring-primary transition-all" title={`${user?.name} (${user?.role})`}>
+                <div className="size-8 rounded-lg bg-[#0F172A] text-[#FFD200] flex items-center justify-center text-[11px] font-semibold shrink-0 hover:ring-2 hover:ring-[#1D61E7] transition-all" title={`${user?.name} (${user?.role})`}>
                   {user?.name ? getInitials(user.name) : '?'}
                 </div>
               )}
@@ -61,21 +62,21 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               <img
                 src={user.avatar_url}
                 alt={user.name}
-                className="size-8 rounded-full object-cover shrink-0 border border-border"
+                className="size-8 rounded-lg object-cover shrink-0 border border-border"
                 title={`${user.name} (${user.role})`}
               />
             ) : (
-              <div className="size-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-[11px] font-bold shrink-0" title={`${user?.name} (${user?.role})`}>
+              <div className="size-8 rounded-lg bg-[#0F172A] text-[#FFD200] flex items-center justify-center text-[11px] font-semibold shrink-0" title={`${user?.name} (${user?.role})`}>
                 {user?.name ? getInitials(user.name) : '?'}
               </div>
             )
           )}
           <button
             onClick={logout}
-            className="p-2 -mr-2 text-muted-foreground hover:text-rose-500 hover:bg-rose-50 rounded-md transition-colors"
+            className="p-2 -me-2 text-muted-foreground hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors"
             title={t('common.signOut')}
           >
-            <LogOut className="size-5" />
+            <LogOut className="size-5 rtl:rotate-180" />
           </button>
         </div>
       </header>
@@ -93,8 +94,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         onClose={() => setSidebarOpen(false)}
         onUnreadChange={setHasUnread}
       />
-      <main className="main-content">
-        <FeatureGate>{children}</FeatureGate>
+      <main className="main-content flex flex-col">
+        <DashboardTopbar hasUnread={hasUnread} />
+        <div className="flex-1 min-w-0">
+          <FeatureGate>{children}</FeatureGate>
+        </div>
       </main>
     </div>
   );

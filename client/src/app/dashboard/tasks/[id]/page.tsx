@@ -393,11 +393,19 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="page-container fade-in">
-      {/* Redesigned Header: Back button & Action dropdown */}
-      <div className="flex items-center justify-between border-b pb-4 mb-6 flex-wrap gap-4">
-        <Button variant="outline" size="sm" className="gap-1.5 font-bold" onClick={() => router.back()}>
-          <ArrowLeft className="size-4" /> {t('common.back') || 'Back'}
-        </Button>
+      {/* Header: Back button, pills & Action dropdown */}
+      <div className="flex items-center justify-between border-b border-border pb-4 mb-6 flex-wrap gap-4">
+        <div className="flex items-center gap-3 flex-wrap">
+          <Button variant="outline" size="sm" className="gap-1.5 font-semibold" onClick={() => router.back()}>
+            <ArrowLeft className="size-4 rtl:rotate-180" /> {t('common.back') || 'Back'}
+          </Button>
+          {task.client && (
+            <Badge variant="outline" className="bg-muted/60 text-foreground border-border font-semibold text-xs py-1 px-2.5">
+              {task.client.name}
+            </Badge>
+          )}
+          <PriorityBadge priority={task.priority} />
+        </div>
 
         {/* Action dropdown for Admin tasks */}
         {canAdminister && (
@@ -405,19 +413,19 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
-                  <Button variant="outline" size="sm" className="font-bold text-xs gap-1">
-                    ⚙️ {t('common.actions') || 'Actions'} <ChevronDown className="size-3.5" />
+                  <Button variant="outline" size="sm" className="font-semibold text-xs gap-1.5">
+                    {t('common.actions') || 'Actions'} <ChevronDown className="size-3.5" />
                   </Button>
                 }
               />
               <DropdownMenuContent align="end">
                 {user?.role !== 'moderation' && (
                   <DropdownMenuItem onClick={() => handleToggleArchive(!task.is_archived)} disabled={statusUpdating}>
-                    🗄️ {task.is_archived ? t('taskDetail.unarchiveTask') : t('taskDetail.archiveTask')}
+                    {task.is_archived ? t('taskDetail.unarchiveTask') : t('taskDetail.archiveTask')}
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onClick={() => router.push(`/dashboard/tasks/${id}/edit`)}>
-                  <Pencil className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0 text-muted-foreground" />
+                  <Pencil className="size-3.5 me-2 text-muted-foreground" />
                   {t('common.edit')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -425,7 +433,7 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
                   className="text-rose-600 focus:text-rose-600 focus:bg-rose-50 dark:focus:bg-rose-955/20"
                   onClick={handleDelete}
                 >
-                  <Trash2 className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0" />
+                  <Trash2 className="size-3.5 me-2" />
                   {t('common.delete')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -438,41 +446,48 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Left Column (2/3 width on desktop): Main Workspace */}
         <div className="lg:col-span-2 flex flex-col gap-6">
-          
+
           {/* Archived Banner Notification */}
           {task.is_archived && (
-            <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-amber-800 text-sm font-semibold flex items-center gap-2 text-start">
-              🗄️ {t('taskDetail.archivedBadge')}
+            <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-[12px] p-4 text-amber-800 dark:text-amber-300 text-sm font-semibold flex items-center gap-2 text-start">
+              {t('taskDetail.archivedBadge')}
             </div>
           )}
 
           {/* Task Title, Labels & Description Card */}
           <Card className="overflow-hidden">
             <CardContent className="p-6 flex flex-col gap-5 text-start">
-              
-              {/* Title */}
-              <h1 className="text-xl md:text-2xl font-black text-foreground leading-snug">
-                {task.title}
-              </h1>
+
+              {/* Title + Metadata badges */}
+              <div className="flex flex-col gap-2">
+                {task.content_type && (
+                  <Badge variant="outline" className="bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/50 uppercase text-[10px] font-semibold w-fit">
+                    {t('contentType.' + task.content_type.toLowerCase()) || task.content_type}
+                  </Badge>
+                )}
+                <h1 className="text-xl md:text-2xl font-bold tracking-tight text-foreground leading-snug">
+                  {task.title}
+                </h1>
+              </div>
 
               <Separator />
 
               {/* Description */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{t('taskDetail.description') || 'Description'}</h3>
+                  <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t('taskDetail.description') || 'Description'}</h3>
                   {task.description && (
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={handleCopyDescription}
-                      className="h-7 px-2.5 text-xs font-semibold gap-1.5 border-border/80 text-muted-foreground hover:text-foreground transition-all shadow-2xs"
+                      className="h-7 px-2.5 text-xs font-medium gap-1.5"
                       title={t('taskDetail.copyDescription') || 'Copy Description'}
                     >
                       {copiedDescription ? (
                         <>
                           <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">{t('taskDetail.copied') || 'Copied!'}</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{t('taskDetail.copied') || 'Copied!'}</span>
                         </>
                       ) : (
                         <>
@@ -491,34 +506,38 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
               </div>
 
               {(task.drive_link || task.content_description || (task.attachments && task.attachments.length > 0)) && (
-                <div className="border-t pt-4 mt-1 flex flex-col gap-4">
-                  <h3 className="text-xs font-bold text-[#1D61E7] uppercase tracking-wider flex items-center gap-1.5">
-                    🎬 {t('taskDetail.contentDetailsAssets') || 'Content Details & Assets'}
+                <div className="border-t border-border pt-4 mt-1 flex flex-col gap-4">
+                  <h3 className="text-xs font-bold text-[#1D61E7] dark:text-[#60a5fa] uppercase tracking-wider flex items-center gap-1.5">
+                    {t('taskDetail.contentDetailsAssets') || 'Content Details & Assets'}
                   </h3>
 
                   {/* Resource & Drive Links */}
                   {task.drive_link && (() => {
                     const links = task.drive_link.split(/[\n,\s]+/).map(l => l.trim()).filter(l => l.length > 0);
                     return (
-                      <div className="flex flex-col gap-1.5 text-xs text-start">
-                        <span className="font-bold text-muted-foreground uppercase tracking-wide">
-                          🔗 {locale === 'ar' ? 'الروابط المرفقة' : 'Resource Links'} ({links.length})
-                        </span>
+                      <div className="flex flex-col gap-2 text-xs text-start">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[11px]">
+                            {locale === 'ar' ? 'الروابط المرفقة' : 'Resource Links'}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground tabular-nums">{links.length}</span>
+                        </div>
                         <div className="flex flex-col gap-2">
                           {links.map((link, idx) => (
-                            <div key={idx} className="flex items-center gap-3 bg-[#1D61E7]/5 border border-border/60 p-2.5 rounded-lg flex-wrap min-w-0">
+                            <div key={idx} className="flex items-center justify-between gap-3 bg-muted/40 hover:bg-muted/70 border border-border p-3 rounded-[10px] min-w-0 transition-colors">
                               <a
                                 href={link.startsWith('http') ? link : `https://${link}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-[#1D61E7] hover:underline font-semibold break-all text-xs flex-1 min-w-0 text-start"
+                                className="text-foreground hover:text-[#1D61E7] font-medium truncate text-xs flex-1 min-w-0 text-start"
                               >
                                 {link}
                               </a>
                               <a href={link.startsWith('http') ? link : `https://${link}`} target="_blank" rel="noopener noreferrer" className="shrink-0">
-                                <Button size="sm" className="h-7 px-3 text-xs bg-[#1D61E7] hover:bg-[#1553c7] text-white font-bold gap-1 rounded">
-                                  {t('common.open') || 'Open'} ↗
-                                </Button>
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D61E7] hover:underline">
+                                  {t('common.open') || 'Open'}
+                                  <ExternalLink className="size-3" />
+                                </span>
                               </a>
                             </div>
                           ))}
@@ -566,7 +585,7 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
                                     </div>
                                   )}
                                   <div className="flex-1 min-w-0 text-start">
-                                    <div className="text-xs font-bold truncate group-hover:text-indigo-600 transition-colors leading-tight">{att.filename}</div>
+                                    <div className="text-xs font-bold truncate group-hover:text-[#1D61E7] transition-colors leading-tight">{att.filename}</div>
                                     <div className="text-[9px] text-muted-foreground mt-0.5">
                                       {(() => {
                                         if (!att.size || isNaN(Number(att.size)) || Number(att.size) <= 0) return 'File';
@@ -814,7 +833,7 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
                           onClick={handleAddLinkInput}
                           variant="outline"
                           size="sm"
-                          className="w-fit text-xs font-semibold gap-1.5 border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/20 mt-1"
+                          className="w-fit text-xs font-semibold gap-1.5 border-dashed border-[#1D61E7]/40 text-[#1D61E7] hover:bg-[#1D61E7]/5 mt-1"
                         >
                           {locale === 'ar' ? 'إضافة رابط آخر' : 'Add another link'}
                         </Button>
@@ -919,62 +938,83 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
 
                     return (
                       <div key={a.id} className={cn("flex flex-col gap-3", index > 0 && "pt-4")}>
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div className="flex items-center gap-2">
-                            <Avatar className="size-8 shrink-0">
-                              <AvatarFallback className="bg-primary text-primary-foreground text-[10px] font-bold">
-                                {a.user ? getInitials(a.user.name) : '?'}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div>
-                              <div className="text-xs font-bold flex items-center gap-1.5">
-                                {a.user?.name}
-                                {a.timer_started_at && (
-                                  <span className="flex items-center gap-0.5 text-[8px] text-emerald-600 font-bold bg-emerald-50 border border-emerald-100 px-1 rounded-full animate-pulse select-none">
-                                    <span className="size-1 rounded-full bg-emerald-500 shrink-0" />
-                                    {t('taskDetail.timerRunning')}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1.5 uppercase mt-0.5 flex-wrap">
-                                <span>{a.user?.role}</span>
-                                <span>·</span>
-                                {(() => {
-                                  const assigneeSec = getAssigneeTime(a);
-                                  const estimatedSec = (task.estimated_time_minutes || 0) * 60;
-                                  const isAssigneeOvertime = estimatedSec > 0 && assigneeSec > estimatedSec;
-
-                                  if (estimatedSec > 0) {
-                                    return (
-                                      <span className={isAssigneeOvertime ? "text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1" : "text-primary font-medium"}>
-                                        <span>⏱️ {formatDuration(assigneeSec)} / {formatDuration(estimatedSec)}</span>
-                                        {isAssigneeOvertime && (
-                                          <span className="text-[9px] bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 px-1 py-0.2 rounded font-extrabold normal-case">
-                                            ⚠️ {t('taskDetail.overtimeExceeded')}
-                                          </span>
-                                        )}
-                                      </span>
-                                    );
-                                  }
-                                  return <span className="text-primary font-medium">⏱️ {formatDuration(assigneeSec)}</span>;
-                                })()}
+                        <div className="flex flex-col gap-3 rounded-[12px] border border-border bg-muted/30 p-4">
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <Avatar className="size-8 shrink-0">
+                                <AvatarFallback className="bg-[#0F172A] dark:bg-[#1D61E7] text-white text-[10px] font-bold">
+                                  {a.user ? getInitials(a.user.name) : '?'}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div>
+                                <div className="text-xs font-bold flex items-center gap-1.5 text-foreground">
+                                  {a.user?.name}
+                                  {a.timer_started_at && (
+                                    <span className="flex items-center gap-0.5 text-[9px] text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 px-1.5 py-0.5 rounded-full animate-pulse select-none">
+                                      <span className="size-1 rounded-full bg-emerald-500 shrink-0" />
+                                      {t('taskDetail.timerRunning')}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  <span className="capitalize">{a.user?.role}</span>
+                                  {a.submitted_at && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="tabular-nums">{formatServerTimestamp(a.submitted_at, locale)}</span>
+                                    </>
+                                  )}
+                                </div>
                               </div>
                             </div>
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                              {(a.status === 'submitted' || a.status === 'completed') && a.submitted_at && (
+                                isAssigneeSubmittedLate(task.due_date, a.submitted_at) ? (
+                                  <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 px-2 py-0.5 rounded-full">
+                                    {locale === 'ar' ? 'تسليم متأخر' : 'Late'}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 px-2 py-0.5 rounded-full">
+                                    {locale === 'ar' ? 'في الموعد' : 'On-Time'}
+                                  </span>
+                                )
+                              )}
+                              <StatusBadge status={a.status} />
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                            <StatusBadge status={a.status} />
-                            {(a.status === 'submitted' || a.status === 'completed') && a.submitted_at && (
-                              isAssigneeSubmittedLate(task.due_date, a.submitted_at) ? (
-                                <span className="text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                                  ⚠️ {locale === 'ar' ? 'تُسلّم بعد الموعد' : 'Submitted Late'}
-                                </span>
-                              ) : (
-                                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                                  ✨ {a.status === 'submitted' ? (locale === 'ar' ? 'في انتظار المراجعة (في الموعد)' : 'Submitted On Time (Pending Review)') : (locale === 'ar' ? 'تم التسليم في الموعد' : 'Submitted On Time')}
-                                </span>
-                              )
-                            )}
-                          </div>
+
+                          {(() => {
+                            const assigneeSec = getAssigneeTime(a);
+                            const estimatedSec = (task.estimated_time_minutes || 0) * 60;
+                            const isAssigneeOvertime = estimatedSec > 0 && assigneeSec > estimatedSec;
+                            const pct = estimatedSec > 0 ? Math.min(100, Math.round((assigneeSec / estimatedSec) * 100)) : 0;
+
+                            return (
+                              <div className="rounded-[10px] border border-border bg-card px-3 py-2 flex flex-col gap-1.5">
+                                <div className="flex items-center justify-between text-[11px] gap-2 tabular-nums">
+                                  <span className="text-muted-foreground font-medium">
+                                    Tracked: <strong className="text-foreground">{formatDuration(assigneeSec)}</strong>
+                                    {estimatedSec > 0 && (
+                                      <> / Est: <strong>{formatDuration(estimatedSec)}</strong></>
+                                    )}
+                                  </span>
+                                  {estimatedSec > 0 && (
+                                    <span className={cn("font-bold", isAssigneeOvertime ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground")}>
+                                      {pct}% {locale === 'ar' ? 'من الوقت' : 'of budget'}
+                                    </span>
+                                  )}
+                                </div>
+                                {estimatedSec > 0 && (
+                                  <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                                    <div
+                                      className={cn("h-full rounded-full transition-all", isAssigneeOvertime ? "bg-rose-500" : "bg-[#1D61E7]")}
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {/* Submission details */}
@@ -1138,34 +1178,44 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
                                 </div>
                               </div>
                             ) : isApproving ? (
-                              <div className="flex flex-col gap-3.5 w-full mt-1 bg-green-50/30 dark:bg-green-955/10 border border-green-100 dark:border-green-900/30 rounded-xl p-3.5 ml-0">
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              <div className="flex flex-col gap-3.5 w-full mt-1 bg-emerald-50/40 dark:bg-emerald-955/15 border border-emerald-200 dark:border-emerald-900/40 rounded-[12px] p-4 ms-0">
+                                <div className="flex flex-col gap-3">
                                   <div className="flex flex-col gap-1.5">
-                                    <Label htmlFor={`rating-${a.user_id}`} className="text-xs font-bold text-green-700">
-                                      ⭐ {t('taskDetail.chooseRating')}
+                                    <Label className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                                      {t('taskDetail.chooseRating')} (1–10)
                                     </Label>
-                                    <select
-                                      id={`rating-${a.user_id}`}
-                                      className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                                      value={approvalRating[a.user_id] || 10}
-                                      onChange={e => setApprovalRating(prev => ({ ...prev, [a.user_id]: Number(e.target.value) }))}
-                                    >
-                                      {[...Array(10)].map((_, i) => (
-                                        <option key={10 - i} value={10 - i}>{10 - i} / 10</option>
-                                      ))}
-                                    </select>
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => {
+                                        const selected = (approvalRating[a.user_id] || 10) === num;
+                                        return (
+                                          <button
+                                            key={num}
+                                            type="button"
+                                            onClick={() => setApprovalRating(prev => ({ ...prev, [a.user_id]: num }))}
+                                            className={cn(
+                                              "size-7 rounded-md text-xs font-semibold border transition-all tabular-nums",
+                                              selected
+                                                ? "bg-[#0F172A] dark:bg-[#1D61E7] text-white border-[#0F172A] dark:border-[#1D61E7]"
+                                                : "bg-card text-foreground border-border hover:bg-muted"
+                                            )}
+                                          >
+                                            {num}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
                                   </div>
 
-                                  <div className="sm:col-span-2 flex flex-col gap-1.5">
-                                    <Label htmlFor={`approval-feedback-${a.user_id}`} className="text-xs font-bold text-green-700">
-                                      💭 {t('taskDetail.approvalFeedbackLabel') || 'Feedback (Optional)'}
+                                  <div className="flex flex-col gap-1.5">
+                                    <Label htmlFor={`approval-feedback-${a.user_id}`} className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                                      {t('taskDetail.approvalFeedbackLabel') || 'Feedback (Optional)'}
                                     </Label>
                                     <Input
                                       id={`approval-feedback-${a.user_id}`}
                                       placeholder={t('taskDetail.approvalFeedbackPlaceholder')}
                                       value={approvalFeedback[a.user_id] || ''}
                                       onChange={e => setApprovalFeedback(prev => ({ ...prev, [a.user_id]: e.target.value }))}
-                                      className="h-9 text-xs"
+                                      className="h-9 text-xs bg-card"
                                     />
                                   </div>
                                 </div>
@@ -1185,11 +1235,11 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
                                   </Button>
                                   <Button
                                     size="sm"
-                                    className="bg-green-600 hover:bg-green-700 text-white text-xs font-bold h-8 gap-1"
+                                    className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold h-8 gap-1.5"
                                     onClick={() => handleApprove(a.user_id)}
                                     disabled={isSubmitting}
                                   >
-                                    {isSubmitting ? <Loader2 className="size-3.5 animate-spin mr-1" /> : <CheckCircle2 className="size-3.5" />} {t('taskDetail.confirmApproval')}
+                                    {isSubmitting ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />} {t('taskDetail.confirmApproval')}
                                   </Button>
                                 </div>
                               </div>
@@ -1225,9 +1275,9 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
                 {comments.map((comment: Comment) => {
                   const isMe = comment.user?.id === user?.id;
                   return (
-                    <div key={comment.id} className={cn("flex gap-2.5 max-w-[85%]", isMe ? "ml-auto flex-row-reverse" : "mr-auto")}>
+                    <div key={comment.id} className={cn("flex gap-2.5 max-w-[85%]", isMe ? "ms-auto flex-row-reverse" : "me-auto")}>
                       <Avatar className="size-7 shrink-0 mt-0.5">
-                        <AvatarFallback className="bg-[#1D61E7] text-white text-[9px] font-bold">
+                        <AvatarFallback className="bg-[#0F172A] dark:bg-[#1D61E7] text-white text-[9px] font-bold">
                           {comment.user ? getInitials(comment.user.name) : '?'}
                         </AvatarFallback>
                       </Avatar>
@@ -1238,10 +1288,10 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
                           <span className="text-[8px] text-amber-500 font-bold font-mono">({timeUntilExpiry(comment.created_at, t)})</span>
                         </div>
                         <div className={cn(
-                          "text-xs px-3 py-2 rounded-xl leading-relaxed whitespace-pre-wrap shadow-2xs border",
+                          "text-xs px-3.5 py-2.5 rounded-xl leading-relaxed whitespace-pre-wrap border",
                           isMe
-                            ? "bg-[#1D61E7] text-white border-[#1D61E7]/50 rounded-tr-none"
-                            : "bg-muted text-foreground border-border/60 rounded-tl-none"
+                            ? "bg-[#0F172A] dark:bg-[#1D61E7] text-white border-[#0F172A] dark:border-[#1D61E7] rounded-se-none"
+                            : "bg-muted text-foreground border-border rounded-ss-none"
                         )}>
                           {comment.content}
                         </div>
@@ -1291,101 +1341,97 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
         <div className="flex flex-col gap-6">
           
           {/* Consolidated Task Details & Assignments Card */}
-          <Card className="shadow-xs">
-            <div className="bg-muted/30 px-4 py-3 border-b">
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                ⚙️ {t('taskDetail.taskDetails') || 'Task Details'}
+          <Card>
+            <div className="bg-muted/30 px-4 py-3 border-b border-border flex items-center justify-between">
+              <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                {t('taskDetail.taskDetails') || 'Task Details'}
               </CardTitle>
             </div>
-            <CardContent className="p-4 flex flex-col gap-4 text-start text-xs">
-              {/* Due Date */}
-              <div className="flex flex-col gap-1">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">{t('taskDetail.dueDate')}</span>
-                <span className={cn(
-                  "font-semibold flex items-center gap-1.5 text-sm flex-wrap",
-                  isOverdue ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-foreground'
-                )}>
-                  📅 {formatDetailDateTime(task.due_date, t, locale)}
-                  {isOverdue && <span className="text-[8px] bg-rose-50 text-rose-700 border border-rose-200/50 rounded-full px-1.5 py-0.5 animate-pulse uppercase font-extrabold">OVERDUE</span>}
-                </span>
-              </div>
+            <CardContent className="p-4 flex flex-col gap-3.5 text-start text-xs">
+              {isOverdue && (
+                <div className="rounded-[10px] border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-rose-700 dark:text-rose-300 font-semibold text-xs">
+                  {t('common.overdue')} · {formatDetailDateTime(task.due_date, t, locale)}
+                </div>
+              )}
 
-              {/* Created Date (Task creation date under due date) */}
-              <div className="flex flex-col gap-1">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">{t('taskDetail.created') || 'Created Date'}</span>
-                <span className="text-muted-foreground text-xs font-semibold flex items-center gap-1.5">
-                  📅 {formatServerTimestamp(task.created_at, locale)}
-                </span>
-              </div>
-
-              {/* Estimated Time Limit */}
-              {task.estimated_time_minutes && (
-                <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">{t('createTask.estimatedTime')}</span>
-                  <span className="font-semibold text-foreground text-xs flex items-center gap-1.5 tabular-nums">
-                    ⏱️ {formatDuration(task.estimated_time_minutes * 60)}
+              {/* Metadata rows */}
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">{t('taskDetail.dueDate')}</span>
+                  <span className={cn("font-semibold tabular-nums text-end", isOverdue ? "text-rose-600 dark:text-rose-400" : "text-foreground")}>
+                    {formatDetailDateTime(task.due_date, t, locale)}
                   </span>
                 </div>
-              )}
-
-              {/* Priority */}
-              <div className="flex flex-col gap-1">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">{t('taskDetail.priority')}</span>
-                <PriorityBadge priority={task.priority} />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">{t('taskDetail.created') || 'Created Date'}</span>
+                  <span className="text-foreground font-medium tabular-nums text-end">
+                    {formatServerTimestamp(task.created_at, locale)}
+                  </span>
+                </div>
+                {task.estimated_time_minutes && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">{t('createTask.estimatedTime')}</span>
+                    <span className="font-semibold text-foreground tabular-nums text-end">
+                      {formatDuration(task.estimated_time_minutes * 60)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">{t('taskDetail.priority')}</span>
+                  <PriorityBadge priority={task.priority} />
+                </div>
+                {task.content_type && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">{t('taskDetail.contentType') || 'Task Type'}</span>
+                    <Badge variant="outline" className="bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/50 uppercase text-[10px] font-bold">
+                      {t('contentType.' + task.content_type.toLowerCase()) || task.content_type}
+                    </Badge>
+                  </div>
+                )}
               </div>
 
-              {/* Task Type */}
-              {task.content_type && (
-                <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">{t('taskDetail.contentType') || 'Task Type'}</span>
-                  <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 uppercase text-[9px] font-bold w-fit">
-                    📦 {t('contentType.' + task.content_type.toLowerCase()) || task.content_type}
-                  </Badge>
-                </div>
-              )}
-
               {/* Creator ("Created By") & Assigned Members */}
-              <div className="flex flex-col gap-3.5 border-t pt-3.5">
+              <div className="flex flex-col gap-3.5 border-t border-border pt-3.5">
                 {/* Created By */}
-                <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">{t('taskDetail.createdBy') || 'Created By'}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">{t('taskDetail.createdBy') || 'Created By'}</span>
                   {task.creator && (
-                    <div className="flex items-center gap-2 mt-0.5">
+                    <div className="flex items-center gap-2">
                       <Avatar className="size-6 shrink-0">
-                        <AvatarFallback className="bg-[#1D61E7]/10 text-[#1D61E7] text-[8px] font-black">
+                        <AvatarFallback className="bg-[#1D61E7]/10 text-[#1D61E7] text-[9px] font-bold">
                           {getInitials(task.creator.name)}
                         </AvatarFallback>
                       </Avatar>
-                      <span className="font-semibold text-xs text-foreground/80">{task.creator.name}</span>
+                      <span className="font-semibold text-xs text-foreground">{task.creator.name}</span>
                     </div>
                   )}
                 </div>
 
                 {/* Assigned Members (Under "created by") */}
-                <div className="flex flex-col gap-2 mt-1">
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                    👥 {t('taskDetail.assignedToCount', { count: totalAssignees }) || 'Assigned Members'}
+                <div className="flex flex-col gap-2">
+                  <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                    {t('taskDetail.assignedToCount', { count: totalAssignees }) || 'Assigned Members'}
                   </span>
                   {assignees.length > 0 ? (
-                    <div className="flex flex-col gap-2.5">
+                    <div className="flex flex-col gap-2">
                       {assignees.map(a => (
-                        <div key={a.id} className="flex items-center justify-between gap-2.5">
+                        <div key={a.id} className="flex items-center justify-between gap-2.5 rounded-[10px] border border-border bg-muted/30 px-2.5 py-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <Avatar className="size-6 shrink-0">
-                              <AvatarFallback className="bg-[#1D61E7] text-white text-[8px] font-bold">
+                            <Avatar className="size-7 shrink-0">
+                              <AvatarFallback className="bg-[#0F172A] dark:bg-[#1D61E7] text-white text-[9px] font-bold">
                                 {a.user ? getInitials(a.user.name) : '?'}
                               </AvatarFallback>
                             </Avatar>
                             <div className="flex flex-col min-w-0">
-                              <span className="text-xs font-bold truncate text-foreground/90">{a.user?.name}</span>
+                              <span className="text-xs font-semibold truncate text-foreground">{a.user?.name}</span>
                               {a.total_time_spent > 0 || a.timer_started_at ? (
-                                <span className="text-[9px] text-[#1D61E7] font-bold flex items-center gap-0.5 mt-0.5">
-                                  ⏱️ {formatDuration(getAssigneeTime(a))}
+                                <span className="text-[10px] text-[#1D61E7] dark:text-[#60a5fa] font-semibold tabular-nums">
+                                  {formatDuration(getAssigneeTime(a))}
                                 </span>
                               ) : null}
                             </div>
                           </div>
-                          <div className="shrink-0 scale-90 origin-right">
+                          <div className="shrink-0 scale-90 origin-end">
                             <StatusBadge status={a.status} />
                           </div>
                         </div>

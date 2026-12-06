@@ -20,13 +20,13 @@ import {
 
 export default function NotesWorkspace() {
   const { t, locale } = useLanguage();
-  
+
   // State
   const [notes, setNotes] = useState<PersonalNote[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'text' | 'todo'>('all');
-  
+
   // Editor Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<PersonalNote | null>(null);
@@ -69,22 +69,22 @@ export default function NotesWorkspace() {
   const handleCreateNote = async (type: 'text' | 'todo') => {
     try {
       setLoading(true);
-      const title = type === 'text' 
-        ? (locale === 'ar' ? 'ملاحظة جديدة' : 'New Note') 
+      const title = type === 'text'
+        ? (locale === 'ar' ? 'ملاحظة جديدة' : 'New Note')
         : (locale === 'ar' ? 'قائمة مهام جديدة' : 'New Checklist');
-      
+
       const response = await notesApi.create({
         title,
         type,
         content: '',
         todo_items: [],
       });
-      
+
       if (response.note) {
         // Refresh the list
         const data = await notesApi.list();
         setNotes(data.notes || []);
-        
+
         // Immediately open the newly created note in the editor modal
         handleOpenEdit(response.note);
       }
@@ -130,7 +130,7 @@ export default function NotesWorkspace() {
   const handleDeleteNote = async (e: React.MouseEvent, noteId: string) => {
     e.stopPropagation(); // Prevent opening the edit modal
     if (!confirm(locale === 'ar' ? 'هل أنت متأكد من حذف هذه الملاحظة؟' : 'Are you sure you want to delete this note?')) return;
-    
+
     try {
       setLoading(true);
       await notesApi.delete(noteId);
@@ -156,7 +156,7 @@ export default function NotesWorkspace() {
 
   // Toggle todo item in local editor state
   const handleToggleTodo = (todoId: string) => {
-    setEditorTodos(prev => prev.map(todo => 
+    setEditorTodos(prev => prev.map(todo =>
       todo.id === todoId ? { ...todo, completed: !todo.completed } : todo
     ));
   };
@@ -170,7 +170,7 @@ export default function NotesWorkspace() {
   const filteredNotes = notes.filter(note => {
     const matchesSearch = note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       note.content.toLowerCase().includes(searchQuery.toLowerCase());
-    
+
     if (filterType === 'text') return matchesSearch && note.type === 'text';
     if (filterType === 'todo') return matchesSearch && note.type === 'todo';
     return matchesSearch;
@@ -179,47 +179,46 @@ export default function NotesWorkspace() {
   return (
     <div className="page-container fade-in flex flex-col gap-6 w-full min-h-[70vh] text-start font-sans">
       {/* Header Info */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
-            <ClipboardList className="size-5 text-indigo-500" />
-            <span>{locale === 'ar' ? 'مفكرتي الشخصية' : 'Personal Notepad'}</span>
-          </h2>
-          <p className="text-xs text-muted-foreground mt-1">
-            {locale === 'ar' 
-              ? 'ملاحظاتك وقوائم مهامك الخاصة بك فقط، لن يراها أحد غيرك' 
-              : 'Your private notepad and checklist task tracker. Only visible to you.'}
+      <div className="page-header mb-0 flex-wrap">
+        <div className="page-header-left">
+          <h1 className="page-header-title">
+            {locale === 'ar' ? 'مفكرتي الشخصية' : 'Personal Notes & Checklists'}
+          </h1>
+          <p className="page-header-subtitle">
+            {locale === 'ar'
+              ? 'ملاحظاتك وقوائم مهامك الخاصة بك فقط، لن يراها أحد غيرك'
+              : 'Organize meeting agendas, campaign checklists, and personal workspace notes.'}
           </p>
         </div>
 
         {/* Action Buttons */}
         <div className="flex gap-2">
-          <Button onClick={() => handleCreateNote('text')} size="sm" className="text-xs gap-1.5 py-4 cursor-pointer">
+          <Button onClick={() => handleCreateNote('todo')} variant="outline" className="text-xs gap-1.5 cursor-pointer">
+            <CheckSquare className="size-4 text-[#1D61E7]" />
+            <span>{locale === 'ar' ? 'قائمة مهام' : 'Checklist'}</span>
+          </Button>
+          <Button onClick={() => handleCreateNote('text')} className="text-xs gap-1.5 cursor-pointer">
             <Plus className="size-4" />
             <span>{locale === 'ar' ? 'ملاحظة جديدة' : 'New Note'}</span>
-          </Button>
-          <Button onClick={() => handleCreateNote('todo')} size="sm" variant="outline" className="text-xs gap-1.5 py-4 border-dashed border-indigo-200 hover:border-indigo-400 cursor-pointer">
-            <CheckSquare className="size-4 text-indigo-500" />
-            <span>{locale === 'ar' ? 'قائمة مهام' : 'Checklist'}</span>
           </Button>
         </div>
       </div>
 
       {/* Toolbar / Search & Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between p-4 border rounded-xl bg-card/60 backdrop-blur-md shadow-xs">
+      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between p-3.5 border border-border rounded-[14px] bg-card">
         <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
+          <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <input
             type="text"
             placeholder={locale === 'ar' ? 'بحث في الملاحظات...' : 'Search notes...'}
-            className="w-full bg-muted/40 text-xs py-2 pl-9 pr-4 rounded-xl border border-border focus:outline-hidden focus:ring-1 focus:ring-primary font-medium"
+            className="w-full bg-background text-xs py-2 ps-9 pe-4 rounded-[10px] border border-border focus:outline-hidden focus:ring-1 focus:ring-[#1D61E7] font-medium"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
           />
         </div>
 
         {/* Type filter toggles */}
-        <div className="flex bg-muted/30 p-0.5 rounded-lg border border-border/40 shrink-0 select-none">
+        <div className="flex bg-muted/50 p-1 rounded-[10px] border border-border shrink-0 select-none gap-1">
           {[
             { id: 'all', label: locale === 'ar' ? 'الكل' : 'All' },
             { id: 'text', label: locale === 'ar' ? 'ملاحظات' : 'Notes' },
@@ -228,11 +227,10 @@ export default function NotesWorkspace() {
             <button
               key={opt.id}
               onClick={() => setFilterType(opt.id as any)}
-              className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
-                filterType === opt.id 
-                  ? 'bg-background text-foreground shadow-xs' 
+              className={`px-3.5 py-1 text-xs font-semibold rounded-[7px] transition-all cursor-pointer ${filterType === opt.id
+                  ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
                   : 'text-muted-foreground hover:text-foreground'
-              }`}
+                }`}
             >
               {opt.label}
             </button>
@@ -251,8 +249,8 @@ export default function NotesWorkspace() {
           <ClipboardList className="size-12 stroke-[1.2] text-muted-foreground/50 mb-2" />
           <h3 className="text-sm font-bold text-foreground">{locale === 'ar' ? 'لا توجد ملاحظات' : 'No Notes Found'}</h3>
           <p className="text-xs text-muted-foreground max-w-sm">
-            {locale === 'ar' 
-              ? 'ابدأ بإنشاء أول ملاحظة أو قائمة مهام خاصة بك للبدء في تنظيم أفكارك.' 
+            {locale === 'ar'
+              ? 'ابدأ بإنشاء أول ملاحظة أو قائمة مهام خاصة بك للبدء في تنظيم أفكارك.'
               : 'Start by creating your first note or checklist task tracker to organize your thoughts.'}
           </p>
         </div>
@@ -263,12 +261,12 @@ export default function NotesWorkspace() {
             const itemsCount = note.todo_items?.length || 0;
             const completedCount = note.todo_items?.filter(t => t.completed).length || 0;
             const progress = itemsCount > 0 ? Math.round((completedCount / itemsCount) * 100) : 0;
-            
+
             // Preview list for checklist
             const previewTodos = note.todo_items?.slice(0, 3) || [];
-            
+
             return (
-              <Card 
+              <Card
                 key={note.id}
                 onClick={() => handleOpenEdit(note)}
                 className="hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer border border-border bg-card flex flex-col justify-between group overflow-hidden"
@@ -278,7 +276,7 @@ export default function NotesWorkspace() {
                   <div className="flex items-start justify-between gap-3 min-w-0">
                     <div className="flex items-center gap-2 min-w-0">
                       {isTodo ? (
-                        <CheckSquare className="size-4 text-indigo-500 shrink-0" />
+                        <CheckSquare className="size-4 text-[#1D61E7] shrink-0" />
                       ) : (
                         <FileText className="size-4 text-primary shrink-0" />
                       )}
@@ -305,14 +303,14 @@ export default function NotesWorkspace() {
                           <div className="flex flex-col gap-1">
                             {previewTodos.map(todo => (
                               <div key={todo.id} className="flex items-center gap-2 min-w-0">
-                                <span className={`size-1.5 rounded-full shrink-0 ${todo.completed ? 'bg-muted-foreground/40' : 'bg-indigo-500'}`} />
-                                <span className={`truncate text-start ${todo.completed ? 'line-through opacity-50' : 'font-medium text-slate-700 dark:text-slate-300'}`}>
+                                <span className={`size-1.5 rounded-full shrink-0 ${todo.completed ? 'bg-muted-foreground/40' : 'bg-[#1D61E7]'}`} />
+                                <span className={`truncate text-start ${todo.completed ? 'line-through opacity-50' : 'font-medium text-foreground/85'}`}>
                                   {todo.text}
                                 </span>
                               </div>
                             ))}
                             {itemsCount > 3 && (
-                              <span className="text-[10px] font-semibold text-indigo-500/80 mt-0.5">
+                              <span className="text-[10px] font-semibold text-[#1D61E7]/85 mt-0.5">
                                 +{itemsCount - 3} {locale === 'ar' ? 'مهام إضافية' : 'more items'}
                               </span>
                             )}
@@ -337,7 +335,7 @@ export default function NotesWorkspace() {
                     </span>
 
                     {isTodo && itemsCount > 0 && (
-                      <span className="text-indigo-600 bg-indigo-50 dark:bg-indigo-950/20 dark:text-indigo-400 px-1.5 py-0.5 rounded">
+                      <span className="text-[#1D61E7] bg-[#e8f0fe] dark:bg-[#1D61E7]/20 dark:text-[#60A5FA] px-1.5 py-0.5 rounded">
                         {completedCount}/{itemsCount} ({progress}%)
                       </span>
                     )}
@@ -409,7 +407,7 @@ export default function NotesWorkspace() {
                       </div>
                       <div className="w-full bg-muted/60 h-1.5 rounded-full overflow-hidden">
                         <div
-                          className="bg-indigo-500 h-full rounded-full transition-all duration-300"
+                          className="bg-[#1D61E7] h-full rounded-full transition-all duration-300"
                           style={{ width: `${Math.round((editorTodos.filter(t => t.completed).length / editorTodos.length) * 100)}%` }}
                         />
                       </div>
@@ -453,16 +451,15 @@ export default function NotesWorkspace() {
                             <input
                               type="checkbox"
                               checked={todo.completed}
-                              onChange={() => {}} // handled by click on outer div
-                              className="size-4 text-indigo-600 rounded-sm border-border focus:ring-indigo-500 cursor-pointer pointer-events-none"
+                              onChange={() => { }} // handled by click on outer div
+                              className="size-4 text-[#1D61E7] accent-[#1D61E7] rounded-sm border-border focus:ring-[#1D61E7] cursor-pointer pointer-events-none"
                             />
-                            <span className={`text-xs font-medium font-sans leading-none select-none transition-all text-start ${
-                              todo.completed ? 'line-through text-muted-foreground opacity-55' : 'text-slate-700 dark:text-slate-300 font-semibold'
-                            }`}>
+                            <span className={`text-xs font-medium font-sans leading-none select-none transition-all text-start ${todo.completed ? 'line-through text-muted-foreground opacity-55' : 'text-slate-700 dark:text-slate-300 font-semibold'
+                              }`}>
                               {todo.text}
                             </span>
                           </div>
-                          
+
                           <Button
                             type="button"
                             variant="ghost"
@@ -483,9 +480,9 @@ export default function NotesWorkspace() {
 
             {/* Modal Footer Controls */}
             <div className="flex gap-3 justify-end pt-3 border-t mt-2 shrink-0 font-sans">
-              <Button 
-                type="button" 
-                variant="outline" 
+              <Button
+                type="button"
+                variant="outline"
                 onClick={() => {
                   setIsModalOpen(false);
                   setEditingNote(null);

@@ -354,7 +354,7 @@ export default function DailyReportsView() {
                           className="size-11 rounded-xl object-cover border border-border/80 shrink-0"
                         />
                       ) : (
-                        <div className="size-11 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-extrabold text-sm shrink-0">
+                        <div className="size-11 rounded-[11px] bg-[#1D61E7]/10 text-[#1D61E7] border border-[#1D61E7]/20 flex items-center justify-center font-bold text-sm shrink-0">
                           {getInitials(client.name)}
                         </div>
                       )}
@@ -371,7 +371,7 @@ export default function DailyReportsView() {
                         {/* Phone Number placed right under company */}
                         {client.phone && (
                           <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">
-                            <Phone className="size-3.5 shrink-0 text-indigo-500/80" />
+                            <Phone className="size-3.5 shrink-0 text-[#1D61E7]" />
                             <a
                               href={`tel:${client.phone}`}
                               className="hover:text-foreground font-mono transition-colors truncate"

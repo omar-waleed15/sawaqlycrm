@@ -284,7 +284,7 @@ export default function CreateTaskModal({ isOpen, onClose, onSuccess, defaultCli
             <button
               type="button"
               onClick={() => setLinkInputs(prev => [...prev, ''])}
-              className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
+              className="text-xs font-bold text-[#1D61E7] hover:text-[#1650C4] dark:text-[#60A5FA] flex items-center gap-1"
             >
               + {locale === 'ar' ? 'إضافة رابط آخر' : 'Add Another Link'}
             </button>
@@ -333,7 +333,7 @@ export default function CreateTaskModal({ isOpen, onClose, onSuccess, defaultCli
                   key={member.id}
                   variant={isSelected ? "default" : "outline"}
                   className={`cursor-pointer text-[11px] py-1 transition-all ${
-                    isSelected ? "bg-indigo-600 text-white font-bold shadow-xs" : "hover:bg-muted text-muted-foreground"
+                    isSelected ? "bg-[#1D61E7] text-white font-bold shadow-xs" : "hover:bg-muted text-muted-foreground"
                   }`}
                   onClick={() => {
                     setAssigneeIds(prev =>
@@ -367,10 +367,10 @@ export default function CreateTaskModal({ isOpen, onClose, onSuccess, defaultCli
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <Label htmlFor="task-files" className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-              <Paperclip className="size-3 text-indigo-500" />
+              <Paperclip className="size-3 text-[#1D61E7]" />
               {locale === 'ar' ? 'مرفقات الملفات / فيديوهات' : 'File / Video Attachments'}
             </Label>
-            <label htmlFor="task-files" className="cursor-pointer text-xs font-bold text-indigo-600 hover:text-indigo-700">
+            <label htmlFor="task-files" className="cursor-pointer text-xs font-bold text-[#1D61E7] hover:text-[#1650C4] dark:text-[#60A5FA]">
               + {locale === 'ar' ? 'إضافة ملفات / فيديوهات' : 'Add Files / Videos'}
             </label>
             <input
@@ -389,7 +389,7 @@ export default function CreateTaskModal({ isOpen, onClose, onSuccess, defaultCli
                 const isVideo = file.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|avi|3gp)$/i.test(file.name);
                 return (
                   <Badge key={idx} variant="outline" className="text-[10px] gap-1 py-0.5 bg-background">
-                    {isVideo ? <Video className="size-3 text-purple-600 shrink-0" /> : <Paperclip className="size-3 text-indigo-500 shrink-0" />}
+                    {isVideo ? <Video className="size-3 text-purple-600 shrink-0" /> : <Paperclip className="size-3 text-[#1D61E7] shrink-0" />}
                     <span className="truncate max-w-[120px]">{file.name}</span>
                     <button type="button" onClick={() => removePendingFile(idx)} className="hover:text-destructive">
                       <X className="size-3" />
@@ -406,7 +406,7 @@ export default function CreateTaskModal({ isOpen, onClose, onSuccess, defaultCli
           <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={loading}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" size="sm" disabled={loading} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4">
+          <Button type="submit" size="sm" disabled={loading} className="bg-[#1D61E7] hover:bg-[#1650C4] text-white font-bold px-4">
             {loading ? (
               <>
                 <Loader2 className="size-3.5 animate-spin mr-1.5" />

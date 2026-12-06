@@ -295,7 +295,7 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
   return (
     <>
       <Card
-        className="cursor-pointer transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 slide-up h-full flex flex-col"
+        className="cursor-pointer transition-all duration-200 rounded-[14px] border border-border bg-card shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:shadow-[0_6px_16px_rgba(15,23,42,0.07)] hover:-translate-y-0.5 slide-up h-full flex flex-col"
         onClick={handleClick}
         onContextMenu={handleContextMenu}
         onAuxClick={handleAuxClick}
@@ -372,23 +372,23 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
           {/* Body Section: Title & Description */}
           <div className="flex flex-col text-start">
             {task.client && (
-              <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1 block">
-                💼 {task.client.name}
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D61E7] dark:text-[#60a5fa] bg-[#1D61E7]/[0.07] dark:bg-[#1D61E7]/15 px-2 py-0.5 rounded-md w-fit mb-1.5">
+                {task.client.name}
               </span>
             )}
-            <h3 className="text-sm font-semibold text-foreground leading-snug break-words">
+            <h3 className="text-[14.5px] font-semibold text-foreground leading-snug break-words">
               {task.title}
             </h3>
             {task.description && (
               <div className="group/desc relative mt-1.5">
-                <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed break-words pr-6 rtl:pl-6 rtl:pr-0">
+                <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed break-words pe-6">
                   {task.description}
                 </p>
                 <button
                   type="button"
                   onClick={handleCopyDescription}
                   onContextMenu={(e) => e.stopPropagation()}
-                  className="absolute top-0 right-0 rtl:left-0 rtl:right-auto p-1 rounded-md text-muted-foreground/60 hover:text-foreground hover:bg-muted transition-all"
+                  className="absolute top-0 end-0 p-1 rounded-md text-muted-foreground/60 hover:text-foreground hover:bg-muted transition-all"
                   title={t('taskDetail.copyDescription') || 'Copy Description'}
                 >
                   {copiedDescription ? (
@@ -459,21 +459,21 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
                   
                   if (isOvertime) {
                     return (
-                      <div className="text-[10px] bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 font-bold px-2 py-1 rounded border border-rose-200 dark:border-rose-900/50 flex items-center gap-1 select-none text-start">
+                      <div className="text-[10px] bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 font-bold px-2 py-1 rounded-md border border-rose-200 dark:border-rose-900/50 flex items-center gap-1 select-none text-start tabular-nums">
                         <span>⚠️</span>
                         <span>{formatDuration(mySeconds)} / {formatDuration(estimatedSec)}</span>
                       </div>
                     );
                   } else if (estimatedSec > 0) {
                     return (
-                      <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1 select-none text-start">
+                      <div className="text-[10px] text-[#1D61E7] dark:text-[#60a5fa] font-semibold flex items-center gap-1 select-none text-start tabular-nums">
                         <span>⏱️</span>
                         <span>{formatDuration(mySeconds)} / {formatDuration(estimatedSec)}</span>
                       </div>
                     );
                   } else if (loggedTimeText) {
                     return (
-                      <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1 select-none text-start">
+                      <div className="text-[10px] text-[#1D61E7] dark:text-[#60a5fa] font-semibold flex items-center gap-1 select-none text-start tabular-nums">
                         <span>⏱️</span>
                         <span>{loggedTimeText}</span>
                       </div>
@@ -533,35 +533,35 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
                     <img
                       src={task.creator.avatar_url}
                       alt={task.creator.name}
-                      className="size-8 rounded-full object-cover shrink-0 border border-border"
+                      className="size-7 rounded-full object-cover shrink-0 border border-border"
                     />
                   ) : (
-                    <div className="size-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-xs font-bold text-white shrink-0 border border-border uppercase">
+                    <div className="size-7 rounded-full bg-[#0F172A] dark:bg-[#1D61E7] flex items-center justify-center text-[10px] font-bold text-white shrink-0 border border-border uppercase">
                       {task.creator ? getInitials(task.creator.name) : '?'}
                     </div>
                   )}
                 </div>
 
-                <span className="text-muted-foreground/50 text-xs font-semibold mr-0.5 select-none">:</span>
+                <span className="text-muted-foreground/50 text-xs font-semibold me-0.5 select-none">:</span>
 
                 {/* Assignees stacked avatar group */}
                 <div className="flex items-center shrink-0">
                   {totalAssignees > 0 ? (
                     <div className="flex items-center">
-                      <div className="flex -space-x-2">
+                      <div className="flex -space-x-2 rtl:space-x-reverse">
                         {assignees.slice(0, 3).map(a => (
                           a.user?.avatar_url ? (
                             <img
                               key={a.id}
                               src={a.user.avatar_url}
                               alt={a.user.name}
-                              className="size-8 rounded-full object-cover shrink-0 border-2 border-white dark:border-slate-900"
+                              className="size-7 rounded-full object-cover shrink-0 border-2 border-card"
                               title={a.user.name}
                             />
                           ) : (
                             <div
                               key={a.id}
-                              className="size-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-xs font-bold text-white shrink-0 border-2 border-white dark:border-slate-900 uppercase"
+                              className="size-7 rounded-full bg-[#1D61E7] flex items-center justify-center text-[10px] font-bold text-white shrink-0 border-2 border-card uppercase"
                               title={a.user?.name || 'Assigned Member'}
                             >
                               {a.user ? getInitials(a.user.name) : '?'}
@@ -570,7 +570,7 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
                         ))}
                       </div>
                       {totalAssignees > 3 && (
-                        <span className="text-[10px] text-muted-foreground font-semibold ml-1">
+                        <span className="text-[10px] text-muted-foreground font-semibold ms-1.5 tabular-nums">
                           +{totalAssignees - 3}
                         </span>
                       )}
@@ -582,9 +582,9 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
               </div>
 
               {/* Right side: Attachments, Comments & Open Arrow Button */}
-              <div className="flex items-center gap-3.5 flex-wrap">
+              <div className="flex items-center gap-3 flex-wrap">
                 {/* Attachments count */}
-                <div className="flex items-center gap-1" title={t('taskDetail.attachments')}>
+                <div className="flex items-center gap-1 tabular-nums" title={t('taskDetail.attachments')}>
                   <Paperclip className="size-3.5 text-muted-foreground/75" />
                   <span className="text-[11px] font-semibold">
                     {task.attachments?.length || 0}
@@ -592,7 +592,7 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
                 </div>
 
                 {/* Comments count */}
-                <div className="flex items-center gap-1" title={t('taskDetail.comments')}>
+                <div className="flex items-center gap-1 tabular-nums" title={t('taskDetail.comments')}>
                   <MessageSquare className="size-3.5 text-muted-foreground/75" />
                   <span className="text-[11px] font-semibold">
                     {task.comments?.length || 0}
@@ -606,10 +606,10 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
                     e.stopPropagation();
                     handleClick();
                   }}
-                  className="size-7 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm flex items-center justify-center transition-all shrink-0"
+                  className="size-7 rounded-[8px] bg-[#0F172A] dark:bg-[#1D61E7] text-white hover:bg-[#1E293B] dark:hover:bg-[#1553c7] flex items-center justify-center transition-all shrink-0"
                   title={t('common.open') || 'Open'}
                 >
-                  <ArrowRight className="size-3.5" />
+                  <ArrowRight className="size-3.5 rtl:rotate-180" />
                 </button>
               </div>
             </div>
@@ -634,7 +634,7 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
 
             {loadingLists ? (
               <div className="flex flex-col items-center justify-center py-10 gap-2">
-                <Loader2 className="size-6 animate-spin text-indigo-600" />
+                <Loader2 className="size-6 animate-spin text-[#1D61E7]" />
                 <span className="text-xs text-muted-foreground">{t('common.loading')}</span>
               </div>
             ) : (
@@ -786,14 +786,14 @@ export default function TaskCard({ task, onTaskUpdated, onTaskDeleted }: TaskCar
                             variant="secondary"
                             className="flex items-center gap-1 py-0.5 px-2 text-xs font-semibold"
                           >
-                            <div className="size-4.5 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-[7px] font-bold text-white shrink-0 uppercase">
+                            <div className="size-4.5 rounded-full bg-[#0F172A] dark:bg-[#1D61E7] flex items-center justify-center text-[7px] font-bold text-white shrink-0 uppercase">
                               {getInitials(m.name)}
                             </div>
                             <span className="truncate max-w-[100px]">{m.name}</span>
                             <button
                               type="button"
                               onClick={() => removeAssignee(uid)}
-                              className="ml-1 text-muted-foreground hover:text-destructive transition-colors"
+                              className="ms-1 text-muted-foreground hover:text-destructive transition-colors"
                             >
                               <X className="size-3" />
                             </button>

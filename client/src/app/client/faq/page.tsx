@@ -61,57 +61,61 @@ export default function ClientFAQPage() {
   };
 
   return (
-    <div className="flex flex-col gap-8 text-[#0F172A] text-start font-sans" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      
+    <div className="flex flex-col gap-6 text-foreground text-start font-sans" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+
       {/* Header */}
-      <div className="border-b border-[#E2E8F0] pb-6">
-        <h1 className="text-xl font-extrabold uppercase tracking-widest text-[#0F172A] font-mono">{t('portal.faqTitle')}</h1>
-        <p className="text-[10px] text-[#64748B] uppercase tracking-wider font-semibold mt-1 text-start">{t('portal.faqDesc')}</p>
+      <div className="border-b border-border pb-5">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('portal.faqTitle')}</h1>
+        <p className="text-sm text-muted-foreground mt-1 text-start">{t('portal.faqDesc')}</p>
       </div>
 
       {loading ? (
         <div className="flex justify-center items-center py-20">
-          <Loader2 className="size-5 animate-spin text-[#1D61E7]" />
+          <Loader2 className="size-6 animate-spin text-[#1D61E7]" />
         </div>
       ) : error ? (
-        <div className="bg-red-50 border border-red-200 text-red-600 text-[10px] uppercase font-mono tracking-wider px-4 py-3 rounded-lg max-w-md mx-auto">
+        <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-medium px-4 py-3 rounded-[12px] max-w-md mx-auto">
           {error}
         </div>
       ) : faqsToUse.length === 0 ? (
-        <div className="border border-dashed border-[#E2E8F0] bg-white py-16 text-center rounded-2xl flex flex-col items-center justify-center gap-3 shadow-xs">
-          <HelpCircle className="size-8 text-[#94A3B8]" />
-          <h3 className="text-[10px] font-bold text-[#0F172A] uppercase tracking-widest font-mono">{t('portal.noFaq')}</h3>
-          <p className="text-[10px] text-[#64748B] max-w-[320px] leading-relaxed uppercase tracking-wider font-semibold text-center">
+        <div className="border border-dashed border-border bg-card py-16 text-center rounded-[14px] flex flex-col items-center justify-center gap-3">
+          <HelpCircle className="size-8 text-muted-foreground" />
+          <h3 className="text-sm font-bold text-foreground">{t('portal.noFaq')}</h3>
+          <p className="text-xs text-muted-foreground max-w-[340px] leading-relaxed text-center">
             {t('portal.noFaqDesc')}
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full">
+        <div className="flex flex-col gap-3 max-w-3xl mx-auto w-full">
           {faqsToUse.map(faq => {
             const isOpen = openId === faq.id;
             return (
               <div
                 key={faq.id}
-                className={`border bg-white transition-all rounded-2xl overflow-hidden shadow-xs ${
-                  isOpen ? 'border-[#1D61E7] ring-1 ring-[#1D61E7]/25' : 'border-[#E2E8F0]'
+                className={`border bg-card transition-all rounded-[14px] overflow-hidden shadow-[0_1px_3px_rgba(15,23,42,0.03)] ${
+                  isOpen ? 'border-[#1D61E7] ring-1 ring-[#1D61E7]/20' : 'border-border'
                 }`}
               >
                 {/* Question trigger header */}
                 <button
                   onClick={() => toggleOpen(faq.id)}
-                  className="w-full px-5 py-4 flex items-center justify-between gap-4 text-start font-bold text-[10px] uppercase tracking-wider text-[#0F172A] hover:bg-slate-50 transition-colors font-mono"
+                  className="w-full px-5 py-4 flex items-center justify-between gap-4 text-start font-semibold text-sm text-foreground hover:bg-muted/40 transition-colors"
                 >
-                  <span className={`leading-snug transition-colors ${isOpen ? 'text-[#1D61E7]' : ''}`}>{faq.question}</span>
-                  {isOpen ? (
-                     <ChevronUp className="size-4 text-[#FFD200] shrink-0" />
-                  ) : (
-                     <ChevronDown className="size-4 text-slate-400 shrink-0" />
-                  )}
+                  <span className={`leading-snug transition-colors ${isOpen ? 'text-[#1D61E7] dark:text-[#60a5fa]' : ''}`}>{faq.question}</span>
+                  <div className={`size-6 rounded-md flex items-center justify-center shrink-0 transition-colors ${
+                    isOpen ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-[#FFD200] dark:text-white' : 'bg-muted text-muted-foreground'
+                  }`}>
+                    {isOpen ? (
+                      <ChevronUp className="size-3.5" />
+                    ) : (
+                      <ChevronDown className="size-3.5" />
+                    )}
+                  </div>
                 </button>
 
                 {/* Answer content (collapse pane) */}
                 {isOpen && (
-                  <div className="px-5 pb-5 pt-1.5 text-slate-600 text-xs leading-relaxed border-t border-[#E2E8F0] whitespace-pre-line text-start font-sans">
+                  <div className="px-5 pb-5 pt-3 text-muted-foreground text-sm leading-relaxed border-t border-border whitespace-pre-line text-start">
                     {faq.answer}
                   </div>
                 )}

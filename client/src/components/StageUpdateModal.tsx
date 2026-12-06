@@ -177,9 +177,9 @@ export default function StageUpdateModal({
 
         {/* Meeting Scheduler Section (if targetStage === 'meeting_scheduled') */}
         {isMeetingScheduled && (
-          <div className="flex flex-col gap-3.5 bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/30 p-3.5 rounded-xl">
-            <h4 className="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
-              <Calendar className="size-4 text-indigo-600" />
+          <div className="flex flex-col gap-3.5 bg-[#e8f0fe]/50 dark:bg-[#1D61E7]/10 border border-[#1D61E7]/20 dark:border-[#1D61E7]/30 p-3.5 rounded-xl">
+            <h4 className="text-xs font-bold text-[#1D61E7] dark:text-[#60A5FA] flex items-center gap-1.5">
+              <Calendar className="size-4 text-[#1D61E7]" />
               {locale === 'ar' ? 'تفاصيل الاجتماع المجدول' : 'Scheduled Meeting Details'}
             </h4>
 
@@ -219,7 +219,7 @@ export default function StageUpdateModal({
             {/* Team Attendees Selection */}
             <div className="flex flex-col gap-1.5">
               <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                <Users className="size-3 text-indigo-500" />
+                <Users className="size-3 text-[#1D61E7]" />
                 {locale === 'ar' ? 'دعوة أعضاء الفريق للاجتماع' : 'Invite Team Members'}
               </Label>
               {loadingMembers ? (
@@ -235,7 +235,7 @@ export default function StageUpdateModal({
                         key={member.id}
                         variant={isSelected ? "default" : "outline"}
                         className={`cursor-pointer text-[11px] py-1 transition-all ${
-                          isSelected ? "bg-indigo-600 text-white font-bold shadow-xs" : "hover:bg-muted text-muted-foreground"
+                          isSelected ? "bg-[#1D61E7] text-white font-bold shadow-xs" : "hover:bg-muted text-muted-foreground"
                         }`}
                         onClick={() => {
                           setMeetingAttendees(prev =>
@@ -254,7 +254,7 @@ export default function StageUpdateModal({
             {/* Location & Agenda Notes */}
             <div className="flex flex-col gap-1">
               <Label htmlFor="meet-location" className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                <MapPin className="size-3 text-indigo-500" />
+                <MapPin className="size-3 text-[#1D61E7]" />
                 {locale === 'ar' ? 'المكان أو ملاحظات التحضير' : 'Location / Prep Notes'}
               </Label>
               <Input
@@ -270,7 +270,7 @@ export default function StageUpdateModal({
             {canEditBriefQuestions && (
               <div className="pt-2 border-t border-indigo-200/70 dark:border-indigo-900/50 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-[#1D61E7] dark:text-[#60A5FA] flex items-center gap-1.5">
                     <ClipboardList className="size-3.5" />
                     {t('meetings.customizeBeforeCreateLabel')}
                   </span>
@@ -311,7 +311,7 @@ export default function StageUpdateModal({
         {/* Activity Log Notes */}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="stage-log-notes" className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-            <MessageSquare className="size-3 text-indigo-500" />
+            <MessageSquare className="size-3 text-[#1D61E7]" />
             {locale === 'ar' ? 'ملاحظات وتفاصيل التغيير (تُحفظ في السجل)' : 'Activity Log Notes (Saved in Call Logs)'}
           </Label>
           <Textarea
@@ -329,7 +329,7 @@ export default function StageUpdateModal({
           <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={submitting}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" size="sm" disabled={submitting} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4">
+          <Button type="submit" size="sm" disabled={submitting} className="bg-[#1D61E7] hover:bg-[#1650C4] text-white font-bold px-4">
             {submitting ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : <CheckCircle2 className="size-3.5 mr-1.5" />}
             {locale === 'ar' ? 'حفظ وتحديث المرحلة' : 'Save & Update Stage'}
           </Button>

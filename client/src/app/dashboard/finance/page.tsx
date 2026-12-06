@@ -30,6 +30,7 @@ import {
   Search,
   ChevronRight,
   TrendingUp,
+  Users,
 } from 'lucide-react';
 import { getCairoTodayString, formatCairoDate, getCairoDateParts } from '@/lib/dateUtils';
 
@@ -2380,101 +2381,81 @@ export default function FinanceDashboardPage() {
 
       {/* ── Stats Metric Cards Grid ── */}
       {stats && canViewOverview && (
-        <div className="stats-grid">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
           {/* Card 1: Active Clients */}
-          <div
-            className="stat-card"
-            style={{
-              '--stat-accent': '#4f46e5',
-              '--stat-icon-bg': '#ede9fe',
-              transform: hoveredCard === 'clients' ? 'translateY(-2px)' : 'none',
-              boxShadow: hoveredCard === 'clients' ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-            } as React.CSSProperties}
-            onMouseEnter={() => setHoveredCard('clients')}
-            onMouseLeave={() => setHoveredCard(null)}
-          >
-            <div className="stat-label">{t('dashboard.totalClients')}</div>
-            <div className="stat-value">{clients.filter(c => c.pipeline_stage === 'won').length}</div>
+          <div className="bg-card border border-border rounded-[14px] p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:shadow-md transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">{t('dashboard.totalClients')}</span>
+              <div className="size-8 rounded-[9px] bg-[#1D61E7]/10 text-[#1D61E7] flex items-center justify-center shrink-0">
+                <Users className="size-4" />
+              </div>
+            </div>
+            <div className="text-2xl font-bold text-foreground mt-2 tabular-nums">
+              {clients.filter(c => c.pipeline_stage === 'won').length}
+            </div>
           </div>
 
           {/* Card 2: Active Projects */}
-          <div
-            className="stat-card"
-            style={{
-              '--stat-accent': '#3b82f6',
-              '--stat-icon-bg': '#eff6ff',
-              transform: hoveredCard === 'projects' ? 'translateY(-2px)' : 'none',
-              boxShadow: hoveredCard === 'projects' ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-            } as React.CSSProperties}
-            onMouseEnter={() => setHoveredCard('projects')}
-            onMouseLeave={() => setHoveredCard(null)}
-          >
-            <div className="stat-label">{t('finance.activeProjects')}</div>
-            <div className="stat-value">{stats.activeProjects}</div>
+          <div className="bg-card border border-border rounded-[14px] p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:shadow-md transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">{t('finance.activeProjects')}</span>
+              <div className="size-8 rounded-[9px] bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <Briefcase className="size-4" />
+              </div>
+            </div>
+            <div className="text-2xl font-bold text-foreground mt-2 tabular-nums">
+              {stats.activeProjects}
+            </div>
           </div>
 
           {/* Card 3: Monthly Revenue */}
-          <div
-            className="stat-card"
-            style={{
-              '--stat-accent': '#16a34a',
-              '--stat-icon-bg': '#f0fdf4',
-              transform: hoveredCard === 'revenue' ? 'translateY(-2px)' : 'none',
-              boxShadow: hoveredCard === 'revenue' ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-            } as React.CSSProperties}
-            onMouseEnter={() => setHoveredCard('revenue')}
-            onMouseLeave={() => setHoveredCard(null)}
-          >
-            <div className="stat-label">{t('finance.monthlyRevenue')}</div>
-            <div className="stat-value">{formatCurrency(stats.monthlyRevenue, locale)}</div>
+          <div className="bg-card border border-border rounded-[14px] p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:shadow-md transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">{t('finance.monthlyRevenue')}</span>
+              <div className="size-8 rounded-[9px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <TrendingUp className="size-4" />
+              </div>
+            </div>
+            <div className="text-2xl font-bold text-foreground mt-2 tabular-nums">
+              {formatCurrency(stats.monthlyRevenue, locale)}
+            </div>
           </div>
 
           {/* Card 4: Upcoming Renewals */}
-          <div
-            className="stat-card"
-            style={{
-              '--stat-accent': stats.upcomingRenewalsCount > 0 ? '#ea580c' : '#6b7280',
-              '--stat-icon-bg': stats.upcomingRenewalsCount > 0 ? '#fff7ed' : '#f1f5f9',
-              transform: hoveredCard === 'renewals' ? 'translateY(-2px)' : 'none',
-              boxShadow: hoveredCard === 'renewals' ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-            } as React.CSSProperties}
-            onMouseEnter={() => setHoveredCard('renewals')}
-            onMouseLeave={() => setHoveredCard(null)}
-          >
-            <div className="stat-label">{t('finance.upcomingRenewals')}</div>
-            <div className="stat-value">{stats.upcomingRenewalsCount}</div>
+          <div className="bg-card border border-border rounded-[14px] p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:shadow-md transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">{t('finance.upcomingRenewals')}</span>
+              <div className={`size-8 rounded-[9px] flex items-center justify-center shrink-0 ${stats.upcomingRenewalsCount > 0 ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' : 'bg-muted text-muted-foreground'}`}>
+                <BarChart3 className="size-4" />
+              </div>
+            </div>
+            <div className="text-2xl font-bold text-foreground mt-2 tabular-nums">
+              {stats.upcomingRenewalsCount}
+            </div>
           </div>
 
           {/* Card 5: Total Expenses */}
-          <div
-            className="stat-card"
-            style={{
-              '--stat-accent': '#ef4444',
-              '--stat-icon-bg': '#fef2f2',
-              transform: hoveredCard === 'expenses' ? 'translateY(-2px)' : 'none',
-              boxShadow: hoveredCard === 'expenses' ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-            } as React.CSSProperties}
-            onMouseEnter={() => setHoveredCard('expenses')}
-            onMouseLeave={() => setHoveredCard(null)}
-          >
-            <div className="stat-label">{t('finance.totalExpenses')}</div>
-            <div className="stat-value">{formatCurrency(stats.totalExpensesThisMonth || 0, locale)}</div>
+          <div className="bg-card border border-border rounded-[14px] p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:shadow-md transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">{t('finance.totalExpenses')}</span>
+              <div className="size-8 rounded-[9px] bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <DollarSign className="size-4" />
+              </div>
+            </div>
+            <div className="text-2xl font-bold text-foreground mt-2 tabular-nums">
+              {formatCurrency(stats.totalExpensesThisMonth || 0, locale)}
+            </div>
           </div>
 
           {/* Card 6: Net Profit */}
-          <div
-            className="stat-card"
-            style={{
-              '--stat-accent': (stats.netProfitThisMonth || 0) >= 0 ? '#16a34a' : '#ef4444',
-              '--stat-icon-bg': (stats.netProfitThisMonth || 0) >= 0 ? '#f0fdf4' : '#fef2f2',
-              transform: hoveredCard === 'netprofit' ? 'translateY(-2px)' : 'none',
-              boxShadow: hoveredCard === 'netprofit' ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-            } as React.CSSProperties}
-            onMouseEnter={() => setHoveredCard('netprofit')}
-            onMouseLeave={() => setHoveredCard(null)}
-          >
-            <div className="stat-label">{t('finance.netProfit')}</div>
-            <div className="stat-value" style={{ color: (stats.netProfitThisMonth || 0) >= 0 ? '#16a34a' : '#ef4444' }}>
+          <div className="bg-card border border-border rounded-[14px] p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:shadow-md transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">{t('finance.netProfit')}</span>
+              <div className={`size-8 rounded-[9px] flex items-center justify-center shrink-0 ${(stats.netProfitThisMonth || 0) >= 0 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
+                <TrendingUp className="size-4" />
+              </div>
+            </div>
+            <div className={`text-2xl font-bold mt-2 tabular-nums ${(stats.netProfitThisMonth || 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
               {formatCurrency(stats.netProfitThisMonth || 0, locale)}
             </div>
           </div>
@@ -2539,25 +2520,20 @@ export default function FinanceDashboardPage() {
           {/* Desktop Tabs Bar */}
           <div className="hidden md:flex border-b border-border mb-6 gap-6 overflow-x-auto">
             {[
-              { id: 'overview', label: '📊 ' + t('finance.overview') },
-              { id: 'analytics', label: '📊 ' + t('finance.analytics') },
-              { id: 'contracts', label: '💼 ' + t('finance.contracts') },
-              { id: 'expenses', label: '💸 ' + t('finance.expenses') },
-              { id: 'report', label: '📄 ' + t('finance.customReports') },
+              { id: 'overview', label: t('finance.overview') },
+              { id: 'analytics', label: t('finance.analytics') },
+              { id: 'contracts', label: t('finance.contracts') },
+              { id: 'expenses', label: t('finance.expenses') },
+              { id: 'report', label: t('finance.customReports') },
             ].filter(tab => allowedFinanceTabs.includes(tab.id as any)).map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                style={{
-                  padding: '12px 6px',
-                  fontSize: '0.9375rem',
-                  fontWeight: activeTab === tab.id ? 700 : 500,
-                  color: activeTab === tab.id ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                  borderBottom: activeTab === tab.id ? '3px solid var(--color-primary)' : '3px solid transparent',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  transition: 'all 0.2s',
-                }}
+                className={`pb-3 px-1 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === tab.id
+                    ? 'border-[#1D61E7] text-[#1D61E7] dark:text-[#60a5fa]'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                }`}
               >
                 {tab.label}
               </button>
@@ -2576,140 +2552,106 @@ export default function FinanceDashboardPage() {
 
       {/* 1. OVERVIEW TAB */}
       {activeTab === 'overview' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 24 }} className="grid-md-2 text-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-start">
           {/* Left Column: Quick lists */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <div className="flex flex-col gap-6">
             {/* Quick Clients list */}
-            <div style={{
-              background: 'var(--color-surface)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-lg)',
-              padding: 20,
-              boxShadow: 'var(--shadow-sm)',
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <h3 style={{ fontSize: '1rem', fontWeight: 700 }}>{t('clients.clientsList')}</h3>
-                <button onClick={() => router.push('/dashboard/clients')} style={{ fontSize: '0.8125rem', color: 'var(--color-primary)', fontWeight: 600 }}>
+            <div className="bg-card border border-border rounded-[14px] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-[15px] font-semibold text-foreground">{t('clients.clientsList')}</h3>
+                <button onClick={() => router.push('/dashboard/clients')} className="text-xs text-[#1D61E7] dark:text-[#60a5fa] font-semibold hover:underline cursor-pointer">
                   {t('dashboard.viewAll')}
                 </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="flex flex-col gap-2.5">
                 {clients.filter(c => c.pipeline_stage === 'won').slice(0, 4).map(c => (
-                  <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-                    <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--color-primary-light)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifySelf: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.875rem' }}>
+                  <div key={c.id} className="flex items-center gap-3 p-3 border border-border rounded-[10px] hover:bg-muted/30 transition-colors">
+                    <div className="size-9 rounded-full bg-[#1D61E7]/10 text-[#1D61E7] dark:text-[#60a5fa] flex items-center justify-center font-bold text-xs shrink-0">
                       {c.name.charAt(0).toUpperCase()}
                     </div>
-                    <div style={{ flex: 1, textAlign: 'start' }}>
-                      <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>{c.name}</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>{c.company || t('clients.privateClient')}</div>
+                    <div className="flex-1 min-w-0 text-start">
+                      <div className="text-sm font-semibold text-foreground truncate">{c.name}</div>
+                      <div className="text-xs text-muted-foreground truncate">{c.company || t('clients.privateClient')}</div>
                     </div>
-                    <span className={`badge ${c.status === 'active' ? 'badge-completed' : 'badge-todo'}`} style={{ fontSize: '0.6875rem' }}>
+                    <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${c.status === 'active' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-muted text-muted-foreground'}`}>
                       {c.status === 'active' ? t('clients.active') : t('clients.inactive')}
                     </span>
                   </div>
                 ))}
                 {clients.filter(c => c.pipeline_stage === 'won').length === 0 && (
-                  <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--color-text-muted)', fontSize: '0.8125rem' }}>{t('clients.noClientsFound')}</div>
+                  <div className="text-center py-6 text-muted-foreground text-xs">{t('clients.noClientsFound')}</div>
                 )}
               </div>
             </div>
 
             {/* Quick Projects list */}
-            <div style={{
-              background: 'var(--color-surface)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-lg)',
-              padding: 20,
-              boxShadow: 'var(--shadow-sm)',
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <h3 style={{ fontSize: '1rem', fontWeight: 700 }}>{t('clients.projectsList')}</h3>
-                <button onClick={() => router.push('/dashboard/clients')} style={{ fontSize: '0.8125rem', color: 'var(--color-primary)', fontWeight: 600 }}>
+            <div className="bg-card border border-border rounded-[14px] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-[15px] font-semibold text-foreground">{t('clients.projectsList')}</h3>
+                <button onClick={() => router.push('/dashboard/clients')} className="text-xs text-[#1D61E7] dark:text-[#60a5fa] font-semibold hover:underline cursor-pointer">
                   {t('dashboard.viewAll')}
                 </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="flex flex-col gap-2.5">
                 {projects.filter(p => p.status === 'active').slice(0, 4).map(p => (
-                  <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-                    <div style={{ textAlign: 'start' }}>
-                      <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>{p.name}</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>{t('taskDetail.client')}: {p.client?.name}</div>
+                  <div key={p.id} className="flex justify-between items-center gap-3 p-3 border border-border rounded-[10px] hover:bg-muted/30 transition-colors">
+                    <div className="min-w-0 text-start">
+                      <div className="text-sm font-semibold text-foreground truncate">{p.name}</div>
+                      <div className="text-xs text-muted-foreground truncate">{t('taskDetail.client')}: {p.client?.name}</div>
                     </div>
-                    <div style={{ textAlign: 'end' }}>
-                      <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--color-primary)' }}>{formatCurrency(p.budget, locale)}</div>
-                      <div style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)' }}>{t('clients.budget')}</div>
+                    <div className="text-end shrink-0">
+                      <div className="text-sm font-bold text-[#1D61E7] dark:text-[#60a5fa] tabular-nums">{formatCurrency(p.budget, locale)}</div>
+                      <div className="text-[11px] text-muted-foreground">{t('clients.budget')}</div>
                     </div>
                   </div>
                 ))}
                 {projects.filter(p => p.status === 'active').length === 0 && (
-                  <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--color-text-muted)', fontSize: '0.8125rem' }}>{t('clients.noProjects')}</div>
+                  <div className="text-center py-6 text-muted-foreground text-xs">{t('clients.noProjects')}</div>
                 )}
               </div>
             </div>
           </div>
 
           {/* Right Column: Renewals alert center */}
-          <div style={{
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-lg)',
-            padding: 20,
-            boxShadow: 'var(--shadow-sm)',
-            display: 'flex',
-            flexDirection: 'column',
-            height: 'fit-content',
-          }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 16 }}>{t('finance.renewalAlerts')}</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="bg-card border border-border rounded-[14px] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col h-fit">
+            <h3 className="text-[15px] font-semibold text-foreground mb-4">{t('finance.renewalAlerts')}</h3>
+            <div className="flex flex-col gap-3">
               {alertRenewals.map(item => (
                 <div
                   key={item.contract.id}
                   style={{
-                    padding: '12px 14px',
-                    borderRadius: 'var(--radius-md)',
-                    background: item.status.bg,
-                    border: `1px solid ${item.status.color}30`,
-                    borderLeft: `4px solid ${item.status.color}`,
-                    borderRight: `4px solid ${item.status.color}`,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
+                    borderInlineStartWidth: 4,
+                    borderInlineStartColor: item.status.color,
                   }}
+                  className="p-3.5 rounded-[10px] border border-border bg-muted/25 flex flex-col gap-1.5"
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                    <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--color-text-primary)', textAlign: 'start' }}>
+                  <div className="flex justify-between items-start gap-2.5">
+                    <div className="text-sm font-semibold text-foreground text-start">
                       {item.contract.name}
                     </div>
-                    <span style={{
-                      fontSize: '0.6875rem',
-                      fontWeight: 700,
-                      color: item.status.color,
-                      backgroundColor: `${item.status.color}15`,
-                      padding: '2px 8px',
-                      borderRadius: 12,
-                    }}>
+                    <span
+                      style={{
+                        color: item.status.color,
+                        backgroundColor: `${item.status.color}18`,
+                      }}
+                      className="text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0"
+                    >
                       {item.status.label}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>
-                    <span>{t('taskDetail.client')}: <strong>{item.contract.client?.name}</strong></span>
-                    <span>{t('finance.renewalDate')}: <strong>{formatDate(item.contract.renewal_date, locale)}</strong></span>
+                  <div className="flex justify-between items-center text-xs text-muted-foreground flex-wrap gap-2">
+                    <span>{t('taskDetail.client')}: <strong className="text-foreground">{item.contract.client?.name}</strong></span>
+                    <span className="tabular-nums">{t('finance.renewalDate')}: <strong className="text-foreground">{formatDate(item.contract.renewal_date, locale)}</strong></span>
                   </div>
-                  <div style={{ fontSize: '0.875rem', fontWeight: 800, color: item.status.color, marginTop: 4, textAlign: 'start' }}>
-                    {formatCurrency(item.contract.amount, locale)} <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--color-text-muted)' }}>/ {getCycleLabel(item.contract.billing_cycle)}</span>
+                  <div style={{ color: item.status.color }} className="text-sm font-bold mt-1 text-start tabular-nums">
+                    {formatCurrency(item.contract.amount, locale)} <span className="text-xs font-medium text-muted-foreground">/ {getCycleLabel(item.contract.billing_cycle)}</span>
                   </div>
                 </div>
               ))}
               {alertRenewals.length === 0 && (
-                <div style={{
-                  textAlign: 'center',
-                  padding: '40px 0',
-                  color: 'var(--color-text-muted)',
-                  border: '1.5px dashed var(--color-border)',
-                  borderRadius: 'var(--radius-lg)',
-                }}>
-                  <div style={{ fontSize: '1.5rem', marginBottom: 8 }}>✅</div>
-                  <div style={{ fontSize: '0.8125rem', fontWeight: 600 }}>{t('finance.noAlerts')}</div>
+                <div className="text-center py-10 text-muted-foreground border border-dashed border-border rounded-[12px]">
+                  <div className="text-2xl mb-2">✅</div>
+                  <div className="text-xs font-semibold">{t('finance.noAlerts')}</div>
                 </div>
               )}
             </div>

@@ -119,34 +119,34 @@ export default function GlobalChatPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[70vh]">
-        <Loader2 className="size-8 animate-spin text-indigo-600 mb-2" />
+        <Loader2 className="size-8 animate-spin text-[#1D61E7] mb-2" />
         <p className="text-sm text-muted-foreground">{t('chat.loading')}</p>
       </div>
     );
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 flex flex-col h-[calc(100vh-6rem)] md:h-[calc(100vh-2rem)]">
-      <Card className="flex flex-col flex-1 overflow-hidden shadow-md border-border bg-card">
+    <div className="page-container fade-in flex flex-col h-[calc(100vh-5.5rem)] md:h-[calc(100vh-6rem)]">
+      <Card className="flex flex-col flex-1 overflow-hidden border-border bg-card">
         {/* Header */}
         <CardHeader className="py-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-          <div>
+          <div className="text-start">
             <CardTitle className="text-lg font-bold flex items-center gap-2">
-              <span className="size-3 rounded-full bg-green-500 animate-pulse" />
+              <span className="size-2.5 rounded-full bg-emerald-500 animate-pulse" />
               {t('chat.title')}
             </CardTitle>
             <p className="text-xs text-muted-foreground mt-0.5">{t('chat.subtitle')}</p>
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-amber-700 font-semibold bg-amber-50 border border-amber-200 rounded-full px-3 py-1.5 self-start sm:self-center">
+          <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300 font-semibold bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 rounded-full px-3 py-1.5 self-start sm:self-center">
             <Clock className="size-4 shrink-0" />
             <span>{t('chat.messagesExpire')}</span>
           </div>
         </CardHeader>
 
         {/* Messages Body */}
-        <CardContent 
-          ref={scrollRef} 
-          className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/50 dark:bg-zinc-950/20"
+        <CardContent
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-muted/20"
         >
           {error && (
             <div className="flex items-center gap-2 p-3 text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-lg">
@@ -169,12 +169,12 @@ export default function GlobalChatPage() {
                 const userRole = msg.user?.role || 'member';
 
                 // Assign roles clean colors
-                let roleColor = 'bg-slate-100 text-slate-700 border-slate-200';
-                if (userRole === 'owner') roleColor = 'bg-rose-100 text-rose-700 border-rose-200';
-                else if (userRole === 'team_leader') roleColor = 'bg-blue-100 text-blue-700 border-blue-200';
-                else if (userRole === 'moderation') roleColor = 'bg-amber-100 text-amber-700 border-amber-200';
-                else if (userRole === 'account_manager') roleColor = 'bg-purple-100 text-purple-700 border-purple-200';
-                else if (userRole === 'sales') roleColor = 'bg-emerald-100 text-emerald-700 border-emerald-200';
+                let roleColor = 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+                if (userRole === 'owner') roleColor = 'bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30';
+                else if (userRole === 'team_leader') roleColor = 'bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30';
+                else if (userRole === 'moderation') roleColor = 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30';
+                else if (userRole === 'account_manager') roleColor = 'bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/30';
+                else if (userRole === 'sales') roleColor = 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30';
 
                 return (
                   <div
@@ -186,7 +186,7 @@ export default function GlobalChatPage() {
                       {msg.user?.avatar_url ? (
                         <img src={msg.user.avatar_url} alt={msg.user.name} className="size-full object-cover" />
                       ) : (
-                        <AvatarFallback className="bg-gradient-to-br from-indigo-500 to-violet-600 text-white text-xs font-bold">
+                        <AvatarFallback className="bg-[#0F172A] dark:bg-[#1D61E7] text-white text-xs font-bold">
                           {msg.user ? getInitials(msg.user.name) : '?'}
                         </AvatarFallback>
                       )}
@@ -202,7 +202,7 @@ export default function GlobalChatPage() {
                         <span className={`text-[9px] px-1.5 py-0.5 rounded-full border font-semibold uppercase ${roleColor}`}>
                           {t(`role.${userRole}`)}
                         </span>
-                        <span className="text-[10px] text-muted-foreground font-medium">
+                        <span className="text-[10px] text-muted-foreground font-medium tabular-nums">
                           {formatCairoDateTime(msg.created_at, locale, { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
@@ -211,8 +211,8 @@ export default function GlobalChatPage() {
                       <div
                         className={`text-sm leading-relaxed rounded-2xl px-4 py-2.5 whitespace-pre-wrap ${
                           isMe
-                            ? 'bg-indigo-600 text-white rounded-tr-none'
-                            : 'bg-white border border-border text-foreground rounded-tl-none dark:bg-zinc-900'
+                            ? 'bg-[#1D61E7] text-white rounded-se-none'
+                            : 'bg-card border border-border text-foreground rounded-ss-none'
                         }`}
                       >
                         {msg.content}
@@ -242,13 +242,13 @@ export default function GlobalChatPage() {
                 onChange={(e) => setMessageText(e.target.value)}
                 onKeyDown={handleKeyDown}
                 rows={2}
-                className="resize-none min-h-[50px] max-h-[120px] focus-visible:ring-1 focus-visible:ring-indigo-500 rounded-xl"
+                className="resize-none min-h-[50px] max-h-[120px] focus-visible:ring-1 focus-visible:ring-[#1D61E7] rounded-[12px]"
               />
             </div>
             <Button
               type="submit"
               disabled={sending || !messageText.trim()}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl size-11 flex items-center justify-center p-0 shrink-0"
+              className="bg-[#1D61E7] hover:bg-[#1553c7] text-white rounded-[12px] size-11 flex items-center justify-center p-0 shrink-0"
               title={t('chat.send')}
             >
               {sending ? (

@@ -316,34 +316,37 @@ export default function IdeasPage() {
               : 'bg-card border-border hover:bg-muted/10'
           }`}
         >
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium mb-1">
-            <span className="size-2 rounded-full bg-indigo-500" />
-            {t('ideas.allConcepts')}
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium mb-1">
+                <span className="size-2 rounded-full bg-[#1D61E7]" />
+                {t('ideas.allConcepts')}
+              </div>
+              <div className="text-2xl font-bold text-foreground tabular-nums">{ideas.length}</div>
+            </button>
           </div>
-          <div className="text-2xl font-bold text-foreground">{ideas.length}</div>
-        </button>
-      </div>
 
-      {/* Content-type pill filters */}
-      <div className="flex gap-2 flex-wrap mb-6 items-center text-start">
-        <span className="text-xs text-muted-foreground font-medium mr-1 rtl:ml-1 rtl:mr-0">{t('ideas.types')}</span>
-        {['all', ...CONTENT_TYPES].map(type => {
-          const active = filterType === type;
-          return (
-            <Button
-              key={type}
-              variant={active ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setFilterType(type)}
-              className="h-8 text-xs font-medium rounded-full"
-            >
-              {type === 'all'
-                ? t('ideas.allTypes')
-                : `${CONTENT_TYPE_ICONS[type] || '✨'} ${t('contentType.' + type)}`}
-            </Button>
-          );
-        })}
-      </div>
+          {/* Content-type pill filters */}
+          <div className="flex gap-2 flex-wrap mb-6 items-center text-start">
+            <span className="text-xs text-muted-foreground font-medium me-1">{t('ideas.types')}</span>
+            {['all', ...CONTENT_TYPES].map(type => {
+              const active = filterType === type;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setFilterType(type)}
+                  className={`h-8 px-3 text-xs font-medium rounded-full border transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#0F172A] text-white border-[#0F172A] dark:bg-[#1D61E7] dark:border-[#1D61E7]'
+                      : 'bg-card text-muted-foreground border-border hover:text-foreground hover:bg-muted/50'
+                  }`}
+                >
+                  {type === 'all'
+                    ? t('ideas.allTypes')
+                    : `${CONTENT_TYPE_ICONS[type] || '✨'} ${t('contentType.' + type)}`}
+                </button>
+              );
+            })}
+          </div>
 
       {/* Ideas grid */}
       {loading ? (
@@ -411,7 +414,7 @@ export default function IdeasPage() {
                       href={idea.drive_link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-700 font-semibold mt-auto text-start"
+                      className="inline-flex items-center gap-1.5 text-xs text-[#1D61E7] hover:underline font-semibold mt-auto text-start"
                     >
                       📁 {t('ideas.driveAsset')} ↗
                     </a>
@@ -423,7 +426,7 @@ export default function IdeasPage() {
                   {canPushToTask && (
                     <Button
                       onClick={() => openPush(idea)}
-                      className="w-full text-xs font-semibold gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white"
+                      className="w-full text-xs font-semibold gap-1.5 bg-[#1D61E7] hover:bg-[#1553c7] text-white"
                       size="sm"
                     >
                       🚀 {t('ideas.pushToTask')}
@@ -638,7 +641,7 @@ export default function IdeasPage() {
                   href={viewIdea.drive_link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-700 font-bold"
+                  className="inline-flex items-center gap-1.5 text-xs text-[#1D61E7] hover:underline font-bold"
                 >
                   {t('ideas.openDrive')} ↗
                 </a>
@@ -650,7 +653,7 @@ export default function IdeasPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => { setViewIdea(null); openPush(viewIdea); }}
-                className="text-xs font-semibold gap-1.5 text-indigo-600 border-indigo-200 hover:bg-indigo-50"
+                className="text-xs font-semibold gap-1.5 text-[#1D61E7] border-[#1D61E7]/30 hover:bg-[#1D61E7]/5"
               >
                 🚀 {t('ideas.pushToTask')}
               </Button>
@@ -699,14 +702,14 @@ export default function IdeasPage() {
               </div>
             ) : (
               <form onSubmit={handlePushToTask} className="flex flex-col gap-4">
-                <div className="bg-indigo-50/50 border border-indigo-100 p-3 rounded-lg text-xs leading-relaxed text-indigo-950">
+                <div className="bg-[#1D61E7]/5 border border-[#1D61E7]/20 p-3 rounded-[10px] text-xs leading-relaxed text-foreground">
                   <div className="flex gap-1.5 flex-wrap mb-1.5">
                     {pushTarget.content_type && (
-                      <Badge variant="outline" className="text-[9px] py-0 px-1.5 font-semibold bg-white">
+                      <Badge variant="outline" className="text-[9px] py-0 px-1.5 font-semibold bg-card">
                         {CONTENT_TYPE_ICONS[pushTarget.content_type] || '✨'} {t('contentType.' + pushTarget.content_type)}
                       </Badge>
                     )}
-                    <Badge variant="secondary" className="text-[9px] py-0 px-1.5 bg-white">
+                    <Badge variant="secondary" className="text-[9px] py-0 px-1.5 bg-card">
                       {t('ideas.rating')}: {t(RATING_CONFIG[pushTarget.rating].labelKey)}
                     </Badge>
                   </div>
@@ -745,12 +748,12 @@ export default function IdeasPage() {
                       {pushForm.assignee_ids.map(uid => {
                         const member = users.find(u => u.id === uid);
                         return (
-                          <div key={uid} className="flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs px-2.5 py-1 rounded-full font-medium">
+                          <div key={uid} className="flex items-center gap-1.5 bg-[#1D61E7]/10 border border-[#1D61E7]/25 text-[#1D61E7] dark:text-[#60a5fa] text-xs px-2.5 py-1 rounded-full font-medium">
                             <span>{member?.name || 'Unknown'}</span>
                             <button
                               type="button"
                               onClick={() => removePushAssignee(uid)}
-                              className="text-indigo-400 hover:text-indigo-600 transition-colors text-[10px] ml-0.5 rtl:mr-0.5 rtl:ml-0"
+                              className="text-[#1D61E7]/70 hover:text-[#1D61E7] transition-colors text-[10px] ms-0.5"
                             >
                               ✕
                             </button>
@@ -802,7 +805,7 @@ export default function IdeasPage() {
 
                 <div className="flex gap-3 justify-end pt-2 border-t mt-2">
                   <Button type="button" variant="outline" onClick={closePush}>{t('common.cancel')}</Button>
-                  <Button type="submit" disabled={pushing} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+                  <Button type="submit" disabled={pushing} className="bg-[#1D61E7] hover:bg-[#1553c7] text-white">
                     {pushing ? <Loader2 className="mr-2 size-4 animate-spin rtl:ml-2 rtl:mr-0" /> : null}
                     🚀 {t('ideas.pushTask')}
                   </Button>

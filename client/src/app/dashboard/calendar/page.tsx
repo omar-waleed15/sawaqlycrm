@@ -60,11 +60,11 @@ function formatDate(date: Date, locale?: string): string {
 }
 
 const PIPELINE_STAGE_CONFIG: Record<string, { labelKey: string; color: string; bg: string }> = {
-  new_lead:          { labelKey: 'sales.newLead',       color: 'text-slate-600', bg: 'bg-slate-100 border-slate-200' },
+  new_lead:          { labelKey: 'sales.newLead',       color: 'text-slate-600 dark:text-slate-300', bg: 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' },
   contacted:         { labelKey: 'sales.contacted',      color: 'text-blue-700', bg: 'bg-blue-100 border-blue-200' },
   no_answer:         { labelKey: 'sales.noAnswer',       color: 'text-amber-700', bg: 'bg-amber-100 border-amber-200' },
   interested:        { labelKey: 'sales.interested',     color: 'text-teal-700', bg: 'bg-teal-100 border-teal-200' },
-  meeting_scheduled: { labelKey: 'sales.meetingScheduled', color: 'text-indigo-700', bg: 'bg-indigo-100 border-indigo-200' },
+  meeting_scheduled: { labelKey: 'sales.meetingScheduled', color: 'text-[#1D61E7] dark:text-[#60A5FA]', bg: 'bg-[#e8f0fe] dark:bg-[#1D61E7]/20 border-[#1D61E7]/25' },
   meeting_done:      { labelKey: 'sales.meetingDone',    color: 'text-purple-700', bg: 'bg-purple-100 border-purple-200' },
   negotiation:       { labelKey: 'sales.negotiation',    color: 'text-orange-700', bg: 'bg-orange-100 border-orange-200' },
   won:               { labelKey: 'sales.won',            color: 'text-green-700', bg: 'bg-green-100 border-green-200' },
@@ -577,28 +577,34 @@ export default function CalendarPage() {
         {/* Navigation & View Controls */}
         <div className="flex flex-wrap items-center gap-3 self-stretch sm:self-auto">
           {/* View Switcher Toggle */}
-          <div className="flex items-center gap-1 bg-card border p-1 rounded-xl shadow-sm h-10 shrink-0">
-            <Button
-              variant={viewMode === 'calendar' ? 'secondary' : 'ghost'}
-              size="sm"
+          <div className="flex items-center gap-1 bg-muted/50 border border-border p-1 rounded-[10px] h-10 shrink-0">
+            <button
+              type="button"
               onClick={() => setViewMode('calendar')}
-              className="h-8 text-xs font-semibold px-3 flex items-center gap-1.5"
+              className={`h-8 text-xs font-semibold px-3 rounded-[7px] flex items-center gap-1.5 transition-all cursor-pointer ${
+                viewMode === 'calendar'
+                  ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
             >
-              <CalendarDays className="size-4" />
+              <CalendarDays className="size-3.5" />
               <span>Grid</span>
-            </Button>
-            <Button
-              variant={viewMode === 'agenda' ? 'secondary' : 'ghost'}
-              size="sm"
+            </button>
+            <button
+              type="button"
               onClick={() => setViewMode('agenda')}
-              className="h-8 text-xs font-semibold px-3 flex items-center gap-1.5"
+              className={`h-8 text-xs font-semibold px-3 rounded-[7px] flex items-center gap-1.5 transition-all cursor-pointer ${
+                viewMode === 'agenda'
+                  ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
             >
-              <ClipboardList className="size-4" />
+              <ClipboardList className="size-3.5" />
               <span>Agenda</span>
-            </Button>
+            </button>
           </div>
 
-          <div className="flex items-center gap-2 bg-card border p-1 rounded-xl shadow-sm shrink-0 flex-1 sm:flex-initial justify-between sm:justify-start h-10">
+          <div className="flex items-center gap-1.5 bg-card border border-border p-1 rounded-[10px] shrink-0 flex-1 sm:flex-initial justify-between sm:justify-start h-10">
             <Button variant="ghost" size="icon" onClick={prevMonth} className="h-8 w-8">
               <ChevronLeft className="size-4 rtl:rotate-180" />
             </Button>
@@ -640,9 +646,9 @@ export default function CalendarPage() {
           <p className="text-sm text-muted-foreground">{t('calendar.loadingSchedule')}</p>
         </Card>
       ) : viewMode === 'calendar' ? (
-        <Card className="overflow-hidden border border-border shadow-md">
+        <Card className="overflow-hidden border border-border">
           {/* Weekday Names Header */}
-          <div className="grid grid-cols-7 border-b bg-muted/40 font-semibold text-xs text-muted-foreground select-none text-center py-2.5">
+          <div className="grid grid-cols-7 border-b border-border bg-muted/40 font-semibold text-xs text-muted-foreground select-none text-center py-2.5">
             {[
               t('calendar.sunday'),
               t('calendar.monday'),
@@ -686,8 +692,8 @@ export default function CalendarPage() {
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1 md:mb-1.5">
-                    <span className={`text-[10px] md:text-xs font-bold flex items-center justify-center rounded-full size-4 md:size-5 ${
-                      isToday ? 'bg-indigo-600 text-white shadow-sm' : ''
+                    <span className={`text-[10px] md:text-xs font-bold flex items-center justify-center rounded-full size-5 md:size-6 tabular-nums ${
+                      isToday ? 'bg-[#1D61E7] text-white' : ''
                     }`}>
                       {cell.date.getDate()}
                     </span>
@@ -722,7 +728,7 @@ export default function CalendarPage() {
                     {displayScheduledMeetings.map((cm) => (
                       <div
                         key={`sched-${cm.id}`}
-                        className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 truncate flex items-center gap-0.5"
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#e8f0fe] dark:bg-[#1D61E7]/20 border border-[#1D61E7]/25 text-[#1D61E7] dark:text-[#60A5FA] truncate flex items-center gap-0.5"
                         title={cm.title}
                       >
                         <Calendar className="size-2 shrink-0" />
@@ -732,7 +738,7 @@ export default function CalendarPage() {
                     {isOwner && displayMeetings.map(client => (
                       <div
                         key={`meet-${client.id}`}
-                        className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 truncate flex items-center gap-0.5"
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#e8f0fe] dark:bg-[#1D61E7]/20 border border-[#1D61E7]/25 text-[#1D61E7] dark:text-[#60A5FA] truncate flex items-center gap-0.5"
                         title={`Meeting: ${client.name}`}
                       >
                         <Calendar className="size-2 shrink-0" />
@@ -751,15 +757,15 @@ export default function CalendarPage() {
                       const isUrgent = isTaskFilled ? slot.task.priority === 'urgent' : false;
                       const isHigh = isTaskFilled ? slot.task.priority === 'high' : false;
 
-                      let badgeClasses = 'bg-indigo-50/70 border-indigo-200 text-indigo-700 dark:bg-indigo-950/20 dark:border-indigo-900/40 dark:text-indigo-300';
+                      let badgeClasses = 'bg-[#e8f0fe]/70 border-[#1D61E7]/25 text-[#1D61E7] dark:bg-[#1D61E7]/15 dark:border-[#1D61E7]/30 dark:text-[#60A5FA]';
                       if (isTaskFilled) {
                         badgeClasses = taskCompleted
                            ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-900/20 dark:border-emerald-700 dark:text-emerald-400'
                            : isUrgent
-                           ? 'bg-rose-50 border-rose-200 text-rose-700 font-bold'
+                           ? 'bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/30 dark:border-rose-800/40 dark:text-rose-300 font-bold'
                            : isHigh
-                           ? 'bg-orange-50 border-orange-200 text-orange-700'
-                           : 'bg-sky-50 border-sky-200 text-sky-700';
+                           ? 'bg-orange-50 border-orange-200 text-orange-700 dark:bg-orange-950/30 dark:border-orange-800/40 dark:text-orange-300'
+                           : 'bg-sky-50 border-sky-200 text-sky-700 dark:bg-sky-950/30 dark:border-sky-800/40 dark:text-sky-300';
                       } else if (isContentFilled) {
                         badgeClasses = contentPublished
                            ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-900/20 dark:border-emerald-700 dark:text-emerald-400'
@@ -784,7 +790,7 @@ export default function CalendarPage() {
                       return (
                         <div
                           key={`content-${item.id}`}
-                          className="text-[9px] font-semibold px-1.5 py-0.5 rounded truncate flex items-center gap-0.5 border bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/20 dark:border-indigo-900/40 dark:text-indigo-300"
+                          className="text-[9px] font-semibold px-1.5 py-0.5 rounded truncate flex items-center gap-0.5 border bg-[#e8f0fe] border-[#1D61E7]/25 text-[#1D61E7] dark:bg-[#1D61E7]/20 dark:border-[#1D61E7]/35 dark:text-[#60A5FA]"
                           title={`Content: ${item.title || 'Untitled'}${platformLabel}`}
                         >
                           <span className="shrink-0">✨</span>
@@ -885,10 +891,10 @@ export default function CalendarPage() {
                 <div key={cell.key} className="p-4 rounded-xl border border-border bg-card shadow-xs text-start flex flex-col gap-3">
                   {/* Date Header */}
                   <div className="flex justify-between items-center border-b pb-2 border-border/40">
-                    <span className={`text-sm font-bold text-foreground px-2 py-0.5 rounded-lg ${isToday ? 'bg-indigo-100 text-indigo-700' : ''}`}>
+                    <span className={`text-sm font-bold text-foreground px-2 py-0.5 rounded-lg ${isToday ? 'bg-[#1D61E7]/10 text-[#1D61E7]' : ''}`}>
                       {formattedDate}
                     </span>
-                    {isToday && <span className="text-[10px] bg-indigo-600 text-white px-2.5 py-0.5 rounded-md font-bold uppercase tracking-wider">Today</span>}
+                    {isToday && <span className="text-[10px] bg-[#1D61E7] text-white px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-wider">Today</span>}
                   </div>
 
                   {/* Events List */}
@@ -926,13 +932,13 @@ export default function CalendarPage() {
                     {canViewMeetings && dayEvents.scheduledMeetings?.map(cm => (
                       <div
                         key={`agenda-sched-${cm.id}`}
-                        className="p-3 border border-indigo-100 rounded-lg bg-indigo-50/30 text-indigo-900 flex items-center gap-2 text-xs cursor-pointer hover:bg-indigo-50/60"
+                        className="p-3 border border-[#1D61E7]/20 dark:border-[#1D61E7]/30 rounded-lg bg-[#e8f0fe]/40 dark:bg-[#1D61E7]/10 text-foreground flex items-center gap-2 text-xs cursor-pointer hover:bg-[#e8f0fe]/70 dark:hover:bg-[#1D61E7]/20"
                         onClick={() => handleDayClick(cell.date)}
                       >
-                        <Calendar className="size-4 shrink-0 text-indigo-500" />
+                        <Calendar className="size-4 shrink-0 text-[#1D61E7] dark:text-[#60A5FA]" />
                         <div>
                           <span className="font-bold block">{cm.title}</span>
-                          <span className="text-[10px] text-indigo-700 block">
+                          <span className="text-[10px] text-[#1D61E7] dark:text-[#60A5FA] block">
                             {cm.client ? `${cm.client.name}${cm.client.company ? ` (${cm.client.company})` : ''}` : ''}
                           </span>
                         </div>
@@ -941,13 +947,13 @@ export default function CalendarPage() {
                     {isOwner && dayEvents.meetings?.filter((c) => !(dayEvents.scheduledMeetings || []).some((sm) => sm.client_id === c.id)).map(client => (
                       <div
                         key={`meet-${client.id}`}
-                        className="p-3 border border-indigo-100 rounded-lg bg-indigo-50/30 text-indigo-900 flex items-center gap-2 text-xs cursor-pointer hover:bg-indigo-50/60"
+                        className="p-3 border border-[#1D61E7]/20 dark:border-[#1D61E7]/30 rounded-lg bg-[#e8f0fe]/40 dark:bg-[#1D61E7]/10 text-foreground flex items-center gap-2 text-xs cursor-pointer hover:bg-[#e8f0fe]/70 dark:hover:bg-[#1D61E7]/20"
                         onClick={() => handleDayClick(cell.date)}
                       >
-                        <Calendar className="size-4 shrink-0 text-indigo-500" />
+                        <Calendar className="size-4 shrink-0 text-[#1D61E7] dark:text-[#60A5FA]" />
                         <div>
                           <span className="font-bold block">Meeting with Client</span>
-                          <span className="text-[10px] text-indigo-700 block">{client.name} {client.company ? `(${client.company})` : ''}</span>
+                          <span className="text-[10px] text-[#1D61E7] dark:text-[#60A5FA] block">{client.name} {client.company ? `(${client.company})` : ''}</span>
                         </div>
                       </div>
                     ))}
@@ -959,11 +965,11 @@ export default function CalendarPage() {
                       const taskCompleted = isTaskFilled ? isTaskCompleted(slot.task) : false;
                       const contentPublished = isContentFilled ? slot.content.status === 'published' : false;
 
-                      let badgeBg = 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100/40';
+                      let badgeBg = 'bg-[#e8f0fe] dark:bg-[#1D61E7]/15 border-[#1D61E7]/25 dark:border-[#1D61E7]/30 text-[#1D61E7] dark:text-[#60A5FA] hover:bg-[#dbeafe] dark:hover:bg-[#1D61E7]/25';
                       if (isTaskFilled) {
-                        badgeBg = taskCompleted ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/40' : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100/40';
+                        badgeBg = taskCompleted ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/40' : 'bg-sky-50 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100/40';
                       } else if (isContentFilled) {
-                        badgeBg = contentPublished ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/40' : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100/40';
+                        badgeBg = contentPublished ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/40' : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100/40';
                       }
 
                       return (
@@ -986,7 +992,7 @@ export default function CalendarPage() {
                       return (
                         <div
                           key={`content-${item.id}`}
-                          className="p-3 border rounded-lg flex items-center justify-between text-xs transition-all cursor-pointer bg-indigo-50/40 border-indigo-200 text-indigo-900 hover:bg-indigo-100/40"
+                          className="p-3 border rounded-lg flex items-center justify-between text-xs transition-all cursor-pointer bg-[#e8f0fe]/50 dark:bg-[#1D61E7]/15 border-[#1D61E7]/25 dark:border-[#1D61E7]/30 text-foreground hover:bg-[#e8f0fe] dark:hover:bg-[#1D61E7]/25"
                           onClick={() => handleDayClick(cell.date)}
                         >
                           <div className="flex items-center gap-2">
@@ -1010,17 +1016,17 @@ export default function CalendarPage() {
                           key={`task-${tTask.id}`}
                           className={`p-3 border rounded-lg flex items-center justify-between text-xs transition-all cursor-pointer ${
                             completed
-                              ? 'bg-emerald-50/50 border-emerald-200 text-emerald-800 hover:bg-emerald-100/40'
+                              ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/40'
                               : isUrgent
-                              ? 'bg-rose-50 border-rose-200 text-rose-800 font-bold hover:bg-rose-100/40'
+                              ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/40 text-rose-800 dark:text-rose-300 font-bold hover:bg-rose-100/40'
                               : isHigh
-                              ? 'bg-orange-50 border-orange-200 text-orange-800 font-semibold hover:bg-orange-100/40'
-                              : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100/40'
+                              ? 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-800/40 text-orange-800 dark:text-orange-300 font-semibold hover:bg-orange-100/40'
+                              : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100/40'
                           }`}
                           onClick={() => handleDayClick(cell.date)}
                         >
                           <div className="flex items-center gap-2">
-                            {completed ? <CheckCircle2 className="size-4 shrink-0 text-emerald-600" /> : <ClipboardList className="size-4 shrink-0 text-slate-500" />}
+                            {completed ? <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" /> : <ClipboardList className="size-4 shrink-0 text-slate-500 dark:text-slate-400" />}
                             <div>
                               <span className={`font-bold block ${completed ? 'line-through opacity-70' : ''}`}>Task: {tTask.title}</span>
                               {tTask.task_assignees && tTask.task_assignees.length > 0 && (
@@ -1031,7 +1037,7 @@ export default function CalendarPage() {
                             </div>
                           </div>
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            completed ? 'bg-emerald-100 text-emerald-700' : isUrgent ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'
+                            completed ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' : isUrgent ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                           }`}>
                             {completed ? 'Completed' : tTask.priority}
                           </span>
@@ -1105,13 +1111,13 @@ export default function CalendarPage() {
             {(isOwner || canViewMeetings) && (
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 border-b pb-1.5">
-                  <Calendar className="size-3.5 text-indigo-500" /> {t('calendar.meetingsScheduled')} ({(selectedDayEvents.meetings?.length || 0) + (selectedDayEvents.scheduledMeetings?.length || 0)})
+                  <Calendar className="size-3.5 text-[#1D61E7]" /> {t('calendar.meetingsScheduled')} ({(selectedDayEvents.meetings?.length || 0) + (selectedDayEvents.scheduledMeetings?.length || 0)})
                 </h3>
                 
                 {(selectedDayEvents.scheduledMeetings?.length || 0) > 0 && (
                   <div className="flex flex-col gap-2">
                     {selectedDayEvents.scheduledMeetings.map((cm) => (
-                      <div key={cm.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-indigo-200/80 dark:border-indigo-900/50 bg-indigo-50/30 dark:bg-indigo-950/20">
+                      <div key={cm.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-[#1D61E7]/25 dark:border-[#1D61E7]/35 bg-[#e8f0fe]/40 dark:bg-[#1D61E7]/10">
                         <div className="overflow-hidden flex-1 text-start">
                           <h4 className="font-bold text-xs">{cm.title}</h4>
                           <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground flex-wrap">
@@ -1119,7 +1125,7 @@ export default function CalendarPage() {
                               <span>{cm.client.company || cm.client.name}</span>
                             )}
                             <span>•</span>
-                            <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                            <span className="font-bold text-[#1D61E7] dark:text-[#60A5FA]">
                               {t('calendar.timeLabel')} {formatCairoTime(cm.scheduled_at, locale)}
                             </span>
                           </div>
@@ -1129,7 +1135,7 @@ export default function CalendarPage() {
                             type="button"
                             size="sm"
                             onClick={() => setActiveBriefMeetingId(cm.id)}
-                            className="h-7 text-xs font-semibold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                            className="h-7 text-xs font-semibold gap-1 bg-[#1D61E7] hover:bg-[#1553c7] text-white"
                           >
                             <ClipboardList className="size-3.5" />
                             {canEditBriefQuestions
@@ -1161,7 +1167,7 @@ export default function CalendarPage() {
                             {client.meeting_date && (
                               <>
                                 <span>•</span>
-                                <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                                <span className="font-bold text-[#1D61E7] dark:text-[#60A5FA]">
                                   {t('calendar.timeLabel')} {formatCairoTime(client.meeting_date, locale)}
                                 </span>
                               </>
@@ -1174,7 +1180,7 @@ export default function CalendarPage() {
                             size="sm"
                             disabled={openingMeetingBrief}
                             onClick={() => handleOpenBriefForClient(client)}
-                            className="h-7 text-xs font-semibold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                            className="h-7 text-xs font-semibold gap-1 bg-[#1D61E7] hover:bg-[#1553c7] text-white"
                           >
                             <ClipboardList className="size-3.5" />
                             {canEditBriefQuestions
@@ -1209,8 +1215,8 @@ export default function CalendarPage() {
                   {selectedDayEvents.targetSlots.map(slot => (
                     <div
                       key={slot.id}
-                      className={`p-3 rounded-lg border border-l-4 bg-card flex items-start justify-between gap-3 ${
-                        slot.isFilled ? 'border-l-emerald-500' : 'border-l-indigo-500'
+                      className={`p-3 rounded-lg border border-s-4 bg-card flex items-start justify-between gap-3 ${
+                        slot.isFilled ? 'border-s-emerald-500' : 'border-s-[#1D61E7]'
                       }`}
                     >
                       <div className="flex-1 overflow-hidden text-start">
@@ -1259,12 +1265,12 @@ export default function CalendarPage() {
                 <div className="flex flex-col gap-2">
                   {selectedDayEvents.contents.map(item => {
                     return (
-                      <div key={item.id} className="p-3 rounded-lg border bg-card flex items-start justify-between gap-3 border-l-4 border-l-indigo-500">
+                      <div key={item.id} className="p-3 rounded-lg border bg-card flex items-start justify-between gap-3 border-s-4 border-s-[#1D61E7]">
                         <div className="flex-1 overflow-hidden text-start">
                           <div className="flex items-center gap-1.5 flex-wrap mb-1">
                             <h4 className="font-bold text-xs truncate max-w-[200px]">{item.title || 'Untitled Content'}</h4>
                             {item.platform && (
-                              <Badge className="bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 font-semibold uppercase">
+                              <Badge className="bg-[#e8f0fe] text-[#1D61E7] dark:bg-[#1D61E7]/20 dark:text-[#60A5FA] font-semibold uppercase">
                                 {item.platform}
                               </Badge>
                             )}
@@ -1299,7 +1305,7 @@ export default function CalendarPage() {
             {/* Tasks Due Section */}
             <div className="flex flex-col gap-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 border-b pb-1.5">
-                <ClipboardList className="size-3.5 text-indigo-500" /> {t('calendar.tasksDeadlines')} ({selectedDayEvents.tasks.length})
+                <ClipboardList className="size-3.5 text-[#1D61E7]" /> {t('calendar.tasksDeadlines')} ({selectedDayEvents.tasks.length})
               </h3>
               {selectedDayEvents.tasks.length > 0 ? (
                 <div className="flex flex-col gap-2">
@@ -1307,7 +1313,7 @@ export default function CalendarPage() {
                     const taskDone = isTaskCompleted(tTask);
                     return (
                       <div key={tTask.id} className={`p-3 rounded-lg border bg-card flex items-start justify-between gap-3 ${
-                        taskDone ? 'border-l-4 border-l-emerald-500' : ''
+                        taskDone ? 'border-s-4 border-s-emerald-500' : ''
                       }`}>
                         <div className="flex-1 overflow-hidden text-start">
                           <div className="flex items-center gap-1.5 flex-wrap mb-1">
@@ -1318,7 +1324,7 @@ export default function CalendarPage() {
                             {!taskDone && (
                               isTaskAdmin ? (
                                 tTask.task_assignees && tTask.task_assignees.length > 0 ? (
-                                  <Badge variant="outline" className="text-[10px] shrink-0 bg-indigo-50 text-indigo-700 border-indigo-200">
+                                  <Badge variant="outline" className="text-[10px] shrink-0 bg-[#e8f0fe] text-[#1D61E7] border-[#1D61E7]/25 dark:bg-[#1D61E7]/20 dark:text-[#60A5FA] dark:border-[#1D61E7]/35">
                                     {tTask.task_assignees.filter(a => a.status === 'completed').length}/{tTask.task_assignees.length} {t('calendar.doneLabel')}
                                   </Badge>
                                 ) : (
@@ -1425,7 +1431,7 @@ export default function CalendarPage() {
             <div className="bg-muted/30 border rounded-xl p-3.5 flex flex-col gap-3">
               {leadDetail.phone && (
                 <div className="flex items-center gap-2.5 text-sm">
-                  <div className="size-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center text-indigo-600 shrink-0">
+                  <div className="size-7 rounded-lg bg-[#e8f0fe] dark:bg-[#1D61E7]/20 flex items-center justify-center text-[#1D61E7] dark:text-[#60A5FA] shrink-0">
                     <Phone className="size-3.5" />
                   </div>
                   <div>
@@ -1438,7 +1444,7 @@ export default function CalendarPage() {
               )}
               {leadDetail.email && (
                 <div className="flex items-center gap-2.5 text-sm">
-                  <div className="size-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center text-indigo-600 shrink-0">
+                  <div className="size-7 rounded-lg bg-[#e8f0fe] dark:bg-[#1D61E7]/20 flex items-center justify-center text-[#1D61E7] dark:text-[#60A5FA] shrink-0">
                     <Mail className="size-3.5" />
                   </div>
                   <div>
@@ -1450,7 +1456,7 @@ export default function CalendarPage() {
               {leadDetail.meeting_date && (
                 <div className="flex items-center justify-between gap-2 text-sm flex-wrap">
                   <div className="flex items-center gap-2.5">
-                    <div className="size-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center text-indigo-600 shrink-0">
+                    <div className="size-7 rounded-lg bg-[#e8f0fe] dark:bg-[#1D61E7]/20 flex items-center justify-center text-[#1D61E7] dark:text-[#60A5FA] shrink-0">
                       <Calendar className="size-3.5" />
                     </div>
                     <div>
@@ -1466,7 +1472,7 @@ export default function CalendarPage() {
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Link href={`/dashboard/closed-clients/${leadDetail.id}/onboarding`}>
                   <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1">
-                    <FolderKanban className="size-3.5 text-indigo-500" />
+                    <FolderKanban className="size-3.5 text-[#1D61E7]" />
                     {t('meetings.clientBriefBtn')}
                   </Button>
                 </Link>
@@ -1475,7 +1481,7 @@ export default function CalendarPage() {
                   size="sm"
                   disabled={openingMeetingBrief}
                   onClick={() => handleOpenBriefForClient(leadDetail)}
-                  className="h-7 text-xs gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                  className="h-7 text-xs gap-1 bg-[#1D61E7] hover:bg-[#1650C4] text-white"
                 >
                   <ClipboardList className="size-3.5" />
                   {canEditBriefQuestions
@@ -1491,12 +1497,12 @@ export default function CalendarPage() {
                 <Clock className="size-3" /> {t('sales.callLogs')}
               </h4>
               {leadLogs.length > 0 ? (
-                <div className="relative border-l-2 border-border pl-4 ml-2 space-y-4 max-h-[180px] overflow-y-auto pr-1">
+                <div className="relative border-s-2 border-border ps-4 ms-2 space-y-4 max-h-[180px] overflow-y-auto pe-1">
                   {leadLogs.map(log => {
                     const outcomeCfg = PIPELINE_STAGE_CONFIG[log.outcome] || PIPELINE_STAGE_CONFIG.new_lead;
                     return (
                       <div key={log.id} className="relative text-xs">
-                        <div className="absolute left-[-22px] top-1 size-2 rounded-full border-2 border-white dark:border-background bg-indigo-500 shadow-sm" />
+                        <div className="absolute start-[-22px] top-1 size-2 rounded-full border-2 border-card bg-[#1D61E7] shadow-sm" />
                         <div className="flex flex-col gap-0.5">
                           <div className="flex items-center justify-between font-bold text-muted-foreground flex-wrap gap-1 text-[10px]">
                             <span className={`capitalize ${outcomeCfg.color}`}>{t(outcomeCfg.labelKey)}</span>
@@ -1542,7 +1548,7 @@ export default function CalendarPage() {
                   setLeadDetail(null);
                   setLeadLogs([]);
                 }}
-                className="text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white"
+                className="text-xs font-semibold bg-[#1D61E7] hover:bg-[#1650C4] text-white"
               >
                 {t('common.close')}
               </Button>

@@ -124,14 +124,14 @@ export default function MyProfilePage() {
   return (
     <div className="page-container fade-in pb-16 text-start">
       {/* Profile Banner / Header */}
-      <div className="relative mb-6 rounded-2xl bg-gradient-to-r from-primary/15 via-[#1D61E7]/10 to-indigo-500/10 border border-primary/20 p-6 shadow-xs overflow-hidden">
+      <div className="relative mb-6 rounded-[14px] bg-card border border-border p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 relative z-10">
           <div className="relative group shrink-0">
-            <Avatar className="size-20 ring-4 ring-background shadow-md overflow-hidden bg-muted">
+            <Avatar className="size-20 ring-4 ring-muted overflow-hidden bg-muted">
               {user.avatar_url ? (
                 <img src={user.avatar_url} alt={user.name} className="size-full object-cover" />
               ) : (
-                <AvatarFallback className="bg-primary text-white font-black text-2xl">
+                <AvatarFallback className="bg-[#1D61E7] text-white font-bold text-2xl">
                   {getInitials(user.name)}
                 </AvatarFallback>
               )}
@@ -156,8 +156,8 @@ export default function MyProfilePage() {
 
           <div className="space-y-1.5 flex-1 min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl font-black text-foreground tracking-tight">{user.name}</h1>
-              <Badge variant="outline" className="text-xs font-bold py-0.5 px-2 bg-background/80 border-primary/30 text-primary">
+              <h1 className="text-2xl font-bold text-foreground tracking-tight">{user.name}</h1>
+              <Badge variant="outline" className="text-xs font-semibold py-0.5 px-2.5 bg-[#1D61E7]/10 border-[#1D61E7]/20 text-[#1D61E7] dark:text-[#60a5fa]">
                 {t(`role.${user.role}`) || user.role}
               </Badge>
             </div>
@@ -256,32 +256,35 @@ export default function MyProfilePage() {
 
           {activeTab === 'tasks' && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 pb-2">
-                <Button
-                  variant={taskFilter === 'all' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setTaskFilter('all')}
-                  className="h-8 text-xs font-semibold"
-                >
-                  {t('common.all')} ({tasks.length})
-                </Button>
-                <Button
-                  variant={taskFilter === 'active' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setTaskFilter('active')}
-                  className="h-8 text-xs font-semibold"
-                >
-                  {t('profile.activeTasks')}
-                </Button>
-                <Button
-                  variant={taskFilter === 'completed' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setTaskFilter('completed')}
-                  className="h-8 text-xs font-semibold"
-                >
-                  {t('team.completedTasks')}
-                </Button>
-              </div>
+            <div className="inline-flex items-center gap-1 rounded-[10px] border border-border bg-muted/50 p-1">
+              <button
+                type="button"
+                onClick={() => setTaskFilter('all')}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer tabular-nums ${
+                  taskFilter === 'all' ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {t('common.all')} ({tasks.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setTaskFilter('active')}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
+                  taskFilter === 'active' ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {t('profile.activeTasks')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTaskFilter('completed')}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
+                  taskFilter === 'completed' ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {t('team.completedTasks')}
+              </button>
+            </div>
 
               {filteredTasks.length === 0 ? (
                 <div className="p-12 text-center text-xs text-muted-foreground border border-dashed rounded-2xl bg-card">

@@ -237,11 +237,11 @@ export function ContentTable({
   const isVideo = currentMediaUrl?.toLowerCase().endsWith('.mp4');
 
   return (
-    <div className="w-full min-w-0 max-w-full bg-card border border-slate-200 dark:border-slate-800/80 rounded-2xl shadow-xs overflow-hidden">
+    <div className="w-full min-w-0 max-w-full bg-card border border-border rounded-[14px] shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
       <div className="w-full min-w-0 max-w-full overflow-x-auto touch-pan-x">
         <Table className="w-full min-w-[760px] border-collapse text-start text-[11px]">
-            <TableHeader className="bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
-              <TableRow className="hover:bg-transparent border-b border-slate-200 dark:border-slate-800">
+            <TableHeader className="bg-muted/40 border-b border-border">
+              <TableRow className="hover:bg-transparent border-b border-border">
                 <TableHead className="w-12 py-2 px-2.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   {t('contentHub.table.media') || 'Media'}
                 </TableHead>
@@ -291,7 +291,7 @@ export function ContentTable({
                       {mediaCount > 0 ? (
                         <div
                           onClick={() => openMediaLightbox(item)}
-                          className="relative size-9 rounded-md overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 flex items-center justify-center cursor-pointer group/media hover:ring-2 hover:ring-indigo-500 transition-all shrink-0 shadow-2xs"
+                          className="relative size-9 rounded-md overflow-hidden border border-border bg-slate-950 flex items-center justify-center cursor-pointer group/media hover:ring-2 hover:ring-[#1D61E7] transition-all shrink-0 shadow-2xs"
                           title={t('contentHub.viewMedia') || 'Click to view media'}
                         >
                           {isFirstVideo ? (

@@ -30,10 +30,10 @@ export default function ClientPortalDashboard() {
   if (loading) {
     return (
       <div className="flex flex-col gap-6 py-6 animate-pulse">
-        <div className="h-12 bg-slate-100 border border-slate-200 w-1/3 rounded-lg" />
+        <div className="h-12 bg-muted border border-border w-1/3 rounded-lg" />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 h-[320px] bg-slate-100 border border-slate-200 rounded-2xl" />
-          <div className="h-[320px] bg-slate-100 border border-slate-200 rounded-2xl" />
+          <div className="lg:col-span-2 h-[320px] bg-muted border border-border rounded-[14px]" />
+          <div className="h-[320px] bg-muted border border-border rounded-[14px]" />
         </div>
       </div>
     );
@@ -41,8 +41,8 @@ export default function ClientPortalDashboard() {
 
   if (error || !data) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[350px] text-center p-6 bg-[#F8FAFC] text-[#0F172A] font-sans">
-        <div className="bg-red-50 border border-red-200 text-red-600 text-xs uppercase font-mono tracking-wider px-4 py-3 rounded-lg max-w-md">
+      <div className="flex flex-col items-center justify-center min-h-[350px] text-center p-6 bg-background text-foreground font-sans">
+        <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-medium px-4 py-3 rounded-[12px] max-w-md">
           {error || 'Failed to initialize portal dashboard'}
         </div>
       </div>
@@ -135,113 +135,114 @@ export default function ClientPortalDashboard() {
   const messagesPath = hasMultiplePoints ? 'M ' + chartData.map(d => `${d.x} ${d.yMessages}`).join(' L ') : '';
 
   return (
-    <div className="flex flex-col gap-8 text-[#0F172A] text-start font-sans" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      
+    <div className="flex flex-col gap-6 text-foreground text-start font-sans" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+
       {/* Header section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2E8F0] pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div className="text-start">
-          <h1 className="text-2xl font-extrabold uppercase tracking-widest text-[#0F172A] font-mono">{t('portal.overview')}</h1>
-          <p className="text-[10px] text-[#64748B] uppercase tracking-wider font-semibold mt-1">{t('portal.overviewDesc')}</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('portal.overview')}</h1>
+          <p className="text-sm text-muted-foreground mt-1">{t('portal.overviewDesc')}</p>
         </div>
-        
+
         {client.content_plan_link && (
           <a
             href={client.content_plan_link}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-4 h-9 border border-[#E2E8F0] bg-white hover:bg-slate-50 text-[#1D61E7] hover:text-[#1553c7] hover:border-[#1D61E7] text-[10px] uppercase font-mono tracking-widest font-bold transition-all rounded-full shadow-xs"
+            className="inline-flex items-center gap-1.5 px-4 h-9 border border-border bg-card hover:bg-muted/60 text-foreground hover:border-[#1D61E7] text-xs font-semibold transition-all rounded-[10px]"
           >
-            <ExternalLink className="size-3.5" /> {t('portal.brandAssets')}
+            <span>{t('portal.brandAssets')}</span>
+            <ExternalLink className="size-3.5 text-[#1D61E7]" />
           </a>
         )}
       </div>
 
       {/* Grid Layout */}
-      <div className="flex flex-col gap-6 max-w-4xl">
-        
-        {/* Sleto-style Summary Cards (5-Column Grid) */}
+      <div className="flex flex-col gap-6 max-w-5xl">
+
+        {/* Summary KPI Cards (5-Column Grid) */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          
+
           {/* Card 1: Deliverables (Blue) */}
-          <div className="p-5 rounded-2xl bg-[#1D61E7] text-white flex flex-col gap-4 shadow-sm relative overflow-hidden justify-between text-start">
+          <div className="p-5 rounded-[14px] bg-[#1D61E7] text-white flex flex-col gap-3 shadow-xs justify-between text-start">
             <div className="flex items-center justify-between">
-              <div className="text-[8px] font-extrabold uppercase tracking-widest font-mono text-white/80">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-white/85">
                 {t('portal.deliverables')}
               </div>
               <Target className="size-4 text-white/80" />
             </div>
-            <div className="flex flex-col mt-2">
-              <span className="text-[9px] text-white/70 uppercase tracking-widest font-mono font-bold">{t('portal.totalCompleted')}</span>
-              <span className="text-2xl font-bold font-mono mt-1 leading-none">
+            <div className="flex flex-col mt-1">
+              <span className="text-3xl font-bold tabular-nums leading-none">
                 {((client.done_posts || 0) + (client.done_reels || 0) + (client.done_stories || 0) + (client.done_photos || 0))}
               </span>
+              <span className="text-[11px] text-white/80 font-medium mt-1.5">{t('portal.totalCompleted')}</span>
             </div>
           </div>
 
           {/* Card 2: Account Health (Yellow) */}
-          <div className="p-5 rounded-2xl bg-[#FFD200] text-[#0F172A] flex flex-col gap-4 shadow-sm relative overflow-hidden justify-between text-start">
+          <div className="p-5 rounded-[14px] bg-[#FFD200] text-[#0F172A] flex flex-col gap-3 shadow-xs justify-between text-start">
             <div className="flex items-center justify-between">
-              <div className="text-[8px] font-extrabold uppercase tracking-widest font-mono text-[#0F172A]/85">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#0F172A]/85">
                 {t('portal.accountHealth')}
               </div>
-              <TrendingUp className="size-4 text-[#0F172A]/70" />
+              <TrendingUp className="size-4 text-[#0F172A]/75" />
             </div>
-            <div className="flex flex-col mt-2">
-              <span className="text-[9px] text-[#0F172A]/70 uppercase tracking-widest font-mono font-bold">{t('portal.overallProgress')}</span>
-              <span className="text-2xl font-bold font-mono mt-1 leading-none">
+            <div className="flex flex-col mt-1">
+              <span className="text-3xl font-bold tabular-nums leading-none">
                 {calcPercent(
                   (client.done_posts || 0) + (client.done_reels || 0) + (client.done_stories || 0) + (client.done_photos || 0),
                   (client.num_posts || 0) + (client.num_reels || 0) + (client.num_stories || 0) + (client.num_photos || 0)
                 )}%
               </span>
+              <span className="text-[11px] text-[#0F172A]/75 font-medium mt-1.5">{t('portal.overallProgress')}</span>
             </div>
           </div>
 
-          {/* Card 3: Views (White) */}
-          <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] text-[#0F172A] flex flex-col gap-4 shadow-xs relative overflow-hidden justify-between text-start">
+          {/* Card 3: Views */}
+          <div className="p-5 rounded-[14px] bg-card border border-border text-foreground flex flex-col gap-3 shadow-[0_1px_3px_rgba(15,23,42,0.03)] justify-between text-start">
             <div className="flex items-center justify-between">
-              <div className="text-[8px] font-extrabold uppercase tracking-widest font-mono text-slate-400">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t('portal.views')}
               </div>
               <Eye className="size-4 text-[#1D61E7]" />
             </div>
-            <div className="flex flex-col mt-2">
-              <span className="text-[9px] text-slate-500 uppercase tracking-widest font-mono font-bold">{t('portal.monthlyViews')}</span>
-              <span className="text-2xl font-bold font-mono mt-1 leading-none">
+            <div className="flex flex-col mt-1">
+              <span className="text-2xl font-bold tabular-nums leading-none">
                 {latestReport.views?.toLocaleString() || 0}
               </span>
+              <span className="text-[11px] text-muted-foreground font-medium mt-1.5">{t('portal.monthlyViews')}</span>
             </div>
           </div>
 
-          {/* Card 4: Engagement (White) */}
-          <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] text-[#0F172A] flex flex-col gap-4 shadow-xs relative overflow-hidden justify-between text-start">
+          {/* Card 4: Engagement */}
+          <div className="p-5 rounded-[14px] bg-card border border-border text-foreground flex flex-col gap-3 shadow-[0_1px_3px_rgba(15,23,42,0.03)] justify-between text-start">
             <div className="flex items-center justify-between">
-              <div className="text-[8px] font-extrabold uppercase tracking-widest font-mono text-slate-400">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t('portal.engagement')}
               </div>
-              <Activity className="size-4 text-[#FFD200]" />
+              <Activity className="size-4 text-amber-500" />
             </div>
-            <div className="flex flex-col mt-2">
-              <span className="text-[9px] text-slate-500 uppercase tracking-widest font-mono font-bold">{t('portal.monthlyInteracts')}</span>
-              <span className="text-2xl font-bold font-mono mt-1 leading-none">
+            <div className="flex flex-col mt-1">
+              <span className="text-2xl font-bold tabular-nums leading-none">
                 {latestReport.interactions?.toLocaleString() || 0}
               </span>
+              <span className="text-[11px] text-muted-foreground font-medium mt-1.5">{t('portal.monthlyInteracts')}</span>
             </div>
           </div>
 
-          {/* Card 5: Messages (White) */}
-          <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] text-[#0F172A] flex flex-col gap-4 shadow-xs relative overflow-hidden justify-between text-start">
+          {/* Card 5: Messages */}
+          <div className="p-5 rounded-[14px] bg-card border border-border text-foreground flex flex-col gap-3 shadow-[0_1px_3px_rgba(15,23,42,0.03)] justify-between text-start">
             <div className="flex items-center justify-between">
-              <div className="text-[8px] font-extrabold uppercase tracking-widest font-mono text-slate-400">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t('portal.messages')}
               </div>
-              <MessageSquare className="size-4 text-slate-400" />
+              <MessageSquare className="size-4 text-muted-foreground" />
             </div>
-            <div className="flex flex-col mt-2">
-              <span className="text-[9px] text-slate-500 uppercase tracking-widest font-mono font-bold">{t('portal.inboundMessages')}</span>
-              <span className="text-2xl font-bold font-mono mt-1 leading-none">
+            <div className="flex flex-col mt-1">
+              <span className="text-2xl font-bold tabular-nums leading-none">
                 {latestReport.messages?.toLocaleString() || 0}
               </span>
+              <span className="text-[11px] text-muted-foreground font-medium mt-1.5">{t('portal.inboundMessages')}</span>
             </div>
           </div>
 
@@ -249,41 +250,41 @@ export default function ClientPortalDashboard() {
 
         {/* Second Row Grid: Full-Width line Chart and Stats Breakdown */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          
+
           {/* Brand Performance history Line Chart Card (Spans all 3 columns) */}
-          <div className="md:col-span-3 border border-[#E2E8F0] bg-white p-6 flex flex-col gap-5 rounded-2xl shadow-xs relative">
-            <div className="border-b border-[#E2E8F0] pb-3 flex items-center justify-between">
+          <div className="md:col-span-3 border border-border bg-card p-6 flex flex-col gap-5 rounded-[14px] shadow-[0_1px_3px_rgba(15,23,42,0.03)] relative">
+            <div className="border-b border-border pb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <TrendingUp className="size-4 text-[#1D61E7]" />
-                <span className="text-xs font-bold uppercase tracking-widest text-[#0F172A] font-mono">{t('portal.performanceTrends')}</span>
+                <span className="text-sm font-semibold text-foreground">{t('portal.performanceTrends')}</span>
               </div>
             </div>
 
             {/* KPI Summary Banner */}
             {sortedReports.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl mb-2 text-start">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-muted/40 border border-border rounded-[12px] mb-2 text-start">
                 <div className="flex flex-col">
-                  <span className="text-[9px] text-[#64748B] uppercase tracking-wider font-bold font-mono flex items-center gap-1"><span className="size-1.5 rounded-full bg-[#1D61E7]" /> {t('portal.totalViews')}</span>
-                  <span className="text-sm font-extrabold text-[#0F172A] font-mono mt-0.5">{totalViews.toLocaleString()}</span>
+                  <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#1D61E7]" /> {t('portal.totalViews')}</span>
+                  <span className="text-base font-bold text-foreground tabular-nums mt-0.5">{totalViews.toLocaleString()}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-[9px] text-[#64748B] uppercase tracking-wider font-bold font-mono flex items-center gap-1"><span className="size-1.5 rounded-full bg-[#FFD200]" /> {t('portal.engagement')}</span>
-                  <span className="text-sm font-extrabold text-[#0F172A] font-mono mt-0.5">{totalInteracts.toLocaleString()}</span>
+                  <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#FFD200]" /> {t('portal.engagement')}</span>
+                  <span className="text-base font-bold text-foreground tabular-nums mt-0.5">{totalInteracts.toLocaleString()}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-[9px] text-[#64748B] uppercase tracking-wider font-bold font-mono flex items-center gap-1"><span className="size-1.5 rounded-full bg-[#10B981]" /> {t('portal.comments')}</span>
-                  <span className="text-sm font-extrabold text-[#0F172A] font-mono mt-0.5">{totalComments.toLocaleString()}</span>
+                  <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#10B981]" /> {t('portal.comments')}</span>
+                  <span className="text-base font-bold text-foreground tabular-nums mt-0.5">{totalComments.toLocaleString()}</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-[9px] text-[#64748B] uppercase tracking-wider font-bold font-mono flex items-center gap-1"><span className="size-1.5 rounded-full bg-[#F43F5E]" /> {t('portal.messages')}</span>
-                  <span className="text-sm font-extrabold text-[#0F172A] font-mono mt-0.5">{totalMessages.toLocaleString()}</span>
+                  <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#F43F5E]" /> {t('portal.messages')}</span>
+                  <span className="text-base font-bold text-foreground tabular-nums mt-0.5">{totalMessages.toLocaleString()}</span>
                 </div>
               </div>
             )}
 
             {/* SVG Trend Chart Canvas */}
             {sortedReports.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center h-[380px] text-center text-slate-400 font-mono text-[9px] uppercase font-bold tracking-wider border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+              <div className="flex-1 flex flex-col items-center justify-center h-[340px] text-center text-muted-foreground text-xs font-medium border border-dashed border-border rounded-[12px] bg-muted/20">
                 {t('portal.noHistory')}
               </div>
             ) : (
@@ -299,8 +300,9 @@ export default function ClientPortalDashboard() {
                         y1={y}
                         x2={width - paddingRight}
                         y2={y}
-                        stroke="#F1F5F9"
-                        strokeWidth="1.5"
+                        stroke="currentColor"
+                        className="text-border"
+                        strokeWidth="1"
                       />
                     );
                   })}
@@ -410,28 +412,28 @@ export default function ClientPortalDashboard() {
                         cx={d.x}
                         cy={d.yViews}
                         r="3.5"
-                        className="fill-white stroke-[#1D61E7] stroke-2 hover:r-5 transition-all cursor-pointer"
+                        className="fill-card stroke-[#1D61E7] stroke-2 hover:r-5 transition-all cursor-pointer"
                         onMouseEnter={() => setHoveredIndex(idx)}
                       />
                       <circle
                         cx={d.x}
                         cy={d.yInteracts}
                         r="3.5"
-                        className="fill-white stroke-[#FFD200] stroke-2 hover:r-5 transition-all cursor-pointer"
+                        className="fill-card stroke-[#FFD200] stroke-2 hover:r-5 transition-all cursor-pointer"
                         onMouseEnter={() => setHoveredIndex(idx)}
                       />
                       <circle
                         cx={d.x}
                         cy={d.yComments}
                         r="3.5"
-                        className="fill-white stroke-[#10B981] stroke-2 hover:r-5 transition-all cursor-pointer"
+                        className="fill-card stroke-[#10B981] stroke-2 hover:r-5 transition-all cursor-pointer"
                         onMouseEnter={() => setHoveredIndex(idx)}
                       />
                       <circle
                         cx={d.x}
                         cy={d.yMessages}
                         r="3.5"
-                        className="fill-white stroke-[#F43F5E] stroke-2 hover:r-5 transition-all cursor-pointer"
+                        className="fill-card stroke-[#F43F5E] stroke-2 hover:r-5 transition-all cursor-pointer"
                         onMouseEnter={() => setHoveredIndex(idx)}
                       />
                     </g>

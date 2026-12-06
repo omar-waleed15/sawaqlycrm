@@ -61,7 +61,7 @@ const PIPELINE_STAGE_CONFIG: Record<string, { labelKey: string; color: string; b
   contacted:         { labelKey: 'sales.contacted',         color: 'text-blue-600 dark:text-blue-400',         border: 'border-blue-200 dark:border-blue-900/40', bg: 'bg-blue-50 dark:bg-blue-950/20' },
   no_answer:         { labelKey: 'sales.noAnswer',          color: 'text-amber-600 dark:text-amber-400',       border: 'border-amber-200 dark:border-amber-900/40', bg: 'bg-amber-50 dark:bg-amber-950/20' },
   interested:        { labelKey: 'sales.interested',        color: 'text-teal-600 dark:text-teal-400',         border: 'border-teal-200 dark:border-teal-900/40', bg: 'bg-teal-50 dark:bg-teal-950/20' },
-  meeting_scheduled: { labelKey: 'sales.meetingScheduled',   color: 'text-indigo-600 dark:text-indigo-400',     border: 'border-indigo-200 dark:border-indigo-900/40', bg: 'bg-indigo-50 dark:bg-indigo-950/20' },
+  meeting_scheduled: { labelKey: 'sales.meetingScheduled',   color: 'text-[#1D61E7] dark:text-[#60A5FA]',     border: 'border-[#1D61E7]/25 dark:border-[#1D61E7]/40', bg: 'bg-[#e8f0fe] dark:bg-[#1D61E7]/20' },
   meeting_done:      { labelKey: 'sales.meetingDone',       color: 'text-purple-600 dark:text-purple-400',     border: 'border-purple-200 dark:border-purple-900/40', bg: 'bg-purple-50 dark:bg-purple-950/20' },
   negotiation:       { labelKey: 'sales.negotiation',       color: 'text-orange-600 dark:text-orange-400',     border: 'border-orange-200 dark:border-orange-900/40', bg: 'bg-orange-50 dark:bg-orange-950/20' },
   lost:              { labelKey: 'sales.lost',              color: 'text-rose-600 dark:text-rose-400',         border: 'border-rose-200 dark:border-rose-900/40', bg: 'bg-rose-50 dark:bg-rose-950/20' },
@@ -163,7 +163,7 @@ export default function PotentialClientCard({
         {/* Header Row: Avatar, Name & Options */}
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="size-11 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-xs">
+            <div className="size-11 rounded-full bg-[#0F172A] dark:bg-[#1D61E7] flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-xs">
               {client.name.charAt(0).toUpperCase()}
             </div>
             <div>
@@ -250,7 +250,7 @@ export default function PotentialClientCard({
               {t('clients.salesRepCol') || 'Sales Representative'}
             </span>
             <span className="text-xs font-bold text-foreground flex items-center gap-1.5 justify-end">
-              <User className="size-3.5 text-indigo-500" />
+              <User className="size-3.5 text-[#1D61E7]" />
               {client.sales_rep?.name || <span className="italic font-normal text-muted-foreground/60">{t('common.unassigned')}</span>}
             </span>
           </div>
@@ -260,24 +260,24 @@ export default function PotentialClientCard({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
           {client.email && (
             <div className="flex items-center gap-2 text-muted-foreground min-w-0">
-              <Mail className="size-3.5 shrink-0 text-indigo-500/80" />
+              <Mail className="size-3.5 shrink-0 text-[#1D61E7]/80" />
               <span className="truncate" title={client.email}>{client.email}</span>
             </div>
           )}
           {client.phone && (
             <div className="flex items-center gap-2 text-muted-foreground">
-              <Phone className="size-3.5 shrink-0 text-indigo-500/80" />
+              <Phone className="size-3.5 shrink-0 text-[#1D61E7]/80" />
               <span>{client.phone}</span>
             </div>
           )}
           {client.address && (
             <div className="flex items-start gap-2 text-muted-foreground col-span-1 sm:col-span-2">
-              <MapPin className="size-3.5 shrink-0 text-indigo-500/80 mt-0.5" />
+              <MapPin className="size-3.5 shrink-0 text-[#1D61E7]/80 mt-0.5" />
               <span className="line-clamp-2 leading-tight" title={client.address}>{client.address}</span>
             </div>
           )}
           <div className="flex items-center gap-2 text-muted-foreground col-span-1 sm:col-span-2">
-            <Calendar className="size-3.5 shrink-0 text-indigo-500/80" />
+            <Calendar className="size-3.5 shrink-0 text-[#1D61E7]/80" />
             <span>
               {t('clients.createdDate') || 'Date Added'}:{' '}
               <strong className="text-foreground/90 font-semibold">{formatDateLabel(client.created_at)}</strong>
@@ -308,7 +308,7 @@ export default function PotentialClientCard({
               onClick={() => router.push(`/dashboard/closed-clients/${client.id}/onboarding`)}
               className="h-8 text-xs font-semibold gap-1 px-2.5 rounded-lg"
             >
-              <FolderKanban className="size-3.5 text-indigo-500" />
+              <FolderKanban className="size-3.5 text-[#1D61E7]" />
               {t('meetings.clientBriefBtn')}
             </Button>
 
@@ -319,7 +319,7 @@ export default function PotentialClientCard({
                 size="sm"
                 disabled={openingMeetingBrief}
                 onClick={handleOpenPreMeetingBrief}
-                className="h-8 text-xs font-semibold gap-1 px-2.5 rounded-lg border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:text-indigo-300"
+                className="h-8 text-xs font-semibold gap-1 px-2.5 rounded-lg border-[#1D61E7]/30 text-[#1D61E7] hover:bg-[#e8f0fe] dark:border-[#1D61E7]/40 dark:text-[#60A5FA] dark:hover:bg-[#1D61E7]/20"
               >
                 {openingMeetingBrief ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -351,7 +351,7 @@ export default function PotentialClientCard({
             {/* Timeline of Call Logs */}
             <div className="flex flex-col gap-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <MessageSquare className="size-3.5 text-indigo-500" />
+                <MessageSquare className="size-3.5 text-[#1D61E7]" />
                 {t('sales.callLogs') || 'Activity Logs'}
               </h4>
 
@@ -364,13 +364,13 @@ export default function PotentialClientCard({
                   {t('sales.noCallLogs') || 'No sales activity logged yet.'}
                 </div>
               ) : (
-                <div className="relative pl-4 border-l border-border/80 flex flex-col gap-4 ml-1.5 mt-2 text-xs">
+                <div className="relative ps-4 border-s border-border/80 flex flex-col gap-4 ms-1.5 mt-2 text-xs">
                   {logs.map((log) => {
                     const logCfg = PIPELINE_STAGE_CONFIG[log.outcome] || PIPELINE_STAGE_CONFIG.new_lead;
                     return (
                       <div key={log.id} className="relative flex flex-col gap-1">
                         {/* Bullet point indicator */}
-                        <span className="absolute -left-[21px] top-1 size-2.5 rounded-full bg-indigo-500 border border-background" />
+                        <span className="absolute -start-[21px] top-1 size-2.5 rounded-full bg-[#1D61E7] border border-card" />
 
                         <div className="flex items-center justify-between gap-3">
                           <span className={cn("inline-flex px-2 py-0.5 rounded-full text-[9px] font-bold border", logCfg?.color, logCfg?.border, logCfg?.bg)}>

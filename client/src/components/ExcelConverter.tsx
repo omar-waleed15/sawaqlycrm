@@ -459,7 +459,7 @@ export default function ExcelConverter({ onUseInCampaign }: ExcelConverterProps)
             <Card className="border border-border bg-card">
               <CardContent className="p-5 flex flex-col gap-4">
                 <h4 className="text-xs font-extrabold text-foreground flex items-center gap-1.5 border-b pb-2.5 border-border/50 uppercase tracking-wider">
-                  <Globe className="size-4 text-indigo-500" />
+                  <Globe className="size-4 text-[#1D61E7]" />
                   <span>{locale === 'ar' ? 'قواعد تهيئة الأرقام' : 'Formatting Rules'}</span>
                 </h4>
 
@@ -627,7 +627,7 @@ export default function ExcelConverter({ onUseInCampaign }: ExcelConverterProps)
                           <td className="px-4 py-2.5 font-mono text-muted-foreground truncate max-w-[150px]" title={row.original}>
                             {row.original || <span className="text-muted-foreground/30 italic">{locale === 'ar' ? 'خلية فارغة' : 'Empty cell'}</span>}
                           </td>
-                          <td className="px-4 py-2.5 font-bold font-mono text-indigo-600 dark:text-indigo-400">
+                          <td className="px-4 py-2.5 font-bold font-mono text-[#1D61E7] dark:text-[#60A5FA]">
                             {row.formatted || '-'}
                           </td>
                           <td className="px-4 py-2.5 text-center shrink-0">
@@ -662,7 +662,7 @@ export default function ExcelConverter({ onUseInCampaign }: ExcelConverterProps)
                 {/* Big Actions Area */}
                 <div className="p-5 border-t border-border flex flex-col sm:flex-row justify-between items-center gap-4 bg-muted/10 shrink-0">
                   <div className="flex items-center gap-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                    <Sparkles className="size-4 text-indigo-500" />
+                    <Sparkles className="size-4 text-[#1D61E7]" />
                     <span>
                       {locale === 'ar'
                         ? `سيتم تصدير عدد ${removeInvalid ? validCount : (validCount + invalidCount)} رقم بعد المعالجة.`
@@ -698,7 +698,7 @@ export default function ExcelConverter({ onUseInCampaign }: ExcelConverterProps)
                       <Button
                         variant="default"
                         size="sm"
-                        className="cursor-pointer font-semibold py-4 bg-indigo-600 hover:bg-indigo-700 text-white"
+                        className="cursor-pointer font-semibold py-4 bg-[#1D61E7] hover:bg-[#1650C4] text-white"
                         onClick={handleUseInCampaign}
                         disabled={removeInvalid && validCount === 0}
                       >

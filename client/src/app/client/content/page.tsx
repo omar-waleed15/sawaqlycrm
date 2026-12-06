@@ -36,27 +36,27 @@ export default function ClientContentHistoryPage() {
   );
 
   return (
-    <div className="flex flex-col gap-8 text-[#0F172A] text-start font-sans w-full max-w-full overflow-x-hidden" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      
+    <div className="flex flex-col gap-6 text-foreground text-start font-sans w-full max-w-full overflow-x-hidden" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+
       {/* Header */}
-      <div className="border-b border-[#E2E8F0] pb-6">
-        <h1 className="text-xl font-extrabold uppercase tracking-widest text-[#0F172A] font-mono">{t('portal.monthlyPlan')}</h1>
-        <p className="text-[10px] text-[#64748B] uppercase tracking-wider font-semibold mt-1 text-start">{t('portal.monthlyPlanDesc')}</p>
+      <div className="border-b border-border pb-5">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('portal.monthlyPlan')}</h1>
+        <p className="text-sm text-muted-foreground mt-1 text-start">{t('portal.monthlyPlanDesc')}</p>
       </div>
 
       {loading ? (
         <div className="flex justify-center items-center py-20">
-          <Loader2 className="size-5 animate-spin text-[#1D61E7]" />
+          <Loader2 className="size-6 animate-spin text-[#1D61E7]" />
         </div>
       ) : error ? (
-        <div className="bg-red-50 border border-red-200 text-red-600 text-[10px] uppercase font-mono tracking-wider px-4 py-3 rounded-lg max-w-md mx-auto">
+        <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-medium px-4 py-3 rounded-[12px] max-w-md mx-auto">
           {error}
         </div>
       ) : contentsToUse.length === 0 ? (
-        <div className="border border-dashed border-[#E2E8F0] bg-white py-16 text-center rounded-xl flex flex-col items-center justify-center gap-3 shadow-xs">
-          <FileText className="size-8 text-[#94A3B8]" />
-          <h3 className="text-[10px] font-bold text-[#0F172A] uppercase tracking-widest font-mono">{t('portal.noContent')}</h3>
-          <p className="text-[10px] text-[#64748B] max-w-[320px] leading-relaxed uppercase tracking-wider font-semibold text-center">
+        <div className="border border-dashed border-border bg-card py-16 text-center rounded-[14px] flex flex-col items-center justify-center gap-3">
+          <FileText className="size-8 text-muted-foreground" />
+          <h3 className="text-sm font-bold text-foreground">{t('portal.noContent')}</h3>
+          <p className="text-xs text-muted-foreground max-w-[340px] leading-relaxed text-center">
             {t('portal.noContentDesc')}
           </p>
         </div>

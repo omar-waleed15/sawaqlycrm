@@ -73,7 +73,7 @@ export default function ClosedDealCard({ client, locale, t, onEditClick, onDelet
               />
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => window.location.href = `/dashboard/clients/${client.id}/onboarding`}>
-                  <FolderKanban className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0 text-indigo-600" />
+                  <FolderKanban className="size-3.5 me-2 text-[#1D61E7]" />
                   {t('clients.onboardingDirectory') || 'Client Directory Profile'}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onEditClick(client)}>
@@ -96,24 +96,24 @@ export default function ClosedDealCard({ client, locale, t, onEditClick, onDelet
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-muted/10 border border-border/30 rounded-lg p-3">
           {client.email && (
             <div className="flex items-center gap-2 text-muted-foreground min-w-0">
-              <Mail className="size-3.5 shrink-0 text-indigo-500/80" />
+              <Mail className="size-3.5 shrink-0 text-[#1D61E7]/80" />
               <span className="truncate" title={client.email}>{client.email}</span>
             </div>
           )}
           {client.phone && (
             <div className="flex items-center gap-2 text-muted-foreground">
-              <Phone className="size-3.5 shrink-0 text-indigo-500/80" />
+              <Phone className="size-3.5 shrink-0 text-[#1D61E7]/80" />
               <span>{client.phone}</span>
             </div>
           )}
           {client.address && (
             <div className="flex items-start gap-2 text-muted-foreground col-span-1 sm:col-span-2">
-              <MapPin className="size-3.5 shrink-0 text-indigo-500/80 mt-0.5" />
+              <MapPin className="size-3.5 shrink-0 text-[#1D61E7]/80 mt-0.5" />
               <span className="line-clamp-2 leading-tight" title={client.address}>{client.address}</span>
             </div>
           )}
           <div className="flex items-center gap-2 text-muted-foreground col-span-1 sm:col-span-2">
-            <Calendar className="size-3.5 shrink-0 text-indigo-500/80" />
+            <Calendar className="size-3.5 shrink-0 text-[#1D61E7]/80" />
             <span>
               {t('clients.startDate') || 'Start Date'}:{' '}
               <strong className="text-foreground/90 font-semibold">{formatDateLabel(client.start_date)}</strong>
@@ -126,8 +126,8 @@ export default function ClosedDealCard({ client, locale, t, onEditClick, onDelet
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
             {t('clients.closedBy') || 'Closed By'}:
           </span>
-          <span className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-auto rtl:mr-auto rtl:ml-0">
-            <User className="size-3.5 text-indigo-500" />
+          <span className="text-xs font-bold text-foreground flex items-center gap-1.5 ms-auto">
+            <User className="size-3.5 text-[#1D61E7]" />
             {client.sales_rep?.name?.trim() || <span className="italic font-normal text-muted-foreground/60">{t('common.unassigned')}</span>}
           </span>
         </div>

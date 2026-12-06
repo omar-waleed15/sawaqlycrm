@@ -368,7 +368,7 @@ export default function ClosedClientDetailPage() {
           <Card className="border border-border bg-card mb-5">
             <CardContent className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                <div className="size-12 sm:size-14 rounded-2xl bg-[#1D61E7]/10 text-[#1D61E7] dark:bg-primary/15 dark:text-primary flex items-center justify-center font-bold text-base sm:text-lg shrink-0">
+                <div className="size-12 sm:size-14 rounded-2xl bg-[#0F172A] dark:bg-[#1D61E7] text-white flex items-center justify-center font-bold text-base sm:text-lg shrink-0">
                   {getInitials(client.name)}
                 </div>
                 <div className="min-w-0 space-y-1 text-start">
@@ -472,7 +472,7 @@ export default function ClosedClientDetailPage() {
           </Card>
 
           {/* Clean 7-Tab Workspace Navigation */}
-          <div className="flex items-center gap-1 sm:gap-2 border-b border-border mb-6 overflow-x-auto no-scrollbar">
+          <div className="inline-flex items-center gap-1.5 p-1 rounded-[12px] border border-border bg-muted/50 mb-6 overflow-x-auto max-w-full no-scrollbar">
             {visibleTabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.key;
@@ -482,12 +482,12 @@ export default function ClosedClientDetailPage() {
                   key={tab.key}
                   type="button"
                   onClick={() => navigateTab(tab.key)}
-                  className={`flex items-center gap-1.5 px-3 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${isActive
-                    ? 'border-[#1D61E7] text-[#1D61E7] dark:border-primary dark:text-primary'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9px] text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${isActive
+                    ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background/60'
                     }`}
                 >
-                  <Icon className="size-4 shrink-0" />
+                  <Icon className="size-3.5 shrink-0" />
                   <span>{label}</span>
                 </button>
               );

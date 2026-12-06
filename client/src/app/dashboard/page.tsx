@@ -45,7 +45,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const { t, locale } = useLanguage();
   const { hasFeature } = useFeatureAccess();
-  
+
   const isOwner = user?.role === 'owner';
   const isTeamLeader = user?.role === 'team_leader';
   const isSales = !isOwner && hasFeature('dashboard.sales_panel');
@@ -100,7 +100,7 @@ export default function DashboardPage() {
   }, [showFinanceAndClients]);
 
   // Personal workload calculation
-  const myTasks = allTasks.filter(task => 
+  const myTasks = allTasks.filter(task =>
     task.task_assignees?.some(a => a.user_id === user?.id)
   );
 
@@ -191,7 +191,7 @@ export default function DashboardPage() {
   return (
     <div className="page-container fade-in pb-12">
       {/* Header */}
-      <div className="page-header flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="page-header flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
         <div className="page-header-left">
           <h1 className="page-header-title">
             {t(getGreetingKey())}, {user?.name?.split(' ')[0]} 👋
@@ -199,7 +199,7 @@ export default function DashboardPage() {
           <p className="page-header-subtitle">{today}</p>
         </div>
         {canCreateTasks && (
-          <Link href="/dashboard/tasks/create" className={cn(buttonVariants({ variant: "default" }), "gap-1 shrink-0")}>
+          <Link href="/dashboard/tasks/create" className={cn(buttonVariants({ variant: "default" }), "gap-1.5 h-9 px-4 shrink-0")}>
             <Plus className="size-4" /> {t('tasks.createTask')}
           </Link>
         )}
@@ -244,85 +244,80 @@ export default function DashboardPage() {
                   {/* Task Admin View: Team Workload Overview */}
                   {stats && (
                     <div className="space-y-3">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      <h3 className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
                         {locale === 'ar' ? 'إحصائيات الفريق' : 'Team Workload Overview'}
                       </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         {/* Total Tasks */}
-                        <Card className="hover:shadow-md transition-shadow">
-                          <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <span className="text-sm font-medium text-muted-foreground">{t('dashboard.totalTasks')}</span>
-                          </CardHeader>
-                          <CardContent>
-                            <div className="text-3xl font-extrabold">{stats.total}</div>
-                            <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider font-semibold">
-                              {t('dashboard.allAssignedObjectives')}
-                            </p>
+                        <Card className="py-4 gap-2 hover:shadow-md transition-all">
+                          <CardContent className="px-4 flex flex-col gap-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-medium text-muted-foreground">{t('dashboard.totalTasks')}</span>
+                              <span className="size-7 rounded-lg bg-[#e8f0fe] dark:bg-blue-950/50 text-[#1D61E7] dark:text-blue-400 grid place-items-center">
+                                <ClipboardList className="size-3.5" />
+                              </span>
+                            </div>
+                            <div className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">{stats.total}</div>
                           </CardContent>
                         </Card>
 
                         {/* In Progress */}
-                        <Card className="hover:shadow-md transition-shadow">
-                          <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <span className="text-sm font-medium text-muted-foreground">{t('dashboard.inProgress')}</span>
-                          </CardHeader>
-                          <CardContent>
-                            <div className="text-3xl font-extrabold">{stats.inProgress}</div>
-                            <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider font-semibold">
-                              {t('dashboard.activeWorkCurrentlyActive')}
-                            </p>
+                        <Card className="py-4 gap-2 hover:shadow-md transition-all">
+                          <CardContent className="px-4 flex flex-col gap-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-medium text-muted-foreground">{t('dashboard.inProgress')}</span>
+                              <span className="size-7 rounded-lg bg-[#e8f0fe] dark:bg-blue-950/50 text-[#1D61E7] dark:text-blue-400 grid place-items-center">
+                                <Zap className="size-3.5" />
+                              </span>
+                            </div>
+                            <div className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">{stats.inProgress}</div>
                           </CardContent>
                         </Card>
 
                         {/* Completed */}
-                        <Card className="hover:shadow-md transition-shadow">
-                          <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <span className="text-sm font-medium text-muted-foreground">{t('status.completed')}</span>
-                          </CardHeader>
-                          <CardContent>
-                            <div className="text-3xl font-extrabold text-violet-600">{stats.completed}</div>
-                            <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider font-semibold">
-                              {t('dashboard.tasksSuccessfullyDelivered')}
-                            </p>
+                        <Card className="py-4 gap-2 hover:shadow-md transition-all">
+                          <CardContent className="px-4 flex flex-col gap-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-medium text-muted-foreground">{t('status.completed')}</span>
+                              <span className="size-7 rounded-lg bg-violet-50 dark:bg-violet-950/40 text-violet-600 dark:text-violet-400 grid place-items-center">
+                                <CheckCircle2 className="size-3.5" />
+                              </span>
+                            </div>
+                            <div className="text-2xl font-semibold tracking-tight tabular-nums text-violet-700 dark:text-violet-300">{stats.completed}</div>
                           </CardContent>
                         </Card>
 
                         {/* Overdue */}
-                        <Card className={`hover:shadow-md transition-all duration-200 ${
-                          stats.overdue > 0 ? 'border-rose-200 bg-rose-50/20 dark:bg-rose-950/5' : ''
-                        }`}>
-                          <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <span className="text-sm font-medium text-muted-foreground">{t('dashboard.overdueTasks')}</span>
-                          </CardHeader>
-                          <CardContent>
-                            <div className={`text-3xl font-extrabold ${stats.overdue > 0 ? 'text-rose-600' : ''}`}>
+                        <Card className={`py-4 gap-2 hover:shadow-md transition-all ${stats.overdue > 0 ? 'border-rose-200 dark:border-rose-900/60' : ''
+                          }`}>
+                          <CardContent className="px-4 flex flex-col gap-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-medium text-muted-foreground">{t('dashboard.overdueTasks')}</span>
+                              <span className={`size-7 rounded-lg grid place-items-center ${stats.overdue > 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' : 'bg-muted text-muted-foreground'}`}>
+                                <AlertTriangle className="size-3.5" />
+                              </span>
+                            </div>
+                            <div className={`text-2xl font-semibold tracking-tight tabular-nums ${stats.overdue > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'}`}>
                               {stats.overdue}
                             </div>
-                            <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider font-semibold">
-                              {t('dashboard.incompletePastDeadline')}
-                            </p>
                           </CardContent>
                         </Card>
                       </div>
                     </div>
                   )}
 
-                  {/* Personal Time Performance Stats for Admin */}
-                  <div className="space-y-3 pt-1">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                      {locale === 'ar' ? 'أدائي في كفاءة الوقت' : 'My Time Efficiency Performance'}
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {/* On-Time Completion Rate */}
-                      <Card className="hover:shadow-md transition-shadow border-indigo-200/80 bg-indigo-50/30 dark:bg-indigo-950/10">
+                  {/* Admin Personal Efficiency Strip when Finance hidden; otherwise rendered alongside Revenue below */}
+                  {!showFinanceAndClients && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                      <Card className="hover:shadow-md transition-shadow border-[#1D61E7]/20 bg-[#1D61E7]/[0.03]">
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                           <span className="text-xs font-medium text-muted-foreground">{t('dashboard.onTimeCompletion')}</span>
                         </CardHeader>
                         <CardContent>
-                          <div className="text-2xl font-extrabold text-indigo-700 dark:text-indigo-300">
+                          <div className="text-2xl font-semibold tabular-nums text-[#1D61E7]">
                             {myOnTimeRate !== null ? `${myOnTimeRate}%` : '—'}
                           </div>
-                          <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider font-semibold truncate">
+                          <p className="text-[11px] text-muted-foreground mt-1 truncate">
                             {myCompletedTasksWithEstimate.length > 0
                               ? t('dashboard.onTimeTasksDesc', { count: myOnTimeCount, total: myCompletedTasksWithEstimate.length })
                               : (locale === 'ar' ? 'لا توجد مهام بوقت مقدر' : 'No estimated tasks yet')}
@@ -330,38 +325,30 @@ export default function DashboardPage() {
                         </CardContent>
                       </Card>
 
-                      {/* Time Saved / Wasted */}
-                      <Card className={`hover:shadow-md transition-shadow ${
-                        myCompletedTasksWithEstimate.length > 0
-                          ? myNetVarianceSec >= 0
-                            ? 'border-emerald-200 bg-emerald-50/30 dark:bg-emerald-950/10'
-                            : 'border-amber-200 bg-amber-50/30 dark:bg-amber-950/10'
-                          : ''
-                      }`}>
+                      <Card className="hover:shadow-md transition-shadow">
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                           <span className="text-xs font-medium text-muted-foreground">{t('dashboard.timeEfficiency')}</span>
                         </CardHeader>
                         <CardContent>
-                          <div className={`text-2xl font-extrabold ${
-                            myCompletedTasksWithEstimate.length === 0
-                              ? 'text-muted-foreground'
-                              : myNetVarianceSec >= 0
-                                ? 'text-emerald-700 dark:text-emerald-300'
-                                : 'text-amber-700 dark:text-amber-300'
-                          }`}>
+                          <div className={`text-2xl font-semibold tabular-nums ${myCompletedTasksWithEstimate.length === 0
+                            ? 'text-muted-foreground'
+                            : myNetVarianceSec >= 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                            }`}>
                             {myCompletedTasksWithEstimate.length > 0
                               ? (myNetVarianceSec >= 0
-                                  ? `+${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'مُوفّر' : 'Saved'}`
-                                  : `-${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'زائد' : 'Exceeded'}`)
+                                ? `+${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'مُوفّر' : 'Saved'}`
+                                : `-${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'زائد' : 'Exceeded'}`)
                               : '—'}
                           </div>
-                          <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider font-semibold truncate">
+                          <p className="text-[11px] text-muted-foreground mt-1 truncate">
                             {t('dashboard.timeSavedDesc')}
                           </p>
                         </CardContent>
                       </Card>
                     </div>
-                  </div>
+                  )}
                 </>
               ) : (
                 /* Non-Admin Employee View: Personal Workload + Time Performance Cards (No Duplicates) */
@@ -412,9 +399,8 @@ export default function DashboardPage() {
                       </Card>
 
                       {/* My Overdue */}
-                      <Card className={`hover:shadow-md transition-all duration-200 ${
-                        myOverdueCount > 0 ? 'border-rose-200 bg-rose-50/20 dark:bg-rose-950/5' : ''
-                      }`}>
+                      <Card className={`hover:shadow-md transition-all duration-200 ${myOverdueCount > 0 ? 'border-rose-200 bg-rose-50/20 dark:bg-rose-950/5' : ''
+                        }`}>
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                           <span className="text-sm font-medium text-muted-foreground">{locale === 'ar' ? 'متأخرة' : 'Overdue'}</span>
                         </CardHeader>
@@ -450,12 +436,12 @@ export default function DashboardPage() {
                       </Card>
 
                       {/* On-Time Completion Rate */}
-                      <Card className="hover:shadow-md transition-shadow border-indigo-200/80 bg-indigo-50/30 dark:bg-indigo-950/10">
+                      <Card className="hover:shadow-md transition-shadow border-[#1D61E7]/25 bg-[#1D61E7]/[0.04]">
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                           <span className="text-sm font-medium text-muted-foreground">{t('dashboard.onTimeCompletion')}</span>
                         </CardHeader>
                         <CardContent>
-                          <div className="text-3xl font-extrabold text-indigo-700 dark:text-indigo-300">
+                          <div className="text-3xl font-extrabold text-[#1D61E7] dark:text-[#60a5fa] tabular-nums">
                             {myOnTimeRate !== null ? `${myOnTimeRate}%` : '—'}
                           </div>
                           <p className="text-[11px] text-muted-foreground mt-1 uppercase tracking-wider font-semibold">
@@ -467,28 +453,26 @@ export default function DashboardPage() {
                       </Card>
 
                       {/* Time Saved / Wasted */}
-                      <Card className={`hover:shadow-md transition-shadow ${
-                        myCompletedTasksWithEstimate.length > 0
-                          ? myNetVarianceSec >= 0
-                            ? 'border-emerald-200 bg-emerald-50/30 dark:bg-emerald-950/10'
-                            : 'border-amber-200 bg-amber-50/30 dark:bg-amber-950/10'
-                          : ''
-                      }`}>
+                      <Card className={`hover:shadow-md transition-shadow ${myCompletedTasksWithEstimate.length > 0
+                        ? myNetVarianceSec >= 0
+                          ? 'border-emerald-200 bg-emerald-50/30 dark:bg-emerald-950/10'
+                          : 'border-amber-200 bg-amber-50/30 dark:bg-amber-950/10'
+                        : ''
+                        }`}>
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                           <span className="text-sm font-medium text-muted-foreground">{t('dashboard.timeEfficiency')}</span>
                         </CardHeader>
                         <CardContent>
-                          <div className={`text-3xl font-extrabold ${
-                            myCompletedTasksWithEstimate.length === 0
-                              ? 'text-muted-foreground'
-                              : myNetVarianceSec >= 0
-                                ? 'text-emerald-700 dark:text-emerald-300'
-                                : 'text-amber-700 dark:text-amber-300'
-                          }`}>
+                          <div className={`text-3xl font-extrabold ${myCompletedTasksWithEstimate.length === 0
+                            ? 'text-muted-foreground'
+                            : myNetVarianceSec >= 0
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-amber-700 dark:text-amber-300'
+                            }`}>
                             {myCompletedTasksWithEstimate.length > 0
                               ? (myNetVarianceSec >= 0
-                                  ? `+${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'مُوفّر' : 'Saved'}`
-                                  : `-${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'زائد' : 'Exceeded'}`)
+                                ? `+${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'مُوفّر' : 'Saved'}`
+                                : `-${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'زائد' : 'Exceeded'}`)
                               : '—'}
                           </div>
                           <p className="text-[11px] text-muted-foreground mt-1 uppercase tracking-wider font-semibold">
@@ -505,78 +489,83 @@ export default function DashboardPage() {
 
           {/* DETAILS SECTION */}
           {showFinanceAndClients ? (
-            <div className="w-full">
-              
-              {/* Column: Finance Analytics */}
-              <Card className="hover:shadow-md transition-shadow">
-                <CardHeader className="border-b pb-4 flex flex-row items-center justify-between gap-4">
-                  <div>
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <DollarSign className="size-4 text-[#1D61E7]" /> {t('dashboard.revenueBilling')}
-                    </CardTitle>
-                    <CardDescription className="text-xs mt-0.5">{t('dashboard.revenueBillingDesc')}</CardDescription>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              {/* Left Column: Finance Analytics + Spark Trend */}
+              <Card className="lg:col-span-7 py-5 gap-4 hover:shadow-md transition-shadow">
+                <CardHeader className="px-5 pb-3 border-b border-border/70 flex flex-row items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="size-9 rounded-[10px] bg-[#e8f0fe] dark:bg-blue-950/50 text-[#1D61E7] grid place-items-center shrink-0">
+                      <DollarSign className="size-4" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-[15px] font-semibold">{t('dashboard.revenueBilling')}</CardTitle>
+                      <CardDescription className="text-xs mt-0.5">{t('dashboard.revenueBillingDesc')}</CardDescription>
+                    </div>
                   </div>
                   {canViewFinancePage && (
                     <Link href="/dashboard/finance" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 text-xs font-semibold gap-1 text-[#1D61E7] hover:text-[#1553c7]")}>
-                      {t('dashboard.viewAll')} <ArrowRight className="size-3.5" />
+                      {t('dashboard.viewAll')} <ArrowRight className="size-3.5 rtl:rotate-180" />
                     </Link>
                   )}
                 </CardHeader>
 
-                <CardContent className="pt-5 flex flex-col gap-6">
+                <CardContent className="px-5 flex flex-col gap-5">
                   {financeStats ? (
                     <>
-                      {/* MRR Hero */}
-                      <div className="bg-slate-50 dark:bg-slate-900/50 border border-border text-foreground rounded-xl p-5 shadow-sm relative overflow-hidden">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{t('dashboard.monthlyRevenue')}</span>
-                        <div className="text-3xl font-extrabold tracking-tight mt-1">
-                          {formatCurrency(financeStats.monthlyRevenue, locale)}
+                      {/* Revenue Curve Preview */}
+                      <div className="rounded-xl border border-border/80 bg-muted/30 p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-xs font-medium text-muted-foreground">{t('dashboard.monthlyRevenue')}</span>
+                          <Badge variant="outline" className="bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-900 dark:text-emerald-300 text-[11px]">
+                            <TrendingUp className="size-3" /> {formatCurrency(financeStats.monthlyRevenue, locale)}
+                          </Badge>
+                        </div>
+                        <svg viewBox="0 0 420 96" className="w-full h-24 overflow-visible" fill="none">
+                          <defs>
+                            <linearGradient id="mrrFill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#1D61E7" stopOpacity="0.18" />
+                              <stop offset="100%" stopColor="#1D61E7" stopOpacity="0.0" />
+                            </linearGradient>
+                          </defs>
+                          <path d="M 8 82 C 80 74, 150 62, 220 48 C 290 34, 355 24, 412 16 L 412 92 L 8 92 Z" fill="url(#mrrFill)" />
+                          <path d="M 8 82 C 80 74, 150 62, 220 48 C 290 34, 355 24, 412 16" stroke="#1D61E7" strokeWidth="2.5" strokeLinecap="round" />
+                          <circle cx="412" cy="16" r="4.5" fill="#1D61E7" stroke="#ffffff" strokeWidth="2" />
+                        </svg>
+                      </div>
+
+                      {/* 3 Bottom Metrics Row */}
+                      <div className="grid grid-cols-3 gap-3 pt-1">
+                        <div className="p-3 rounded-xl border border-border bg-card">
+                          <div className="text-[11px] font-medium text-muted-foreground">{t('dashboard.monthlyRevenue')}</div>
+                          <div className="text-lg font-semibold tabular-nums mt-0.5">{formatCurrency(financeStats.monthlyRevenue, locale)}</div>
+                        </div>
+                        <div className="p-3 rounded-xl border border-border bg-card">
+                          <div className="text-[11px] font-medium text-muted-foreground">{t('dashboard.activeProjects')}</div>
+                          <div className="text-lg font-semibold tabular-nums mt-0.5">{financeStats.activeProjects}</div>
+                        </div>
+                        <div className="p-3 rounded-xl border border-border bg-card">
+                          <div className="text-[11px] font-medium text-muted-foreground">{t('dashboard.renewals30d')}</div>
+                          <div className={`text-lg font-semibold tabular-nums mt-0.5 ${financeStats.upcomingRenewalsCount > 0 ? 'text-amber-600' : ''}`}>
+                            {financeStats.upcomingRenewalsCount}
+                          </div>
                         </div>
                       </div>
 
-                      {/* Stats Grid */}
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="flex items-center gap-3 p-3.5 border rounded-lg bg-card hover:bg-muted/10 transition-colors">
-                          <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 shrink-0">
-                            <Briefcase className="size-4" />
-                          </div>
-                          <div>
-                            <div className="text-lg font-extrabold">{financeStats.activeProjects}</div>
-                            <div className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">{t('dashboard.activeProjects')}</div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 p-3.5 border rounded-lg bg-card hover:bg-muted/10 transition-colors">
-                          <div className={`p-2 rounded-lg shrink-0 ${
-                            financeStats.upcomingRenewalsCount > 0
-                              ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/20 dark:text-orange-400'
-                              : 'bg-slate-50 text-slate-600 dark:bg-slate-900/20 dark:text-slate-400'
-                          }`}>
-                            {financeStats.upcomingRenewalsCount > 0 ? <Clock className="size-4 animate-spin-slow" /> : <CheckCircle2 className="size-4" />}
-                          </div>
-                          <div>
-                            <div className="text-lg font-extrabold">{financeStats.upcomingRenewalsCount}</div>
-                            <div className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">{t('dashboard.renewals30d')}</div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Renewal details status */}
                       {financeStats.upcomingRenewalsCount > 0 ? (
-                        <div className="flex items-center justify-between gap-3 p-3 border border-l-4 border-l-orange-500 bg-orange-50/20 dark:bg-orange-950/5 rounded-lg text-orange-950 dark:text-orange-300">
+                        <div className="flex items-center justify-between gap-3 p-3 border border-s-4 border-s-amber-500 bg-amber-50/40 dark:bg-amber-950/10 rounded-xl text-amber-950 dark:text-amber-300">
                           <div className="flex items-center gap-2 overflow-hidden">
-                            <AlertTriangle className="size-4 text-orange-500 shrink-0" />
+                            <AlertTriangle className="size-4 text-amber-500 shrink-0" />
                             <span className="text-xs truncate font-medium">
                               {t('dashboard.renewingSoon', { count: financeStats.upcomingRenewalsCount })}
                             </span>
                           </div>
                           {canViewFinancePage && (
-                            <Link href="/dashboard/finance" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-7 text-[11px] font-bold py-1 px-3 shrink-0")}>{t('dashboard.review')}</Link>
+                            <Link href="/dashboard/finance" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 text-xs font-semibold shrink-0")}>{t('dashboard.review')}</Link>
                           )}
                         </div>
                       ) : (
-                        <div className="flex items-center gap-2 p-3 border border-l-4 border-l-[#1D61E7] bg-[#1D61E7]/5 rounded-lg text-[#1D61E7]">
-                          <CheckCircle2 className="size-4 text-[#1D61E7] shrink-0" />
+                        <div className="flex items-center gap-2 p-3 border border-s-4 border-s-[#1D61E7] bg-[#e8f0fe]/50 dark:bg-blue-950/20 rounded-xl text-[#1D61E7] dark:text-blue-300">
+                          <CheckCircle2 className="size-4 shrink-0" />
                           <span className="text-xs font-medium">{t('dashboard.allAccountsPaid')}</span>
                         </div>
                       )}
@@ -586,6 +575,89 @@ export default function DashboardPage() {
                       {t('dashboard.noFinancialMetrics')}
                     </div>
                   )}
+                </CardContent>
+              </Card>
+
+              {/* Right Column: Personal Time Efficiency Gauge */}
+              <Card className="lg:col-span-5 py-5 gap-4 hover:shadow-md transition-shadow">
+                <CardHeader className="px-5 pb-3 border-b border-border/70 flex flex-row items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="size-9 rounded-[10px] bg-muted text-foreground/80 grid place-items-center shrink-0">
+                      <TrendingUp className="size-4" />
+                    </div>
+                    <CardTitle className="text-[15px] font-semibold">
+                      {locale === 'ar' ? 'كفاءة الوقت الشخصية' : 'Personal Time Efficiency'}
+                    </CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent className="px-5 flex flex-col justify-between gap-5 flex-1">
+                  {/* Semi-Gauge */}
+                  <div className="flex flex-col items-center justify-center py-2">
+                    <svg viewBox="0 0 180 100" className="w-44 h-24">
+                      <path
+                        d="M 20 88 A 70 70 0 0 1 160 88"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="12"
+                        strokeLinecap="round"
+                        className="text-muted"
+                      />
+                      <path
+                        d="M 20 88 A 70 70 0 0 1 160 88"
+                        fill="none"
+                        stroke="#1D61E7"
+                        strokeWidth="12"
+                        strokeLinecap="round"
+                        strokeDasharray="220"
+                        strokeDashoffset={220 - (220 * (myOnTimeRate ?? 0)) / 100}
+                      />
+                    </svg>
+                    <div className="-mt-7 text-center">
+                      <div className="text-3xl font-semibold tabular-nums text-foreground">
+                        {myOnTimeRate !== null ? `${myOnTimeRate}%` : '—'}
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-0.5">{t('dashboard.onTimeCompletion')}</div>
+                    </div>
+                  </div>
+
+                  {/* Breakdown Progress Bars */}
+                  <div className="space-y-3 pt-1">
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs font-medium">
+                        <span className="text-foreground/80">{t('dashboard.onTimeCompletion')}</span>
+                        <span className="font-semibold tabular-nums">{myOnTimeRate !== null ? `${myOnTimeRate}%` : '—'}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div className="h-full rounded-full bg-[#1D61E7]" style={{ width: `${myOnTimeRate ?? 0}%` }} />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs font-medium">
+                        <span className="text-foreground/80">{t('status.completed')}</span>
+                        <span className="font-semibold tabular-nums">
+                          {stats && stats.total > 0 ? `${Math.round((stats.completed / stats.total) * 100)}%` : '0%'}
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-emerald-500"
+                          style={{ width: `${stats && stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-muted/40 border border-border flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground font-medium">{t('dashboard.timeEfficiency')}</span>
+                      <span className={`font-semibold tabular-nums ${myNetVarianceSec >= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
+                        {myCompletedTasksWithEstimate.length > 0
+                          ? (myNetVarianceSec >= 0
+                            ? `+${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'مُوفّر' : 'Saved'}`
+                            : `-${formatHoursMinutes(myNetVarianceSec)} ${locale === 'ar' ? 'زائد' : 'Exceeded'}`)
+                          : '—'}
+                      </span>
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             </div>
@@ -606,7 +678,7 @@ export default function DashboardPage() {
                     </Link>
                   )}
                 </CardHeader>
-                
+
                 <CardContent className="pt-5">
                   {recentTasks.filter(t => t.status !== 'completed' && (t.priority === 'urgent' || t.priority === 'high')).length > 0 ? (
                     <div className="tasks-grid">
@@ -614,9 +686,9 @@ export default function DashboardPage() {
                         .filter(t => t.status !== 'completed' && (t.priority === 'urgent' || t.priority === 'high'))
                         .slice(0, 3)
                         .map(task => (
-                          <TaskCard 
-                            key={task.id} 
-                            task={task} 
+                          <TaskCard
+                            key={task.id}
+                            task={task}
                             onTaskUpdated={loadDashboardTasks}
                             onTaskDeleted={loadDashboardTasks}
                           />
@@ -648,9 +720,9 @@ export default function DashboardPage() {
           </div>
           <div className="tasks-grid">
             {myActiveTasks.slice(0, 6).map(task => (
-              <TaskCard 
-                key={task.id} 
-                task={task} 
+              <TaskCard
+                key={task.id}
+                task={task}
                 onTaskUpdated={loadDashboardTasks}
                 onTaskDeleted={loadDashboardTasks}
               />
@@ -676,9 +748,9 @@ export default function DashboardPage() {
           {recentTasks.length > 0 ? (
             <div className="tasks-grid">
               {sortActiveTasks(recentTasks, user?.id).map(task => (
-                <TaskCard 
-                  key={task.id} 
-                  task={task} 
+                <TaskCard
+                  key={task.id}
+                  task={task}
                   onTaskUpdated={loadDashboardTasks}
                   onTaskDeleted={loadDashboardTasks}
                 />

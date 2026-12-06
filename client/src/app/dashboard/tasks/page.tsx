@@ -20,7 +20,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, X } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Plus, Search, X, Clock, Eye, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 export default function TasksPage() {
   const { user } = useAuth();
@@ -396,9 +397,27 @@ export default function TasksPage() {
     });
   }, [tabFilteredTasks, teamMemberFilter, priorityFilter, searchQuery]);
 
+  const activeTasksKpiCount = useMemo(
+    () => tasks.filter((task) => !task.is_archived && task.status !== 'completed' && task.status !== 'submitted').length,
+    [tasks]
+  );
+
+  const overdueTasksKpiCount = useMemo(
+    () =>
+      tasks.filter(
+        (task) =>
+          !task.is_archived &&
+          task.status !== 'completed' &&
+          task.status !== 'submitted' &&
+          Boolean(task.due_date) &&
+          new Date(task.due_date!).getTime() < Date.now()
+      ).length,
+    [tasks]
+  );
+
   return (
     <div className="page-container fade-in">
-      <div className="page-header">
+      <div className="page-header flex-col sm:flex-row sm:items-end items-start">
         <div className="page-header-left">
           <h1 className="page-header-title">{isOwner ? t('tasks.title') : t('tasks.myTasks')}</h1>
           <p className="page-header-subtitle">
@@ -406,40 +425,113 @@ export default function TasksPage() {
           </p>
         </div>
         {canCreate && (
-          <Button onClick={() => setCreateModalOpen(true)}>
+          <Button onClick={() => setCreateModalOpen(true)} className="h-9 px-4 shrink-0">
             <Plus className="size-4" />
             {t('tasks.createTask')}
           </Button>
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-0 border-b border-border mb-3 flex-wrap">
+      {/* Summary KPI Strip matching Juice Tasks design */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-5">
+        <Card className="py-3.5 hover:shadow-md transition-shadow">
+          <CardContent className="px-4 flex items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-medium text-muted-foreground">{t('tasks.activeTasks')}</span>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="text-2xl font-semibold tabular-nums">{activeTasksKpiCount}</span>
+                <Badge variant="outline" className="text-[10px] bg-[#eff6ff] border-blue-200 text-[#1d4ed8] dark:bg-blue-950/40 dark:border-blue-900 dark:text-blue-300">
+                  {locale === 'ar' ? 'نشط' : 'In Flight'}
+                </Badge>
+              </div>
+            </div>
+            <span className="size-8 rounded-[10px] bg-[#e8f0fe] dark:bg-blue-950/50 text-[#1D61E7] grid place-items-center shrink-0">
+              <Clock className="size-4" />
+            </span>
+          </CardContent>
+        </Card>
+
+        <Card className="py-3.5 hover:shadow-md transition-shadow">
+          <CardContent className="px-4 flex items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-medium text-muted-foreground">{t('tasks.pendingReviewTab')}</span>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="text-2xl font-semibold tabular-nums">{pendingReviewCount}</span>
+                <Badge variant="outline" className="text-[10px] bg-[#fff7ed] border-orange-200 text-[#c2410c] dark:bg-orange-950/40 dark:border-orange-900 dark:text-orange-300">
+                  {locale === 'ar' ? 'مراجعة' : 'Needs Review'}
+                </Badge>
+              </div>
+            </div>
+            <span className="size-8 rounded-[10px] bg-orange-50 dark:bg-orange-950/40 text-orange-600 grid place-items-center shrink-0">
+              <Eye className="size-4" />
+            </span>
+          </CardContent>
+        </Card>
+
+        <Card className="py-3.5 hover:shadow-md transition-shadow">
+          <CardContent className="px-4 flex items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-medium text-muted-foreground">{t('tasks.completedTasks')}</span>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="text-2xl font-semibold tabular-nums">{completedCount}</span>
+                <Badge variant="outline" className="text-[10px] bg-[#f5f3ff] border-violet-200 text-[#6d28d9] dark:bg-violet-950/40 dark:border-violet-900 dark:text-violet-300">
+                  {t('status.completed')}
+                </Badge>
+              </div>
+            </div>
+            <span className="size-8 rounded-[10px] bg-violet-50 dark:bg-violet-950/40 text-violet-600 grid place-items-center shrink-0">
+              <CheckCircle2 className="size-4" />
+            </span>
+          </CardContent>
+        </Card>
+
+        <Card className={`py-3.5 hover:shadow-md transition-shadow ${overdueTasksKpiCount > 0 ? 'border-rose-200 dark:border-rose-900/60' : ''}`}>
+          <CardContent className="px-4 flex items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-medium text-muted-foreground">{t('dashboard.overdueTasks')}</span>
+              <div className="flex items-center gap-2 mt-1">
+                <span className={`text-2xl font-semibold tabular-nums ${overdueTasksKpiCount > 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>
+                  {overdueTasksKpiCount}
+                </span>
+                <Badge variant="outline" className={`text-[10px] ${overdueTasksKpiCount > 0 ? 'bg-[#fff1f2] border-rose-200 text-[#be123c]' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
+                  {overdueTasksKpiCount > 0 ? (locale === 'ar' ? 'متأخر' : 'Urgent') : (locale === 'ar' ? 'منتظم' : 'On Track')}
+                </Badge>
+              </div>
+            </div>
+            <span className={`size-8 rounded-[10px] grid place-items-center shrink-0 ${overdueTasksKpiCount > 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40' : 'bg-muted text-muted-foreground'}`}>
+              <AlertTriangle className="size-4" />
+            </span>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Segmented Pill Tabs */}
+      <div className="inline-flex items-center gap-1 rounded-[12px] border border-border bg-card p-1 mb-4 flex-wrap shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         {allowedTaskTabs.includes('active') && (
           <button
             onClick={() => { setActiveTab('active'); setStatusFilter('all'); }}
-            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'active'
-                ? 'border-[#1D61E7] text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-white'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            📋 {t('tasks.activeTasks')}
+            <span>{t('tasks.activeTasks')}</span>
           </button>
         )}
 
         {allowedTaskTabs.includes('all_tasks') && (
           <button
             onClick={() => { setActiveTab('all_tasks'); setStatusFilter('all'); }}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'all_tasks'
-                ? 'border-[#1D61E7] text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-white'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            🌐 {t('tasks.allTasksTab')}
+            <span>{t('tasks.allTasksTab')}</span>
             {allTasksCount > 0 && (
-              <Badge variant="outline" className="text-[11px] h-5 px-1.5">{allTasksCount}</Badge>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === 'all_tasks' ? 'bg-white/20 text-white' : 'bg-muted text-muted-foreground'}`}>{allTasksCount}</span>
             )}
           </button>
         )}
@@ -447,15 +539,15 @@ export default function TasksPage() {
         {allowedTaskTabs.includes('intern_tasks') && isInternUser && (
           <button
             onClick={() => { setActiveTab('intern_tasks'); setStatusFilter('all'); }}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'intern_tasks'
-                ? 'border-[#1D61E7] text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-white'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            🎓 {t('tasks.internTasksTab')}
+            <span>{t('tasks.internTasksTab')}</span>
             {internTasksCount > 0 && (
-              <Badge className="text-[11px] h-5 px-1.5 bg-[#1D61E7] hover:bg-[#1D61E7] text-white">{internTasksCount}</Badge>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${activeTab === 'intern_tasks' ? 'bg-white/20 text-white' : 'bg-[#e8f0fe] dark:bg-[#1D61E7]/20 text-[#1D61E7] dark:text-[#93C5FD]'}`}>{internTasksCount}</span>
             )}
           </button>
         )}
@@ -463,15 +555,15 @@ export default function TasksPage() {
         {allowedTaskTabs.includes('pending_review') && (
           <button
             onClick={() => { setActiveTab('pending_review'); setStatusFilter('all'); }}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'pending_review'
-                ? 'border-violet-600 text-violet-600 dark:border-violet-400 dark:text-violet-400 font-bold'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-white'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            📤 {t('tasks.pendingReviewTab')}
+            <span>{t('tasks.pendingReviewTab')}</span>
             {pendingReviewCount > 0 && (
-              <Badge className="text-[11px] h-5 px-1.5 bg-violet-600 hover:bg-violet-600 text-white font-bold">{pendingReviewCount}</Badge>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeTab === 'pending_review' ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300'}`}>{pendingReviewCount}</span>
             )}
           </button>
         )}
@@ -479,15 +571,15 @@ export default function TasksPage() {
         {allowedTaskTabs.includes('my_tasks') && (
           <button
             onClick={() => { setActiveTab('my_tasks'); setStatusFilter('all'); }}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'my_tasks'
-                ? 'border-[#1D61E7] text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-white'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            👤 {t('tasks.myTasksTab')}
+            <span>{t('tasks.myTasksTab')}</span>
             {myTasksCount > 0 && (
-              <Badge className="text-[11px] h-5 px-1.5 bg-[#1D61E7] hover:bg-[#1D61E7] text-white">{myTasksCount}</Badge>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${activeTab === 'my_tasks' ? 'bg-white/20 text-white' : 'bg-[#e8f0fe] dark:bg-[#1D61E7]/20 text-[#1D61E7] dark:text-[#93C5FD]'}`}>{myTasksCount}</span>
             )}
           </button>
         )}
@@ -495,15 +587,15 @@ export default function TasksPage() {
         {allowedTaskTabs.includes('intern_tasks') && !isInternUser && (
           <button
             onClick={() => { setActiveTab('intern_tasks'); setStatusFilter('all'); }}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'intern_tasks'
-                ? 'border-[#1D61E7] text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-white'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            🎓 {t('tasks.internTasksTab')}
+            <span>{t('tasks.internTasksTab')}</span>
             {internTasksCount > 0 && (
-              <Badge className="text-[11px] h-5 px-1.5 bg-[#1D61E7] hover:bg-[#1D61E7] text-white">{internTasksCount}</Badge>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${activeTab === 'intern_tasks' ? 'bg-white/20 text-white' : 'bg-[#e8f0fe] dark:bg-[#1D61E7]/20 text-[#1D61E7] dark:text-[#93C5FD]'}`}>{internTasksCount}</span>
             )}
           </button>
         )}
@@ -511,15 +603,15 @@ export default function TasksPage() {
         {allowedTaskTabs.includes('completed') && (
           <button
             onClick={() => { setActiveTab('completed'); setStatusFilter('all'); }}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'completed'
-                ? 'border-[#1D61E7] text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-white'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            ✅ {t('tasks.completedTasks')}
+            <span>{t('tasks.completedTasks')}</span>
             {completedCount > 0 && (
-              <Badge variant="outline" className="text-[11px] h-5 px-1.5">{completedCount}</Badge>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === 'completed' ? 'bg-white/20 text-white' : 'bg-muted text-muted-foreground'}`}>{completedCount}</span>
             )}
           </button>
         )}
@@ -527,19 +619,19 @@ export default function TasksPage() {
         {allowedTaskTabs.includes('archived') && (
           <button
             onClick={() => { setActiveTab('archived'); setStatusFilter('all'); }}
-            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'archived'
-                ? 'border-[#1D61E7] text-[#1D61E7]'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-white'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
             }`}
           >
-            📂 {t('tasks.archivedTasks')}
+            <span>{t('tasks.archivedTasks')}</span>
           </button>
         )}
       </div>
 
-      {/* Filters Bar */}
-      <div className="flex items-center gap-3 mb-5 flex-wrap">
+      {/* Filters Toolbar Card */}
+      <div className="rounded-[14px] border border-border bg-card p-2.5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex items-center gap-2.5 mb-6 flex-wrap">
 
         {/* Live Search Input */}
         <div className="relative flex-1 min-w-[200px] max-w-sm">

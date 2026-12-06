@@ -300,7 +300,7 @@ export function SocialCredentialsAccessPanel({
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="size-7 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                    <div className="size-7 rounded-full bg-[#0F172A] dark:bg-[#1D61E7] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                       {getInitials(member.name)}
                     </div>
                     <div className="min-w-0">
@@ -360,7 +360,7 @@ export function SocialCredentialsAccessPanel({
           size="sm"
           onClick={handleSave}
           disabled={saving || !isDirty}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+          className="bg-[#1D61E7] hover:bg-[#1650C4] text-white text-xs font-semibold"
         >
           {saving ? (
             <>

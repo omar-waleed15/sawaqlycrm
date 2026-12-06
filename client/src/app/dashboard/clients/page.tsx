@@ -585,8 +585,9 @@ export default function ClientsDashboardPage() {
             </div>
           </div>
 
-          <Button onClick={exportToCSV} className="h-9 shrink-0 flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
-            📊 {t('finance.exportExcel')}
+          <Button onClick={exportToCSV} className="h-9 shrink-0 flex items-center gap-1.5 bg-[#1D61E7] hover:bg-[#1553c7] text-white font-semibold">
+            <Download className="size-4" />
+            {t('finance.exportExcel')}
           </Button>
         </div>
 
@@ -634,7 +635,7 @@ export default function ClientsDashboardPage() {
                     <span>{t('clients.conversionRateKPI')}</span>
                     <span className="text-base">📈</span>
                   </div>
-                  <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-2">
+                  <div className="text-2xl font-bold text-[#1D61E7] dark:text-[#60a5fa] mt-2 tabular-nums">
                     {reportKPIs.conversionRate}%
                   </div>
                 </CardContent>
@@ -646,7 +647,7 @@ export default function ClientsDashboardPage() {
                     <span>{t('clients.contractValueKPI')}</span>
                     <span className="text-base">💰</span>
                   </div>
-                  <div className="text-2xl font-black text-violet-600 dark:text-violet-400 mt-2 font-mono">
+                  <div className="text-2xl font-bold text-foreground mt-2 tabular-nums">
                     {formatCurrency(reportKPIs.totalContractValue, locale)}
                   </div>
                 </CardContent>
@@ -963,70 +964,100 @@ export default function ClientsDashboardPage() {
           {activeTab === 'clients' && (
             <div className="flex flex-col gap-4 text-start">
               {/* Sub-tabs for Potential vs Closed Won */}
-              <div className="flex gap-2">
-                {canViewPotentialSubTab && (
-                  <Button
-                    variant={subTab === 'potential' ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => setSubTab('potential')}
-                    className="text-xs font-semibold"
-                  >
-                    🎯 {t('sales.leads') || 'Potential Leads'} ({potentialClients.length})
-                  </Button>
-                )}
-                {canViewWonSubTab && (
-                  <Button
-                    variant={subTab === 'won' ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => setSubTab('won')}
-                    className="text-xs font-semibold"
-                  >
-                    🏆 {t('sales.won') || 'Closed Won'} ({wonClients.length})
-                  </Button>
-                )}
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="inline-flex items-center gap-1 rounded-[10px] border border-border bg-muted/50 p-1">
+                  {canViewPotentialSubTab && (
+                    <button
+                      type="button"
+                      onClick={() => setSubTab('potential')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                        subTab === 'potential'
+                          ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <span>{t('sales.leads') || 'Potential Leads'}</span>
+                      <span className="text-[11px] opacity-80 tabular-nums">({potentialClients.length})</span>
+                    </button>
+                  )}
+                  {canViewWonSubTab && (
+                    <button
+                      type="button"
+                      onClick={() => setSubTab('won')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                        subTab === 'won'
+                          ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <span>{t('sales.won') || 'Closed Won'}</span>
+                      <span className="text-[11px] opacity-80 tabular-nums">({wonClients.length})</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Search Bar */}
+                <div className="relative w-full sm:w-72">
+                  <Search className="absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4" />
+                  <Input
+                    type="text"
+                    placeholder={t('clients.searchClients')}
+                    value={clientSearch}
+                    onChange={e => setClientSearch(e.target.value)}
+                    className="ps-9 h-9 rounded-[10px]"
+                  />
+                </div>
               </div>
 
               {/* Potential leads KPI metrics */}
               {subTab === 'potential' && potentialClients.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-2 text-start">
-                  <Card className="bg-slate-50/50 dark:bg-slate-900/10 border-border/80">
-                    <CardContent className="p-3">
-                      <span className="text-[10px] uppercase font-bold text-muted-foreground">{t('sales.newLead') || 'New Leads'}</span>
-                      <p className="text-lg font-black text-foreground mt-0.5">{potentialClients.filter(c => c.pipeline_stage === 'new_lead').length}</p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-1 text-start">
+                  <Card>
+                    <CardContent className="p-4 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-medium text-muted-foreground">{t('sales.newLead') || 'New Leads'}</span>
+                        <p className="text-2xl font-bold text-foreground mt-1 tabular-nums">{potentialClients.filter(c => c.pipeline_stage === 'new_lead').length}</p>
+                      </div>
+                      <div className="size-9 rounded-[10px] bg-muted flex items-center justify-center text-muted-foreground shrink-0">
+                        <Plus className="size-4" />
+                      </div>
                     </CardContent>
                   </Card>
-                  <Card className="bg-blue-50/50 dark:bg-blue-900/10 border-border/80">
-                    <CardContent className="p-3">
-                      <span className="text-[10px] uppercase font-bold text-muted-foreground">{t('sales.contacted') || 'Contacted'}</span>
-                      <p className="text-lg font-black text-foreground mt-0.5">{potentialClients.filter(c => c.pipeline_stage === 'contacted').length}</p>
+                  <Card>
+                    <CardContent className="p-4 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-medium text-muted-foreground">{t('sales.contacted') || 'Contacted'}</span>
+                        <p className="text-2xl font-bold text-foreground mt-1 tabular-nums">{potentialClients.filter(c => c.pipeline_stage === 'contacted').length}</p>
+                      </div>
+                      <div className="size-9 rounded-[10px] bg-[#1D61E7]/10 flex items-center justify-center text-[#1D61E7] shrink-0">
+                        <Check className="size-4" />
+                      </div>
                     </CardContent>
                   </Card>
-                  <Card className="bg-indigo-50/50 dark:bg-indigo-900/10 border-border/80">
-                    <CardContent className="p-3">
-                      <span className="text-[10px] uppercase font-bold text-muted-foreground">{t('sales.meetingScheduled') || 'Meetings'}</span>
-                      <p className="text-lg font-black text-foreground mt-0.5">{potentialClients.filter(c => c.pipeline_stage === 'meeting_scheduled' || c.pipeline_stage === 'meeting_done').length}</p>
+                  <Card className="border-[#1D61E7]/25">
+                    <CardContent className="p-4 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-medium text-[#1D61E7] dark:text-[#60a5fa]">{t('sales.meetingScheduled') || 'Meetings'}</span>
+                        <p className="text-2xl font-bold text-[#1D61E7] dark:text-[#60a5fa] mt-1 tabular-nums">{potentialClients.filter(c => c.pipeline_stage === 'meeting_scheduled' || c.pipeline_stage === 'meeting_done').length}</p>
+                      </div>
+                      <div className="size-9 rounded-[10px] bg-[#1D61E7]/10 flex items-center justify-center text-[#1D61E7] shrink-0">
+                        <Calendar className="size-4" />
+                      </div>
                     </CardContent>
                   </Card>
-                  <Card className="bg-rose-50/50 dark:bg-rose-900/10 border-border/80">
-                    <CardContent className="p-3">
-                      <span className="text-[10px] uppercase font-bold text-muted-foreground">{t('sales.lost') || 'Lost'}</span>
-                      <p className="text-lg font-black text-foreground mt-0.5">{potentialClients.filter(c => c.pipeline_stage === 'lost').length}</p>
+                  <Card>
+                    <CardContent className="p-4 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-medium text-muted-foreground">{t('sales.lost') || 'Lost'}</span>
+                        <p className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1 tabular-nums">{potentialClients.filter(c => c.pipeline_stage === 'lost').length}</p>
+                      </div>
+                      <div className="size-9 rounded-[10px] bg-rose-500/10 flex items-center justify-center text-rose-600 shrink-0">
+                        <BarChart3 className="size-4" />
+                      </div>
                     </CardContent>
                   </Card>
                 </div>
               )}
-
-              {/* Search Bar */}
-              <div className="relative w-full max-w-md">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground size-4 rtl:left-auto rtl:right-3" />
-                <Input
-                  type="text"
-                  placeholder={t('clients.searchClients')}
-                  value={clientSearch}
-                  onChange={e => setClientSearch(e.target.value)}
-                  className="pl-9 rtl:pl-3 rtl:pr-9"
-                />
-              </div>
 
               {/* Clients Cards Grid */}
               {filteredClients.length > 0 ? (

@@ -325,9 +325,9 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-slate-50 dark:bg-slate-950">
-        <Loader2 className="size-8 animate-spin text-indigo-600 mb-3" />
-        <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-background">
+        <Loader2 className="size-8 animate-spin text-[#1D61E7] mb-3" />
+        <p className="text-sm font-semibold text-muted-foreground">
           {t('common.loading')}
         </p>
       </div>
@@ -336,14 +336,14 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
 
   if (errorMsg || !client || !onboarding) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-slate-50 dark:bg-slate-950">
-        <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center max-w-md">
-          <Building2 className="size-10 text-slate-400 mx-auto mb-3" />
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">{t('common.noData')}</h2>
-          <p className="text-xs text-slate-500 mt-1 mb-4">{errorMsg || 'Unable to locate client record.'}</p>
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-background">
+        <div className="p-6 rounded-[14px] bg-card border border-border text-center max-w-md shadow-xs">
+          <Building2 className="size-10 text-muted-foreground mx-auto mb-3" />
+          <h2 className="text-base font-bold text-foreground">{t('common.noData')}</h2>
+          <p className="text-xs text-muted-foreground mt-1 mb-4">{errorMsg || 'Unable to locate client record.'}</p>
           <Link href="/dashboard/closed-clients">
-            <Button variant="outline" className="rounded-full text-xs">
-              <ArrowLeft className="size-3.5 mr-1.5 rtl:ml-1.5 rtl:mr-0 rtl:rotate-180" /> {t('onboarding.backToClosedClients')}
+            <Button variant="outline" className="rounded-[10px] text-xs">
+              <ArrowLeft className="size-3.5 me-1.5 rtl:rotate-180" /> {t('onboarding.backToClosedClients')}
             </Button>
           </Link>
         </div>
@@ -352,9 +352,9 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50/70 dark:bg-slate-950 pb-20">
+    <div className="min-h-screen bg-background pb-20">
       {/* Header Top Bar */}
-      <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-8 py-4">
+      <div className="bg-card border-b border-border px-4 md:px-8 py-4">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
@@ -400,7 +400,7 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
               type="button"
               onClick={() => saveOnboarding(onboarding, currentStep)}
               disabled={saving}
-              className="rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 shadow-sm"
+              className="rounded-[10px] bg-[#1D61E7] hover:bg-[#1553c7] text-white text-xs font-semibold px-4"
             >
               {saving ? (
                 <>
@@ -434,10 +434,10 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
         )}
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold font-mono uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#1D61E7] dark:text-[#60a5fa] tabular-nums">
               {t('onboarding.stepOf').replace('{current}', String(currentStep)).replace('{total}', String(ONBOARDING_STEPS.length))}
             </span>
-            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">
+            <h2 className="text-xl font-bold text-foreground mt-0.5">
               {t(ONBOARDING_STEPS[currentStep - 1]?.titleKey)}
             </h2>
           </div>
@@ -465,18 +465,18 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
         </div>
 
         {/* Bottom Wizard Controls */}
-        <div className="mt-10 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-4">
+        <div className="mt-10 p-4 rounded-[14px] bg-card border border-border shadow-xs flex items-center justify-between gap-4">
           <Button
             type="button"
             variant="outline"
             onClick={handlePrev}
             disabled={currentStep === 1}
-            className="rounded-full text-xs font-semibold px-5"
+            className="rounded-[10px] text-xs font-semibold px-5"
           >
-            <ChevronLeft className="size-4 mr-1 rtl:ml-1 rtl:mr-0 rtl:rotate-180" /> {t('onboarding.prevStep')}
+            <ChevronLeft className="size-4 me-1 rtl:rotate-180" /> {t('onboarding.prevStep')}
           </Button>
 
-          <div className="text-xs text-slate-400 font-mono hidden sm:block">
+          <div className="text-xs text-muted-foreground tabular-nums hidden sm:block">
             {t('onboarding.stepOf').replace('{current}', String(currentStep)).replace('{total}', String(ONBOARDING_STEPS.length))}
           </div>
 
@@ -484,9 +484,9 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
             <Button
               type="button"
               onClick={handleNext}
-              className="rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-6 shadow-sm"
+              className="rounded-[10px] bg-[#1D61E7] hover:bg-[#1553c7] text-white text-xs font-semibold px-6"
             >
-              {t('onboarding.nextStep')} <ChevronRight className="size-4 ml-1 rtl:mr-1 rtl:ml-0 rtl:rotate-180" />
+              {t('onboarding.nextStep')} <ChevronRight className="size-4 ms-1 rtl:rotate-180" />
             </Button>
           ) : (
             <Button
@@ -495,9 +495,9 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
                 await saveOnboarding(onboarding, 2);
                 router.push(activeClientId === 'new' ? '/dashboard/closed-clients' : `/dashboard/closed-clients/${activeClientId}`);
               }}
-              className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-6 shadow-sm"
+              className="rounded-[10px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-6"
             >
-              {t('onboarding.complete')} <CheckCircle2 className="size-4 ml-1.5 rtl:mr-1.5 rtl:ml-0" />
+              {t('onboarding.complete')} <CheckCircle2 className="size-4 ms-1.5" />
             </Button>
           )}
         </div>

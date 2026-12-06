@@ -67,7 +67,7 @@ const PIPELINE_STAGE_CONFIG: Record<string, { labelKey: string; color: string; b
   contacted:         { labelKey: 'sales.contacted',      color: 'text-blue-700', bg: 'bg-blue-100 border-blue-200' },
   no_answer:         { labelKey: 'sales.noAnswer',       color: 'text-amber-700', bg: 'bg-amber-100 border-amber-200' },
   interested:        { labelKey: 'sales.interested',     color: 'text-teal-700', bg: 'bg-teal-100 border-teal-200' },
-  meeting_scheduled: { labelKey: 'sales.meetingScheduled', color: 'text-indigo-700', bg: 'bg-indigo-100 border-indigo-200' },
+  meeting_scheduled: { labelKey: 'sales.meetingScheduled', color: 'text-[#1D61E7] dark:text-[#60A5FA]', bg: 'bg-[#e8f0fe] dark:bg-[#1D61E7]/20 border-[#1D61E7]/25' },
   meeting_done:      { labelKey: 'sales.meetingDone',    color: 'text-purple-700', bg: 'bg-purple-100 border-purple-200' },
   negotiation:       { labelKey: 'sales.negotiation',    color: 'text-orange-700', bg: 'bg-orange-100 border-orange-200' },
   won:               { labelKey: 'sales.won',            color: 'text-green-700', bg: 'bg-green-100 border-green-200' },
@@ -496,7 +496,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
             <div className="text-2xl font-extrabold text-foreground">{achievementRate}%</div>
             <div className="w-full bg-muted rounded-full h-1.5 mt-2">
               <div 
-                className="h-full rounded-full bg-indigo-600" 
+                className="h-full rounded-full bg-[#1D61E7]" 
                 style={{ width: `${Math.min(achievementRate, 100)}%` }} 
               />
             </div>
@@ -589,7 +589,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                 <Button
                   onClick={handleSaveTarget}
                   disabled={savingTarget || fetchingTarget}
-                  className="w-full sm:w-auto h-9 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
+                  className="w-full sm:w-auto h-9 text-xs bg-[#1D61E7] hover:bg-[#1650C4] text-white font-semibold"
                 >
                   {savingTarget ? (
                     <span className="flex items-center gap-1.5 justify-center">
@@ -602,7 +602,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
 
             {fetchingTarget && (
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-3 animate-pulse">
-                <Loader2 className="size-3 animate-spin text-indigo-500" /> {t('sales.loadingQuota')}
+                <Loader2 className="size-3 animate-spin text-[#1D61E7]" /> {t('sales.loadingQuota')}
               </div>
             )}
 
@@ -618,7 +618,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
           </CardContent>
         </Card>
       ) : (
-        <Card className="border bg-indigo-50/15 dark:bg-indigo-950/5 relative overflow-hidden">
+        <Card className="border border-border bg-[#1D61E7]/[0.03] dark:bg-[#1D61E7]/10 relative overflow-hidden">
           <div className="absolute right-[-10px] bottom-[-15px] opacity-[0.05] text-[90px] select-none pointer-events-none">💡</div>
           <CardContent className="pt-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -634,7 +634,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
               </div>
             </div>
             {!salesRepId && (
-              <Button onClick={handleOpenAddLead} className="gap-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shrink-0">
+              <Button onClick={handleOpenAddLead} className="gap-1 bg-[#1D61E7] hover:bg-[#1650C4] text-white font-semibold shrink-0">
                 <Plus className="size-4" /> {t('sales.uploadDeal')}
               </Button>
             )}
@@ -705,7 +705,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                             </span>
                           )}
                           {lead.meeting_date && (
-                            <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-50 dark:bg-indigo-950/20 px-2 py-0.5 rounded text-[10px]">
+                            <span className="flex items-center gap-1 text-[#1D61E7] dark:text-[#60A5FA] font-bold bg-[#e8f0fe] dark:bg-[#1D61E7]/20 px-2 py-0.5 rounded text-[10px]">
                               {t('sales.meeting')} {formatCairoDateTime(lead.meeting_date, locale, { dateStyle: 'short', timeStyle: 'short' })}
                             </span>
                           )}
@@ -744,13 +744,13 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                         </h4>
                         
                         {leadLogs.length > 0 ? (
-                           <div className="relative border-l border-border/80 pl-4 ml-2 space-y-4">
+                           <div className="relative border-s border-border/80 ps-4 ms-2 space-y-4">
                             {leadLogs.map(log => {
                               const outcomeCfg = PIPELINE_STAGE_CONFIG[log.outcome] || PIPELINE_STAGE_CONFIG.new_lead;
                               return (
                                 <div key={log.id} className="relative group">
                                   {/* Timeline dot */}
-                                  <div className="absolute left-[-21px] top-1 size-2 rounded-full border-2 border-white bg-indigo-500 shadow-sm shrink-0" />
+                                  <div className="absolute start-[-21px] top-1 size-2 rounded-full border-2 border-card bg-[#1D61E7] shadow-sm shrink-0" />
                                   <div className="flex flex-col gap-0.5">
                                     <div className="flex items-center justify-between text-[10px] font-bold text-muted-foreground flex-wrap">
                                       <span className={`capitalize ${outcomeCfg.color}`}>{t(outcomeCfg.labelKey)}</span>
@@ -833,7 +833,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                             • {locale === 'ar' ? 'تم الإغلاق في ' : 'Closed on '}{formatCairoDate(lead.created_at, locale, { month: 'short', day: 'numeric', year: 'numeric' })}
                           </span>
                           {leadCallLogs.length > 0 && (
-                            <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400">
+                            <span className="flex items-center gap-1 text-[#1D61E7] dark:text-[#60A5FA]">
                               <Clock className="size-3" /> {leadCallLogs.length} {t('sales.logs')}
                             </span>
                           )}
@@ -891,7 +891,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
               <div key={index} className="p-4 rounded-xl border border-border/80 bg-muted/20 relative space-y-3">
                 {/* Row Header */}
                 <div className="flex justify-between items-center pb-2 border-b border-dashed border-border">
-                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#1D61E7] dark:text-[#60A5FA]">
                     {locale === 'ar' ? `عميل محتمل رقم ${index + 1}` : `Prospect #${index + 1}`}
                   </span>
                   {leadRows.length > 1 && (
@@ -983,14 +983,14 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
               type="button"
               variant="outline"
               onClick={handleAddLeadRow}
-              className="text-xs font-bold gap-1 border-dashed border-indigo-200 hover:border-indigo-400 hover:bg-indigo-50/20 text-indigo-600"
+              className="text-xs font-bold gap-1 border-dashed border-[#1D61E7]/30 hover:border-[#1D61E7] hover:bg-[#1D61E7]/10 text-[#1D61E7] dark:text-[#60A5FA]"
             >
               <Plus className="size-3.5" /> {t('sales.addRow')}
             </Button>
 
             <div className="flex gap-2">
               <Button type="button" variant="outline" onClick={() => setLeadModalOpen(false)}>{t('common.cancel')}</Button>
-              <Button type="submit" disabled={submitting} className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
+              <Button type="submit" disabled={submitting} className="bg-[#1D61E7] hover:bg-[#1650C4] text-white font-semibold">
                 {submitting ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
                 {t('sales.addProspectsBtn')} ({leadRows.length})
               </Button>
@@ -1175,7 +1175,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                     <div className="flex items-center gap-3">
                       <a
                         href={`tel:${detailDeal.phone}`}
-                        className="flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 px-3 py-1.5 rounded-lg transition-all"
+                        className="flex items-center gap-1.5 text-xs font-bold text-[#1D61E7] dark:text-[#60A5FA] bg-[#e8f0fe] dark:bg-[#1D61E7]/15 hover:bg-[#dbeafe] dark:hover:bg-[#1D61E7]/25 border border-[#1D61E7]/25 dark:border-[#1D61E7]/40 px-3 py-1.5 rounded-lg transition-all"
                       >
                         <Phone className="size-3.5" /> {detailDeal.phone || '—'}
                       </a>
@@ -1229,7 +1229,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                   </div>
 
                   {detailDeal.meeting_date && (
-                    <div className="flex items-center gap-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40 p-2 rounded-lg border border-indigo-100 dark:border-indigo-900/40">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#1D61E7] dark:text-[#60A5FA] bg-[#e8f0fe]/70 dark:bg-[#1D61E7]/15 p-2 rounded-lg border border-[#1D61E7]/20 dark:border-[#1D61E7]/30">
                       <Calendar className="size-4 shrink-0" />
                       <span>{t('sales.meeting')}: {formatCairoDateTime(detailDeal.meeting_date, locale, { dateStyle: 'medium', timeStyle: 'short' })}</span>
                     </div>
@@ -1238,7 +1238,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <Link href={`/dashboard/closed-clients/${detailDeal.id}/onboarding`}>
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1">
-                        <FolderKanban className="size-3.5 text-indigo-500" />
+                        <FolderKanban className="size-3.5 text-[#1D61E7]" />
                         {t('meetings.clientBriefBtn')}
                       </Button>
                     </Link>
@@ -1277,7 +1277,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                             setOpeningMeetingBrief(false);
                           }
                         }}
-                        className="h-7 text-xs gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                        className="h-7 text-xs gap-1 bg-[#1D61E7] hover:bg-[#1650C4] text-white"
                       >
                         {openingMeetingBrief ? (
                           <Loader2 className="size-3.5 animate-spin" />
@@ -1295,17 +1295,17 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                 {/* Timeline of Logs */}
                 <div className="space-y-2">
                   <h4 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Clock className="size-3.5 text-indigo-500" /> {t('sales.callLogs')}
+                    <Clock className="size-3.5 text-[#1D61E7]" /> {t('sales.callLogs')}
                   </h4>
                   {(() => {
                     const logs = data?.callLogs.filter(log => log.client_id === detailDeal.id) || [];
                     return logs.length > 0 ? (
-                      <div className="relative border-l-2 border-border/60 pl-4 ml-2 space-y-3.5 max-h-[280px] overflow-y-auto pr-1">
+                      <div className="relative border-s-2 border-border/60 ps-4 ms-2 space-y-3.5 max-h-[280px] overflow-y-auto pe-1">
                         {logs.map(log => {
                           const outcomeCfg = PIPELINE_STAGE_CONFIG[log.outcome] || PIPELINE_STAGE_CONFIG.new_lead;
                           return (
                             <div key={log.id} className="relative group">
-                              <div className="absolute left-[-22px] top-1.5 size-2.5 rounded-full border-2 border-white dark:border-background bg-indigo-500 shadow-xs group-hover:scale-125 transition-all" />
+                              <div className="absolute start-[-22px] top-1.5 size-2.5 rounded-full border-2 border-card bg-[#1D61E7] shadow-xs group-hover:scale-125 transition-all" />
                               <div className="flex flex-col gap-1 bg-muted/20 border p-2.5 rounded-lg">
                                 <div className="flex items-center justify-between text-[10px] font-bold text-muted-foreground flex-wrap gap-1">
                                   <Badge variant="outline" className={`text-[9px] py-0 px-1.5 uppercase font-bold ${outcomeCfg.color} ${outcomeCfg.bg}`}>
@@ -1341,7 +1341,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                     </span>
                     <Button
                       onClick={() => openPushTaskForDeal(detailDeal)}
-                      className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8"
+                      className="gap-1.5 bg-[#1D61E7] hover:bg-[#1650C4] text-white font-semibold text-xs h-8"
                       size="sm"
                     >
                       <Rocket className="size-3.5" /> {t('sales.pushNewTask')}
@@ -1386,7 +1386,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                 </p>
                 <div className="flex gap-3">
                   <Button variant="outline" size="sm" onClick={closePushTask}>{t('common.close')}</Button>
-                  <Button size="sm" onClick={() => { closePushTask(); }} className="gap-1 bg-indigo-600 hover:bg-indigo-700 text-white">
+                  <Button size="sm" onClick={() => { closePushTask(); }} className="gap-1 bg-[#1D61E7] hover:bg-[#1650C4] text-white">
                     {locale === 'ar' ? 'تم' : 'Done'} <CheckCircle2 className="size-3.5" />
                   </Button>
                 </div>
@@ -1400,7 +1400,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                 )}
 
                 {/* Client context banner */}
-                <div className="bg-indigo-50/50 dark:bg-indigo-950/10 border border-indigo-100 dark:border-indigo-900/30 p-3 rounded-lg text-xs">
+                <div className="bg-[#e8f0fe]/60 dark:bg-[#1D61E7]/10 border border-[#1D61E7]/20 dark:border-[#1D61E7]/30 p-3 rounded-lg text-xs">
                   <div className="font-bold text-foreground">{pushTaskDeal.company || pushTaskDeal.name}</div>
                   <div className="text-muted-foreground mt-0.5">{locale === 'ar' ? 'إنشاء مهمة جديدة مرتبطة بمشروع هذا العميل.' : "Creating a new task linked to this client's project."}</div>
                 </div>
@@ -1502,7 +1502,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
                             if (!m) return null;
                             return (
                               <Badge key={uid} variant="secondary" className="flex items-center gap-1.5 py-1 px-2.5 text-xs font-semibold">
-                                <div className="size-5 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-[8px] font-bold text-white shrink-0">
+                                <div className="size-5 rounded-full bg-[#0F172A] dark:bg-[#1D61E7] flex items-center justify-center text-[8px] font-bold text-white shrink-0">
                                   {getInitials(m.name)}
                                 </div>
                                 {m.name}
@@ -1545,7 +1545,7 @@ export default function SalesDashboard({ salesRepId }: SalesDashboardProps = {})
 
                 <div className="flex justify-between pt-3 border-t mt-2">
                   <Button type="button" variant="outline" onClick={closePushTask} disabled={pushingTask}>{t('common.cancel')}</Button>
-                  <Button type="submit" disabled={pushingTask} className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold gap-1.5">
+                  <Button type="submit" disabled={pushingTask} className="bg-[#1D61E7] hover:bg-[#1650C4] text-white font-semibold gap-1.5">
                     {pushingTask ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
                     {t('createTask.createTask')}
                   </Button>

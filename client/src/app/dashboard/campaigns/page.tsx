@@ -227,13 +227,12 @@ export default function CampaignsPage() {
   return (
     <div className="page-container fade-in flex flex-col gap-6 w-full min-h-[70vh] text-start font-sans pb-12">
       {/* Header Info */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
-            <Megaphone className="size-5 text-indigo-500" />
-            <span>{locale === 'ar' ? 'حملات الواتساب الجماعية' : 'WhatsApp Broadcast Campaigns'}</span>
-          </h2>
-          <p className="text-xs text-muted-foreground mt-1">
+      <div className="page-header mb-0 pb-4 border-b border-border flex-wrap">
+        <div className="page-header-left">
+          <h1 className="page-header-title">
+            {locale === 'ar' ? 'حملات الواتساب الجماعية' : 'WhatsApp Broadcast Campaigns'}
+          </h1>
+          <p className="page-header-subtitle">
             {locale === 'ar'
               ? 'أنشئ حملات إرسال جماعي، ارفع قوائم العملاء، وتابع سير الرسائل لحظة بلحظة.'
               : 'Create broadcast campaigns, upload phone number files, and track message delivery status in real-time.'}
@@ -242,7 +241,7 @@ export default function CampaignsPage() {
 
         {/* Action Button */}
         {activeTab === 'campaigns' && (
-          <Button onClick={() => setIsCreateOpen(true)} size="sm" className="text-xs gap-1.5 py-4 cursor-pointer">
+          <Button onClick={() => setIsCreateOpen(true)} className="text-xs gap-1.5 cursor-pointer">
             <Plus className="size-4" />
             <span>{locale === 'ar' ? 'إنشاء حملة جديدة' : 'Create Campaign'}</span>
           </Button>
@@ -250,12 +249,12 @@ export default function CampaignsPage() {
       </div>
 
       {/* Sub-Tabs Selector */}
-      <div className="flex border-b border-border gap-6 shrink-0 mt-2">
+      <div className="flex border-b border-border gap-6 shrink-0">
         {canViewCampaignsTab && (
           <button
             onClick={() => setActiveTab('campaigns')}
-            className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${activeTab === 'campaigns'
-                ? 'border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400'
+            className={`flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${activeTab === 'campaigns'
+                ? 'border-[#1D61E7] text-[#1D61E7] dark:text-[#60a5fa]'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
           >
@@ -266,8 +265,8 @@ export default function CampaignsPage() {
         {canViewConverterTab && (
           <button
             onClick={() => setActiveTab('converter')}
-            className={`flex items-center gap-2 pb-3.5 text-sm font-bold border-b-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${activeTab === 'converter'
-                ? 'border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400'
+            className={`flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-all duration-200 whitespace-nowrap cursor-pointer ${activeTab === 'converter'
+                ? 'border-[#1D61E7] text-[#1D61E7] dark:text-[#60a5fa]'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
           >
@@ -324,7 +323,7 @@ export default function CampaignsPage() {
                           ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400 border border-emerald-200/50 flex items-center gap-1'
                           : c.status === 'paused'
                             ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-200/50'
-                            : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/20 dark:text-indigo-400 border border-indigo-200/50'
+                            : 'bg-[#1D61E7]/10 text-[#1D61E7] dark:text-[#60a5fa] border border-[#1D61E7]/20'
                       }`}>
                       {c.status === 'sending' && <Loader2 className="size-2.5 animate-spin" />}
                       {isCompleted
@@ -391,7 +390,7 @@ export default function CampaignsPage() {
                           <Button
                             variant="default"
                             size="icon"
-                            className="size-8 text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
+                            className="size-8 text-white bg-[#1D61E7] hover:bg-[#1553c7] cursor-pointer"
                             onClick={() => handleCampaignAction(c.id, 'start')}
                             disabled={refreshing}
                             title={locale === 'ar' ? 'بدء البث' : 'Start'}
@@ -407,7 +406,7 @@ export default function CampaignsPage() {
                           target="_blank"
                           rel="noreferrer"
                           download
-                          className="flex items-center justify-center size-8 rounded-md text-muted-foreground hover:text-indigo-600 hover:bg-indigo-55 dark:hover:bg-indigo-950/20 transition-all cursor-pointer"
+                          className="flex items-center justify-center size-8 rounded-md text-muted-foreground hover:text-[#1D61E7] hover:bg-[#1D61E7]/10 transition-all cursor-pointer"
                           title={locale === 'ar' ? 'تحميل قائمة الأرقام' : 'Download Recipient List'}
                         >
                           <Download className="size-4" />

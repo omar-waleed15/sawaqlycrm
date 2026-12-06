@@ -41,7 +41,7 @@ const getLocalDateString = (d: Date) => {
 
 const OUTCOME_CONFIG: Record<string, { label: string; bg: string; text: string }> = {
   interested: { label: 'Interested', bg: 'bg-emerald-100 dark:bg-emerald-950/50', text: 'text-emerald-700 dark:text-emerald-300' },
-  meeting_scheduled: { label: 'Meeting Scheduled', bg: 'bg-indigo-100 dark:bg-indigo-950/50', text: 'text-indigo-700 dark:text-indigo-300' },
+  meeting_scheduled: { label: 'Meeting Scheduled', bg: 'bg-[#e8f0fe] dark:bg-[#1D61E7]/20', text: 'text-[#1D61E7] dark:text-[#60A5FA]' },
   negotiation: { label: 'Negotiation', bg: 'bg-purple-100 dark:bg-purple-950/50', text: 'text-purple-700 dark:text-purple-300' },
   won: { label: 'Deal Won', bg: 'bg-green-100 dark:bg-green-950/50', text: 'text-green-700 dark:text-green-300' },
   lost: { label: 'Deal Lost', bg: 'bg-rose-100 dark:bg-rose-950/50', text: 'text-rose-700 dark:text-rose-300' },
@@ -265,27 +265,26 @@ export default function SalesCalendarPage() {
   const monthName = formatCairoDate(currentMonth, locale, { month: 'long', year: 'numeric' });
 
   return (
-    <div className="container mx-auto p-4 sm:p-6 max-w-7xl space-y-6 text-start">
+    <div className="page-container fade-in text-start space-y-5">
       {/* Header & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <CalendarDays className="size-7 text-primary" />
+      <div className="page-header mb-0 pb-4 border-b border-border flex-wrap">
+        <div className="page-header-left">
+          <h1 className="page-header-title flex items-center gap-2">
             {t('salesCalendar.title')}
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="page-header-subtitle">
             {t('salesCalendar.subtitle')}
           </p>
         </div>
 
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Sales Rep Filter Dropdown (Owner/TL only) */}
           {isOwnerOrTL && salesReps.length > 0 && (
-            <div className="flex items-center gap-2 bg-card p-1 rounded-xl border border-border text-xs font-semibold">
-              <Filter className="size-3.5 text-muted-foreground ml-2" />
+            <div className="flex items-center gap-2 bg-card px-2.5 py-1.5 rounded-[10px] border border-border text-xs font-semibold h-9">
+              <Filter className="size-3.5 text-muted-foreground" />
               <select
-                className="bg-transparent text-xs font-bold text-foreground focus:outline-none cursor-pointer py-1 pr-2"
+                className="bg-transparent text-xs font-semibold text-foreground focus:outline-none cursor-pointer pe-1"
                 value={selectedRepId}
                 onChange={(e) => setSelectedRepId(e.target.value)}
               >
@@ -298,50 +297,52 @@ export default function SalesCalendarPage() {
           )}
 
           {/* Month Navigation */}
-          <div className="flex items-center gap-1.5 bg-card p-1 rounded-xl border border-border shadow-xs">
+          <div className="flex items-center gap-1 bg-card p-1 rounded-[10px] border border-border h-9">
             <button
-              className="p-1.5 hover:bg-muted rounded-lg transition-colors text-foreground"
+              className="p-1 hover:bg-muted rounded-md transition-colors text-foreground"
               onClick={() => setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
               title="Previous Month"
             >
-              <ChevronLeft className="size-4" />
+              <ChevronLeft className="size-4 rtl:rotate-180" />
             </button>
             <button
-              className="px-3 py-1 text-xs font-extrabold hover:bg-muted rounded-lg transition-colors text-foreground min-w-32 text-center"
+              className="px-2.5 py-1 text-xs font-semibold hover:bg-muted rounded-md transition-colors text-foreground min-w-32 text-center"
               onClick={() => setCurrentMonth(new Date())}
             >
               {monthName}
             </button>
             <button
-              className="p-1.5 hover:bg-muted rounded-lg transition-colors text-foreground"
+              className="p-1 hover:bg-muted rounded-md transition-colors text-foreground"
               onClick={() => setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
               title="Next Month"
             >
-              <ChevronRight className="size-4" />
+              <ChevronRight className="size-4 rtl:rotate-180" />
             </button>
           </div>
         </div>
       </div>
 
       {/* Category Toggles & Summary Badges */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-3 rounded-2xl border border-border shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-3 rounded-[14px] border border-border">
         <div className="flex flex-wrap items-center gap-2">
           {/* Toggle Meetings */}
           <button
             type="button"
             onClick={() => setShowMeetings(!showMeetings)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border transition-all cursor-pointer ${showMeetings ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200' : 'bg-muted/40 text-muted-foreground border-transparent opacity-60'}`}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-all cursor-pointer tabular-nums ${showMeetings ? 'bg-[#1D61E7]/10 text-[#1D61E7] dark:text-[#60a5fa] border-[#1D61E7]/25' : 'bg-muted/40 text-muted-foreground border-transparent opacity-60'}`}
           >
-            🤝 {t('salesCalendar.meetings')} ({meetings.length})
+            <span className="size-1.5 rounded-full bg-[#1D61E7]" />
+            {t('salesCalendar.meetings')} ({meetings.length})
           </button>
 
           {/* Toggle Call Logs */}
           <button
             type="button"
             onClick={() => setShowCallLogs(!showCallLogs)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border transition-all cursor-pointer ${showCallLogs ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200' : 'bg-muted/40 text-muted-foreground border-transparent opacity-60'}`}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-all cursor-pointer tabular-nums ${showCallLogs ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50' : 'bg-muted/40 text-muted-foreground border-transparent opacity-60'}`}
           >
-            📞 {t('salesCalendar.callLogs')} ({callLogs.length})
+            <span className="size-1.5 rounded-full bg-emerald-500" />
+            {t('salesCalendar.callLogs')} ({callLogs.length})
           </button>
 
           {/* Toggle Renewals (Owner only) */}
@@ -349,26 +350,27 @@ export default function SalesCalendarPage() {
             <button
               type="button"
               onClick={() => setShowRenewals(!showRenewals)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border transition-all cursor-pointer ${showRenewals ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200' : 'bg-muted/40 text-muted-foreground border-transparent opacity-60'}`}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-all cursor-pointer tabular-nums ${showRenewals ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/50' : 'bg-muted/40 text-muted-foreground border-transparent opacity-60'}`}
             >
-              📑 {t('salesCalendar.renewals')} ({contracts.length})
+              <span className="size-1.5 rounded-full bg-purple-500" />
+              {t('salesCalendar.renewals')} ({contracts.length})
             </button>
           )}
         </div>
 
         {/* View Mode */}
-        <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-xl border border-border">
+        <div className="flex items-center gap-1 bg-muted/50 p-1 rounded-[10px] border border-border">
           <button
             type="button"
             onClick={() => setViewMode('calendar')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${viewMode === 'calendar' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`px-3 py-1 rounded-[7px] text-xs font-semibold transition-all cursor-pointer ${viewMode === 'calendar' ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]' : 'text-muted-foreground hover:text-foreground'}`}
           >
             Month Grid
           </button>
           <button
             type="button"
             onClick={() => setViewMode('agenda')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors ${viewMode === 'agenda' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`px-3 py-1 rounded-[7px] text-xs font-semibold transition-all cursor-pointer ${viewMode === 'agenda' ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]' : 'text-muted-foreground hover:text-foreground'}`}
           >
             Agenda List
           </button>
@@ -376,21 +378,21 @@ export default function SalesCalendarPage() {
       </div>
 
       {error && (
-        <div className="bg-rose-50 text-rose-600 p-4 rounded-xl text-sm font-medium border border-rose-200">
+        <div className="bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 p-4 rounded-[12px] text-sm font-medium border border-rose-200 dark:border-rose-800/50">
           {error}
         </div>
       )}
 
       {loading ? (
         <div className="py-24 text-center text-muted-foreground flex flex-col items-center justify-center gap-3">
-          <div className="size-8 border-3 border-primary border-t-transparent rounded-full animate-spin" />
+          <div className="size-8 border-3 border-[#1D61E7] border-t-transparent rounded-full animate-spin" />
           <span className="text-sm font-medium">{t('clients.savingProgress')}</span>
         </div>
       ) : viewMode === 'calendar' ? (
         /* Calendar Grid View */
-        <div className="bg-card border border-border rounded-2xl shadow-xs overflow-hidden">
+        <div className="bg-card border border-border rounded-[14px] overflow-hidden">
           {/* Day Headers */}
-          <div className="grid grid-cols-7 border-b border-border bg-muted/30 text-center text-xs font-bold text-muted-foreground py-3">
+          <div className="grid grid-cols-7 border-b border-border bg-muted/30 text-center text-xs font-semibold text-muted-foreground py-3">
             <div>Sun</div>
             <div>Mon</div>
             <div>Tue</div>
@@ -410,11 +412,11 @@ export default function SalesCalendarPage() {
               return (
                 <div
                   key={cell.key}
-                  className={`min-h-28 p-1.5 flex flex-col space-y-1 transition-colors ${!cell.isCurrentMonth ? 'bg-muted/10 opacity-40' : isToday ? 'bg-primary/5 dark:bg-primary/10' : 'bg-card'}`}
+                  className={`min-h-28 p-2 flex flex-col space-y-1 transition-colors ${!cell.isCurrentMonth ? 'bg-muted/10 opacity-45' : isToday ? 'bg-[#1D61E7]/[0.04] dark:bg-[#1D61E7]/10' : 'bg-card'}`}
                 >
                   {/* Date Header */}
-                  <div className="flex items-center justify-between px-1">
-                    <span className={`text-xs font-bold rounded-full size-5 flex items-center justify-center ${isToday ? 'bg-primary text-primary-foreground font-black' : 'text-muted-foreground'}`}>
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className={`text-xs font-bold rounded-full size-5 flex items-center justify-center tabular-nums ${isToday ? 'bg-[#1D61E7] text-white' : 'text-muted-foreground'}`}>
                       {cell.date.getDate()}
                     </span>
                   </div>
@@ -426,11 +428,11 @@ export default function SalesCalendarPage() {
                       <div
                         key={`m-${m.id}`}
                         onClick={() => handleViewLead(m.id)}
-                        className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-900/50 text-[11px] font-semibold text-indigo-950 dark:text-indigo-200 cursor-pointer hover:shadow-xs transition-shadow flex flex-col gap-0.5"
+                        className="p-1.5 rounded-lg bg-[#e8f0fe] dark:bg-[#1D61E7]/15 border border-[#1D61E7]/25 dark:border-[#1D61E7]/35 text-[11px] font-semibold text-[#0F172A] dark:text-[#93C5FD] cursor-pointer hover:shadow-xs transition-shadow flex flex-col gap-0.5"
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-extrabold truncate">🤝 {m.name}</span>
-                          <span className="text-[9px] font-mono text-indigo-600 shrink-0">
+                          <span className="text-[9px] font-mono text-[#1D61E7] dark:text-[#60A5FA] shrink-0">
                             {formatCairoTime(m.meeting_date)}
                           </span>
                         </div>
@@ -440,7 +442,7 @@ export default function SalesCalendarPage() {
 
                     {/* Call Logs */}
                     {dayEvents.callLogs.map(c => {
-                      const cfg = OUTCOME_CONFIG[c.outcome] || { label: c.outcome, bg: 'bg-slate-100', text: 'text-slate-700' };
+                      const cfg = OUTCOME_CONFIG[c.outcome] || { label: c.outcome, bg: 'bg-muted', text: 'text-foreground' };
                       return (
                         <div
                           key={`c-${c.id}`}
@@ -501,11 +503,11 @@ export default function SalesCalendarPage() {
                         <div
                           key={m.id}
                           onClick={() => handleViewLead(m.id)}
-                          className="p-3 rounded-xl bg-card border border-indigo-200 dark:border-indigo-900/50 shadow-xs cursor-pointer hover:border-indigo-400 transition-colors space-y-1.5"
+                          className="p-3 rounded-xl bg-card border border-[#1D61E7]/25 dark:border-[#1D61E7]/35 shadow-xs cursor-pointer hover:border-[#1D61E7] transition-colors space-y-1.5"
                         >
-                          <div className="flex items-center justify-between font-bold text-sm text-indigo-950 dark:text-indigo-200">
+                          <div className="flex items-center justify-between font-bold text-sm text-foreground dark:text-[#93C5FD]">
                             <span>🤝 {m.name}</span>
-                            <span className="text-xs font-mono text-indigo-600">{formatCairoTime(m.meeting_date)}</span>
+                            <span className="text-xs font-mono text-[#1D61E7] dark:text-[#60A5FA]">{formatCairoTime(m.meeting_date)}</span>
                           </div>
                           {m.company && <p className="text-xs text-muted-foreground">{m.company}</p>}
                           {m.phone && <p className="text-xs text-muted-foreground font-mono">📞 {m.phone}</p>}
@@ -576,7 +578,7 @@ export default function SalesCalendarPage() {
                 {leadDetail.company && <p className="text-xs text-muted-foreground flex items-center gap-1.5"><Building2 className="size-3.5" /> {leadDetail.company}</p>}
                 {leadDetail.phone && <p className="text-xs text-muted-foreground flex items-center gap-1.5"><Phone className="size-3.5" /> <a href={`tel:${leadDetail.phone}`} className="hover:underline font-mono">{leadDetail.phone}</a></p>}
                 {leadDetail.meeting_date && (
-                  <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                  <p className="text-xs font-semibold text-[#1D61E7] dark:text-[#60A5FA] flex items-center gap-1.5">
                     <Clock className="size-3.5" /> Meeting Scheduled: {formatCairoDate(leadDetail.meeting_date, locale)} at {formatCairoTime(leadDetail.meeting_date)}
                   </p>
                 )}
@@ -584,7 +586,7 @@ export default function SalesCalendarPage() {
                 <div className="flex flex-wrap items-center gap-2 pt-2">
                   <Link href={`/dashboard/closed-clients/${leadDetail.id}/onboarding`}>
                     <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1">
-                      <FolderKanban className="size-3.5 text-indigo-500" />
+                      <FolderKanban className="size-3.5 text-[#1D61E7]" />
                       {t('meetings.clientBriefBtn')}
                     </Button>
                   </Link>
@@ -594,7 +596,7 @@ export default function SalesCalendarPage() {
                     size="sm"
                     disabled={openingBrief}
                     onClick={() => handleOpenMeetingBrief(leadDetail)}
-                    className="h-7 text-xs gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                    className="h-7 text-xs gap-1 bg-[#1D61E7] hover:bg-[#1650C4] text-white"
                   >
                     {openingBrief ? (
                       <Loader2 className="size-3.5 animate-spin" />

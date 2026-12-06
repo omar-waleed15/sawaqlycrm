@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
-import { ArrowLeft, Loader2, Save, Plus, X, Paperclip, FileImage, FileText, FileVideo, Trash2 } from 'lucide-react';
+import { ArrowLeft, Loader2, Save, Plus, X, Paperclip, FileImage, FileText, FileVideo, Trash2, Link2, Upload, ExternalLink } from 'lucide-react';
 
 import { useFormDraft } from '@/lib/useFormDraft';
 
@@ -240,6 +240,13 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
 
   if (loading) return <div className="loading-spinner"><div className="spinner" /></div>;
 
+  const priorityOptions = [
+    { value: 'low', label: t('priority.low'), dot: 'bg-emerald-500', active: 'border-emerald-300 bg-emerald-50/70 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' },
+    { value: 'medium', label: t('priority.medium'), dot: 'bg-amber-500', active: 'border-amber-300 bg-amber-50/70 text-amber-700 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300' },
+    { value: 'high', label: t('priority.high'), dot: 'bg-orange-500', active: 'border-orange-300 bg-orange-50/70 text-orange-700 dark:border-orange-700 dark:bg-orange-950/40 dark:text-orange-300' },
+    { value: 'urgent', label: t('priority.urgent'), dot: 'bg-rose-500', active: 'border-rose-300 bg-rose-50/70 text-rose-700 dark:border-rose-700 dark:bg-rose-950/40 dark:text-rose-300' },
+  ];
+
   return (
     <div className="page-container fade-in">
       <div className="page-header">
@@ -247,43 +254,54 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
           <h1 className="page-header-title">{t('editTask.title')}</h1>
           <p className="page-header-subtitle">{t('editTask.subtitle')}</p>
         </div>
-        <Button variant="outline" onClick={() => router.back()}>
-          <ArrowLeft className="size-4" />
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => router.back()}>
+          <ArrowLeft className="size-4 rtl:rotate-180" />
           {t('common.back')}
         </Button>
       </div>
 
-      <div className="max-w-2xl">
-        <Card>
-          <CardContent className="pt-6">
-            <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-              {error && (
-                <div className="bg-destructive/10 border border-destructive/30 text-destructive text-sm px-3 py-2 rounded-md">
-                  {error}
-                </div>
-              )}
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {error && (
+          <div className="lg:col-span-12 bg-destructive/10 border border-destructive/30 text-destructive text-sm px-4 py-2.5 rounded-[10px]">
+            {error}
+          </div>
+        )}
+
+        {/* Left Column: Task Brief, Links & File Attachments */}
+        <div className="lg:col-span-7 flex flex-col gap-5">
+          <Card>
+            <CardContent className="p-5 sm:p-6 flex flex-col gap-5 text-start">
+              <div>
+                <h2 className="text-[15px] font-semibold text-foreground">
+                  {locale === 'ar' ? 'ملخص المهمة' : 'Task Brief'}
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {t('editTask.subtitle')}
+                </p>
+              </div>
 
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="title">{t('createTask.taskTitle')} *</Label>
-                <Input id="title" name="title" value={form.title} onChange={handleChange} required />
+                <Label htmlFor="title">{t('createTask.taskTitle')} <span className="text-rose-500">*</span></Label>
+                <Input id="title" name="title" value={form.title} onChange={handleChange} required className="h-10 rounded-[10px]" />
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="description">{t('createTask.description')}</Label>
-                <Textarea id="description" name="description" value={form.description} onChange={handleChange} rows={5} />
+                <Textarea id="description" name="description" value={form.description} onChange={handleChange} rows={5} className="rounded-[10px] leading-relaxed" />
               </div>
 
-              {/* Resource & Drive Links (Multi-Link) */}
-              <div className="border-t border-border pt-4">
-                <div className="flex items-center justify-between mb-2">
-                  <Label className="font-bold text-sm text-foreground flex items-center gap-1.5">
-                    🔗 {t('createTask.driveLink') || 'Resource & Drive Links'}
+              {/* Resource & Drive Links */}
+              <div className="border-t border-border pt-4 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="font-semibold text-sm text-foreground flex items-center gap-1.5">
+                    <Link2 className="size-4 text-[#1D61E7]" />
+                    {t('createTask.driveLink') || 'Resource & Drive Links'}
                   </Label>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 text-xs gap-1 text-indigo-600 border-indigo-200"
+                    className="h-7 text-xs gap-1 text-[#1D61E7] border-[#1D61E7]/30 hover:bg-[#1D61E7]/5"
                     onClick={() => setLinkInputs(prev => [...prev, ''])}
                   >
                     <Plus className="size-3.5" /> {locale === 'ar' ? 'إضافة رابط آخر' : 'Add Another Link'}
@@ -292,16 +310,19 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
                 <div className="space-y-2">
                   {linkInputs.map((link, idx) => (
                     <div key={idx} className="flex items-center gap-2">
-                      <Input
-                        type="url"
-                        placeholder="https://drive.google.com/..."
-                        value={link}
-                        onChange={e => {
-                          const val = e.target.value;
-                          setLinkInputs(prev => prev.map((l, i) => i === idx ? val : l));
-                        }}
-                        className="text-xs h-9 flex-1"
-                      />
+                      <div className="relative flex-1">
+                        <Link2 className="size-3.5 text-muted-foreground absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Input
+                          type="url"
+                          placeholder="https://drive.google.com/..."
+                          value={link}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setLinkInputs(prev => prev.map((l, i) => i === idx ? val : l));
+                          }}
+                          className="text-xs h-9 ps-8 rounded-[10px]"
+                        />
+                      </div>
                       {linkInputs.length > 1 && (
                         <Button
                           type="button"
@@ -318,188 +339,52 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <Label>{t('createTask.priority')}</Label>
-                  <Select value={form.priority} onValueChange={v => handleSelectChange('priority', v || '')}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="low">🟢 {t('priority.low')}</SelectItem>
-                      <SelectItem value="medium">🟡 {t('priority.medium')}</SelectItem>
-                      <SelectItem value="high">🟠 {t('priority.high')}</SelectItem>
-                      <SelectItem value="urgent">🔴 {t('priority.urgent')}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="due_date">{t('createTask.dueDate')}</Label>
-                  <Input
-                    id="due_date"
-                    name="due_date"
-                    type="datetime-local"
-                    min={taskCreatedAt ? getCairoDatetimeLocalString(taskCreatedAt) : getCairoDatetimeLocalString()}
-                    value={form.due_date}
-                    onChange={handleChange}
-                    className="w-full text-xs h-10 px-3"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="client_id">{t('tasks.client')} *</Label>
-                <Select value={form.client_id} onValueChange={v => handleSelectChange('client_id', v || '')}>
-                  <SelectTrigger id="client_id">
-                    <SelectValue placeholder={t('tasks.selectClient')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clients.map(c => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name} {c.company ? `(${c.company})` : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Monthly Deliverables Config */}
-              {form.client_id && (
-                <div className="border border-[#1D61E7]/15 bg-[#1D61E7]/5 rounded-lg p-4 flex flex-col gap-4">
-                  <div className="flex items-center gap-3">
-                    <input
-                      id="is_deliverable"
-                      name="is_deliverable"
-                      type="checkbox"
-                      checked={form.is_deliverable}
-                      onChange={e => setForm(prev => ({ ...prev, is_deliverable: e.target.checked }))}
-                      className="size-4 rounded border-gray-300 text-[#1D61E7] focus:ring-[#1D61E7]"
-                    />
-                    <div className="text-start">
-                      <Label htmlFor="is_deliverable" className="font-bold text-sm cursor-pointer">
-                        🎯 {t('tasks.isDeliverable')}
-                      </Label>
-                      <p className="text-[11px] text-muted-foreground leading-tight">
-                        {t('tasks.isDeliverableDesc')}
-                      </p>
-                    </div>
-                  </div>
-
-                  {form.is_deliverable && (
-                    <div className="grid grid-cols-2 gap-4 pt-1">
-                      <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="deliverable_type">{t('tasks.deliverableType')}</Label>
-                        <Select
-                          value={form.deliverable_type}
-                          onValueChange={v => handleSelectChange('deliverable_type', v || 'post')}
-                        >
-                          <SelectTrigger id="deliverable_type">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="post">📝 {t('closedClients.plan.post')}</SelectItem>
-                            <SelectItem value="reel">🎬 {t('closedClients.plan.reel')}</SelectItem>
-                            <SelectItem value="story">📸 {t('closedClients.plan.story')}</SelectItem>
-                            <SelectItem value="photo">🖼️ {t('closedClients.plan.photo')}</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="deliverable_month">{t('tasks.deliverableMonth')}</Label>
-                        <Input
-                          id="deliverable_month"
-                          name="deliverable_month"
-                          type="month"
-                          value={form.deliverable_month}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Multi-Assignee Picker */}
-              <div className="border-t border-border pt-4">
-                <Label className="mb-2 block">👥 {t('createTask.assignTo')}</Label>
-
-                {assigneeIds.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    {assigneeIds.map(uid => {
-                      const m = members.find(u => u.id === uid);
-                      if (!m) return null;
-                      return (
-                        <Badge
-                          key={uid}
-                          variant="secondary"
-                          className="flex items-center gap-1.5 py-1 px-2.5 text-xs font-semibold"
-                        >
-                          <div className="size-5 rounded-full bg-[#1D61E7] flex items-center justify-center text-[8px] font-bold text-white shrink-0">
-                            {getInitials(m.name)}
-                          </div>
-                          {m.name}
-                          <button
-                            type="button"
-                            onClick={() => removeAssignee(uid)}
-                            className="ml-1 hover:text-destructive transition-colors"
-                          >
-                            <X className="size-3" />
-                          </button>
-                        </Badge>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="flex gap-2">
-                  <Select
-                    value=""
-                    onValueChange={val => {
-                      if (val && !assigneeIds.includes(val)) {
-                        setAssigneeIds(prev => [...prev, val]);
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="flex-1">
-                      <SelectValue placeholder={t('createTask.selectMember')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {unassignedMembers.map(m => (
-                        <SelectItem key={m.id} value={m.id}>{m.name} ({t('role.' + m.role) || m.role})</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
               {/* File Attachments */}
-              <div className="border-t border-border pt-4">
-                <h4 className="text-sm font-bold mb-3">📎 {t('createTask.attachFiles')}</h4>
-                <p className="text-xs text-muted-foreground mb-3">{t('createTask.attachFilesDesc')}</p>
+              <div className="border-t border-border pt-4 flex flex-col gap-3">
+                <div>
+                  <h4 className="text-sm font-semibold flex items-center gap-1.5">
+                    <Paperclip className="size-4 text-[#1D61E7]" />
+                    {t('createTask.attachFiles')}
+                  </h4>
+                  <p className="text-xs text-muted-foreground mt-0.5">{t('createTask.attachFilesDesc')}</p>
+                </div>
 
                 {/* Existing Attachments */}
                 {existingAttachments.length > 0 && (
-                  <div className="flex flex-col gap-2 mb-4">
-                    <span className="text-xs font-semibold text-muted-foreground">{t('taskDetail.existingAttachments')}</span>
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="font-semibold">{t('taskDetail.existingAttachments')}</span>
+                      <span className="tabular-nums">{existingAttachments.length}</span>
+                    </div>
                     {existingAttachments.map(att => (
-                      <div key={att.id} className="flex items-center gap-3 bg-muted/50 rounded-lg px-3 py-2 border border-border">
-                        {att.mimetype?.startsWith('image/') ? (
-                          <FileImage className="size-4 text-[#1D61E7] shrink-0" />
-                        ) : (
-                          <FileText className="size-4 text-rose-500 shrink-0" />
-                        )}
+                      <div key={att.id} className="flex items-center gap-3 bg-muted/40 rounded-[10px] px-3 py-2 border border-border">
+                        <div className="size-8 rounded-lg bg-background border border-border flex items-center justify-center shrink-0">
+                          {att.mimetype?.startsWith('image/') ? (
+                            <FileImage className="size-4 text-[#1D61E7]" />
+                          ) : (
+                            <FileText className="size-4 text-rose-500" />
+                          )}
+                        </div>
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium truncate">{att.filename}</div>
-                          <div className="text-[10px] text-muted-foreground">{formatFileSize(att.size)}</div>
+                          <div className="text-xs font-semibold truncate">{att.filename}</div>
+                          <div className="text-[11px] text-muted-foreground tabular-nums">{formatFileSize(att.size)}</div>
                         </div>
                         {att.public_url && (
-                          <a href={att.public_url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#1D61E7] hover:text-[#1553c7] font-medium shrink-0">
-                            {t('taskDetail.openFile')} ↗
+                          <a
+                            href={att.public_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs text-[#1D61E7] hover:underline font-medium shrink-0"
+                          >
+                            {t('taskDetail.openFile')}
+                            <ExternalLink className="size-3" />
                           </a>
                         )}
-                        <button type="button" onClick={() => handleDeleteAttachment(att.id)} className="text-muted-foreground hover:text-destructive transition-colors shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAttachment(att.id)}
+                          className="text-muted-foreground hover:text-destructive transition-colors shrink-0 p-1"
+                        >
                           <Trash2 className="size-3.5" />
                         </button>
                       </div>
@@ -507,14 +392,16 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
                   </div>
                 )}
 
-                {/* New File Upload */}
+                {/* New File Upload Dropzone */}
                 <label
                   htmlFor="file-upload-edit"
-                  className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border hover:border-[#1D61E7] hover:bg-[#1D61E7]/5 transition-all cursor-pointer px-4 py-6"
+                  className="flex flex-col items-center justify-center gap-2 rounded-[12px] border border-dashed border-border hover:border-[#1D61E7] hover:bg-[#1D61E7]/[0.03] transition-all cursor-pointer px-4 py-6"
                 >
-                  <Paperclip className="size-6 text-muted-foreground" />
-                  <span className="text-sm font-medium text-muted-foreground">{t('createTask.browseFiles')}</span>
-                  <span className="text-[10px] text-muted-foreground">PNG, JPG, Videos (MP4, MOV...), PDF — max 250MB</span>
+                  <div className="size-9 rounded-[10px] bg-muted border border-border flex items-center justify-center">
+                    <Upload className="size-4 text-muted-foreground" />
+                  </div>
+                  <span className="text-xs font-semibold text-foreground">{t('createTask.browseFiles')}</span>
+                  <span className="text-[11px] text-muted-foreground">PNG, JPG, Videos (MP4, MOV...), PDF — max 250MB</span>
                   <input
                     id="file-upload-edit"
                     type="file"
@@ -526,12 +413,12 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
                 </label>
 
                 {pendingFiles.length > 0 && (
-                  <div className="flex flex-col gap-2 mt-3">
-                    <span className="text-xs font-semibold text-muted-foreground">{t('taskDetail.newFiles')}</span>
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs font-semibold text-muted-foreground">{t('taskDetail.newFiles')} ({pendingFiles.length})</span>
                     {pendingFiles.map((file, i) => {
                       const isVideo = file.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|avi|3gp)$/i.test(file.name);
                       return (
-                        <div key={`${file.name}-${i}`} className="flex items-center gap-3 bg-muted/50 rounded-lg px-3 py-2 border border-border">
+                        <div key={`${file.name}-${i}`} className="flex items-center gap-3 bg-[#1D61E7]/[0.03] rounded-[10px] px-3 py-2 border border-dashed border-[#1D61E7]/30">
                           {isVideo ? (
                             <FileVideo className="size-4 text-purple-600 shrink-0" />
                           ) : file.type.startsWith('image/') ? (
@@ -540,11 +427,14 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
                             <FileText className="size-4 text-rose-500 shrink-0" />
                           )}
                           <div className="flex-1 min-w-0">
-                            <div className="text-sm font-medium truncate">{file.name}</div>
-                            <div className="text-[10px] text-muted-foreground">{formatFileSize(file.size)}</div>
+                            <div className="text-xs font-medium truncate">{file.name}</div>
+                            <div className="text-[11px] text-muted-foreground tabular-nums">{formatFileSize(file.size)}</div>
                           </div>
+                          <Badge variant="outline" className="text-[10px] border-[#1D61E7]/30 text-[#1D61E7] bg-[#1D61E7]/10">
+                            {locale === 'ar' ? 'معلق' : 'Pending'}
+                          </Badge>
                           <button type="button" onClick={() => removeFile(i)} className="text-muted-foreground hover:text-destructive transition-colors shrink-0">
-                            <Trash2 className="size-3.5" />
+                            <X className="size-3.5" />
                           </button>
                         </div>
                       );
@@ -552,21 +442,202 @@ export default function EditTaskPage({ params }: { params: Promise<{ id: string 
                   </div>
                 )}
               </div>
+            </CardContent>
+          </Card>
+        </div>
 
-              <div className="flex gap-3 justify-end pt-1 border-t border-border">
-                <Button type="button" variant="outline" onClick={() => router.back()}>{t('common.cancel')}</Button>
-                <Button type="submit" disabled={saving}>
-                  {saving ? (
-                    <><Loader2 className="size-4 animate-spin" /> {uploadProgress || t('editTask.saving')}</>
-                  ) : (
-                    <><Save className="size-4" /> {t('editTask.saveChanges')}</>
-                  )}
-                </Button>
+        {/* Right Column: Schedule, Client, Deliverables & Assignees */}
+        <div className="lg:col-span-5 flex flex-col gap-5">
+          <Card>
+            <CardContent className="p-5 sm:p-6 flex flex-col gap-4 text-start">
+              <div className="flex flex-col gap-2">
+                <Label>{t('createTask.priority')}</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {priorityOptions.map(opt => {
+                    const selected = form.priority === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => handleSelectChange('priority', opt.value)}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-[10px] border text-xs font-medium transition-all ${
+                          selected
+                            ? opt.active
+                            : 'border-border bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                        }`}
+                      >
+                        <span className={`size-2 rounded-full shrink-0 ${opt.dot}`} />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </form>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="due_date">{t('createTask.dueDate')}</Label>
+                <Input
+                  id="due_date"
+                  name="due_date"
+                  type="datetime-local"
+                  min={taskCreatedAt ? getCairoDatetimeLocalString(taskCreatedAt) : getCairoDatetimeLocalString()}
+                  value={form.due_date}
+                  onChange={handleChange}
+                  className="w-full text-xs h-10 px-3 rounded-[10px]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="client_id">{t('tasks.client')} <span className="text-rose-500">*</span></Label>
+                <Select value={form.client_id} onValueChange={v => handleSelectChange('client_id', v || '')}>
+                  <SelectTrigger id="client_id" className="h-10 rounded-[10px]">
+                    <SelectValue placeholder={t('tasks.selectClient')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {clients.map(c => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name} {c.company ? `(${c.company})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Monthly Deliverables Config */}
+          {form.client_id && (
+            <Card className="border-[#1D61E7]/20 bg-[#1D61E7]/[0.03] dark:bg-[#1D61E7]/10">
+              <CardContent className="p-5 flex flex-col gap-4 text-start">
+                <label htmlFor="is_deliverable" className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    id="is_deliverable"
+                    name="is_deliverable"
+                    type="checkbox"
+                    checked={form.is_deliverable}
+                    onChange={e => setForm(prev => ({ ...prev, is_deliverable: e.target.checked }))}
+                    className="size-4 mt-0.5 rounded border-border text-[#1D61E7] focus:ring-[#1D61E7]"
+                  />
+                  <div>
+                    <div className="font-semibold text-sm text-foreground">{t('tasks.isDeliverable')}</div>
+                    <p className="text-xs text-muted-foreground leading-snug mt-0.5">
+                      {t('tasks.isDeliverableDesc')}
+                    </p>
+                  </div>
+                </label>
+
+                {form.is_deliverable && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="deliverable_type" className="text-xs">{t('tasks.deliverableType')}</Label>
+                      <Select
+                        value={form.deliverable_type}
+                        onValueChange={v => handleSelectChange('deliverable_type', v || 'post')}
+                      >
+                        <SelectTrigger id="deliverable_type" className="h-9 rounded-[10px] bg-card">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="post">{t('closedClients.plan.post')}</SelectItem>
+                          <SelectItem value="reel">{t('closedClients.plan.reel')}</SelectItem>
+                          <SelectItem value="story">{t('closedClients.plan.story')}</SelectItem>
+                          <SelectItem value="photo">{t('closedClients.plan.photo')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="deliverable_month" className="text-xs">{t('tasks.deliverableMonth')}</Label>
+                      <Input
+                        id="deliverable_month"
+                        name="deliverable_month"
+                        type="month"
+                        value={form.deliverable_month}
+                        onChange={handleChange}
+                        className="h-9 rounded-[10px] bg-card"
+                      />
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Multi-Assignee Picker */}
+          <Card>
+            <CardContent className="p-5 sm:p-6 flex flex-col gap-3 text-start">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-semibold">{t('createTask.assignTo')}</Label>
+                <span className="text-xs text-muted-foreground tabular-nums">{assigneeIds.length}</span>
+              </div>
+
+              {assigneeIds.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  {assigneeIds.map(uid => {
+                    const m = members.find(u => u.id === uid);
+                    if (!m) return null;
+                    return (
+                      <div
+                        key={uid}
+                        className="flex items-center justify-between gap-2.5 rounded-[10px] border border-border bg-muted/40 px-3 py-2"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="size-7 rounded-full bg-[#1D61E7] flex items-center justify-center text-[10px] font-bold text-white shrink-0">
+                            {getInitials(m.name)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold truncate text-foreground">{m.name}</div>
+                            <div className="text-[11px] text-muted-foreground truncate">{t('role.' + m.role) || m.role}</div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeAssignee(uid)}
+                          className="text-muted-foreground hover:text-destructive transition-colors p-1 shrink-0"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <Select
+                value=""
+                onValueChange={val => {
+                  if (val && !assigneeIds.includes(val)) {
+                    setAssigneeIds(prev => [...prev, val]);
+                  }
+                }}
+              >
+                <SelectTrigger className="h-10 rounded-[10px]">
+                  <SelectValue placeholder={t('createTask.selectMember')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {unassignedMembers.map(m => (
+                    <SelectItem key={m.id} value={m.id}>{m.name} ({t('role.' + m.role) || m.role})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Bottom Action Bar */}
+        <Card className="lg:col-span-12">
+          <CardContent className="px-5 py-4 flex items-center justify-between gap-3 flex-wrap">
+            <Button type="button" variant="outline" onClick={() => router.back()}>{t('common.cancel')}</Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? (
+                <><Loader2 className="size-4 animate-spin" /> {uploadProgress || t('editTask.saving')}</>
+              ) : (
+                <><Save className="size-4" /> {t('editTask.saveChanges')}</>
+              )}
+            </Button>
           </CardContent>
         </Card>
-      </div>
+      </form>
     </div>
   );
 }

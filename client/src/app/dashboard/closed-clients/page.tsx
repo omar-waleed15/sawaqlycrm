@@ -360,7 +360,7 @@ export default function ClosedClientsPage() {
             />
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-muted/50 p-1">
+          <div className="inline-flex items-center gap-1 rounded-[10px] border border-border bg-muted/50 p-1">
             {([
               { key: 'all', label: t('common.all') || 'All', count: statusCounts.all },
               { key: 'active', label: t('closedClients.activeStatus'), count: statusCounts.active },
@@ -371,12 +371,12 @@ export default function ClosedClientsPage() {
                 type="button"
                 onClick={() => setStatusFilter(item.key)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${statusFilter === item.key
-                  ? 'bg-background text-[#1D61E7] shadow-xs dark:text-primary'
+                  ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
                   : 'text-muted-foreground hover:text-foreground'
                   }`}
               >
                 <span>{item.label}</span>
-                <span className="text-[10px] opacity-75 tabular-nums">({item.count})</span>
+                <span className="text-[10px] opacity-80 tabular-nums">({item.count})</span>
               </button>
             ))}
           </div>

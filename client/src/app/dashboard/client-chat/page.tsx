@@ -201,36 +201,36 @@ export default function AdminClientChatPage() {
   /* ── Shared sidebar content ── */
   const sidebarContent = (
     <>
-      <div className="p-4 border-b flex items-center justify-between gap-2 bg-white">
-        <h2 className="font-extrabold text-sm uppercase tracking-wider text-slate-800 flex items-center gap-1.5 font-mono truncate">
-          <MessageSquare className="size-4 text-indigo-600 shrink-0" /> {t('nav.clientChat') || 'Client Chat'}
+      <div className="p-4 border-b border-border flex items-center justify-between gap-2 bg-card">
+        <h2 className="font-bold text-sm text-foreground flex items-center gap-1.5 truncate">
+          <MessageSquare className="size-4 text-[#1D61E7] shrink-0" /> {t('nav.clientChat') || 'Client Chat'}
         </h2>
         <div className="flex items-center gap-1 shrink-0">
           <Button
             size="sm"
             variant="outline"
             onClick={() => setIsStartModalOpen(true)}
-            className="h-7 text-[10px] font-semibold px-1.5 flex items-center gap-0.5 border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 hover:text-indigo-800 shadow-2xs"
+            className="h-7 text-[11px] font-semibold px-2 flex items-center gap-1 border-[#1D61E7]/25 text-[#1D61E7] dark:text-[#60a5fa] bg-[#1D61E7]/5 hover:bg-[#1D61E7]/10"
           >
             <Plus className="size-3" /> {locale === 'ar' ? 'جديد' : 'New'}
           </Button>
           <button
             onClick={() => setSidebarOpen(false)}
-            className="size-7 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-500 md:hidden"
+            className="size-7 flex items-center justify-center rounded-lg hover:bg-muted text-muted-foreground md:hidden"
           >
             <X className="size-4" />
           </button>
         </div>
       </div>
 
-      <div className="p-3 border-b bg-white">
+      <div className="p-3 border-b border-border bg-card">
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+          <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={locale === 'ar' ? 'بحث عن عميل...' : 'Search client...'}
-            className="text-xs h-8 pl-8 pr-3"
+            className="text-xs h-8 ps-8 pe-3"
           />
         </div>
       </div>
@@ -251,15 +251,15 @@ export default function AdminClientChatPage() {
               <div
                 key={room.id}
                 onClick={() => { setSelectedRoom(room); setSidebarOpen(false); }}
-                className={`p-3 rounded-xl flex items-center gap-3 cursor-pointer select-none transition-all border ${
+                className={`p-3 rounded-[12px] flex items-center gap-3 cursor-pointer select-none transition-all border ${
                   active
-                    ? 'bg-indigo-600/90 text-white border-indigo-600 shadow-md font-semibold'
-                    : 'hover:bg-slate-100/80 border-transparent text-slate-700 bg-white'
+                    ? 'bg-[#0F172A] dark:bg-[#1D61E7] text-white border-[#0F172A] dark:border-[#1D61E7] font-semibold'
+                    : 'hover:bg-muted/60 border-transparent text-foreground bg-card'
                 }`}
               >
-                <Avatar className="size-9 border shrink-0">
+                <Avatar className="size-9 border border-border shrink-0">
                   {room.avatar_url && <AvatarImage src={room.avatar_url} alt={room.name} />}
-                  <AvatarFallback className={active ? 'bg-white text-indigo-700 text-xs font-bold' : 'bg-indigo-100 text-indigo-700 text-xs font-bold'}>
+                  <AvatarFallback className={active ? 'bg-[#FFD200] text-[#0F172A] dark:bg-white dark:text-[#1D61E7] text-xs font-bold' : 'bg-[#1D61E7]/10 text-[#1D61E7] dark:text-[#60a5fa] text-xs font-bold'}>
                     {getInitials(room.name)}
                   </AvatarFallback>
                 </Avatar>
@@ -267,18 +267,18 @@ export default function AdminClientChatPage() {
                   <div className="flex items-center justify-between gap-1.5">
                     <h4 className="text-xs font-bold truncate leading-snug">{room.name}</h4>
                     {room.lastMessage && (
-                      <span className={`text-[9px] ${active ? 'text-indigo-100' : 'text-slate-400'} font-semibold shrink-0`}>
+                      <span className={`text-[9px] tabular-nums ${active ? 'text-white/75' : 'text-muted-foreground'} font-semibold shrink-0`}>
                         {formatMessageTime(room.lastMessage.created_at)}
                       </span>
                     )}
                   </div>
                   {room.company && (
-                    <div className={`text-[10px] truncate ${active ? 'text-indigo-200' : 'text-slate-500'} flex items-center gap-0.5 mt-0.5`}>
+                    <div className={`text-[10px] truncate ${active ? 'text-white/80' : 'text-muted-foreground'} flex items-center gap-0.5 mt-0.5`}>
                       <Building2 className="size-3 shrink-0" /> {room.company}
                     </div>
                   )}
                   {room.lastMessage && (
-                    <p className={`text-[11px] truncate mt-1 ${active ? 'text-indigo-100' : 'text-slate-500'}`}>
+                    <p className={`text-[11px] truncate mt-1 ${active ? 'text-white/80' : 'text-muted-foreground'}`}>
                       {room.lastMessage.content}
                     </p>
                   )}
@@ -292,10 +292,10 @@ export default function AdminClientChatPage() {
   );
 
   return (
-    <div className="relative flex h-[calc(100vh-16px)] md:h-[calc(100vh-16px)] border rounded-2xl overflow-hidden bg-card shadow-sm text-start font-sans">
+    <div className="relative flex h-[calc(100vh-5rem)] md:h-[calc(100vh-5.5rem)] m-3 md:m-5 border border-border rounded-[16px] overflow-hidden bg-card shadow-xs text-start font-sans">
       {/* ── Desktop inline sidebar ── */}
       {sidebarOpen && (
-        <div className="hidden md:flex w-80 border-r flex-col bg-slate-50/50 shrink-0">
+        <div className="hidden md:flex w-80 border-e border-border flex-col bg-muted/25 shrink-0">
           {sidebarContent}
         </div>
       )}
@@ -303,35 +303,35 @@ export default function AdminClientChatPage() {
       {/* ── Mobile overlay sidebar ── */}
       {sidebarOpen && (
         <>
-          <div className="fixed inset-0 bg-black/30 z-[160] md:hidden" onClick={() => setSidebarOpen(false)} />
-          <div className="fixed inset-y-0 left-0 w-[85%] max-w-xs bg-slate-50 z-[170] flex flex-col shadow-2xl md:hidden animate-in slide-in-from-left duration-200">
+          <div className="fixed inset-0 bg-black/40 z-[160] md:hidden" onClick={() => setSidebarOpen(false)} />
+          <div className="fixed inset-y-0 start-0 w-[85%] max-w-xs bg-card z-[170] flex flex-col shadow-2xl md:hidden">
             {sidebarContent}
           </div>
         </>
       )}
 
       {/* ── Main chat panel (always full width) ── */}
-      <div className="flex-1 flex flex-col bg-white min-w-0">
+      <div className="flex-1 flex flex-col bg-card min-w-0">
         {selectedRoom ? (
           <>
             {/* Header */}
-            <div className="px-3 md:px-5 py-3 md:py-4 border-b flex items-center justify-between gap-3 bg-slate-50/40">
+            <div className="px-3 md:px-5 py-3 md:py-4 border-b border-border flex items-center justify-between gap-3 bg-muted/20">
               <div className="flex items-center gap-2 md:gap-3">
                 <button
                   onClick={() => setSidebarOpen(!sidebarOpen)}
-                  className="size-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600 shrink-0"
+                  className="size-8 flex items-center justify-center rounded-lg hover:bg-muted text-muted-foreground shrink-0"
                   title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
                 >
                   {sidebarOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
                 </button>
-                <Avatar className="size-9 md:size-10 border">
+                <Avatar className="size-9 md:size-10 border border-border">
                   {selectedRoom.avatar_url && <AvatarImage src={selectedRoom.avatar_url} alt={selectedRoom.name} />}
-                  <AvatarFallback className="bg-indigo-100 text-indigo-700 text-sm font-bold">
+                  <AvatarFallback className="bg-[#1D61E7]/10 text-[#1D61E7] dark:text-[#60a5fa] text-sm font-bold">
                     {getInitials(selectedRoom.name)}
                   </AvatarFallback>
                 </Avatar>
                 <div>
-                  <h3 className="text-xs font-bold text-slate-800 leading-snug">{selectedRoom.name}</h3>
+                  <h3 className="text-xs font-bold text-foreground leading-snug">{selectedRoom.name}</h3>
                   {selectedRoom.company && (
                     <p className="text-[10px] text-muted-foreground flex items-center gap-0.5 mt-0.5">
                       <Building2 className="size-3 shrink-0" /> {selectedRoom.company}
@@ -342,10 +342,10 @@ export default function AdminClientChatPage() {
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-4 bg-slate-50/20">
+            <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-4 bg-muted/15">
               {loadingMessages ? (
                 <div className="flex flex-col items-center justify-center h-full gap-2">
-                  <Loader2 className="size-6 animate-spin text-primary" />
+                  <Loader2 className="size-6 animate-spin text-[#1D61E7]" />
                   <span className="text-xs text-muted-foreground">{t('common.loading')}</span>
                 </div>
               ) : (
@@ -355,28 +355,28 @@ export default function AdminClientChatPage() {
                   return (
                     <div
                       key={msg.id}
-                      className={`flex gap-2 md:gap-3 max-w-[90%] md:max-w-[75%] ${isMe ? 'ml-auto flex-row-reverse text-end' : 'mr-auto flex-row text-start'}`}
+                      className={`flex gap-2 md:gap-3 max-w-[90%] md:max-w-[75%] ${isMe ? 'ms-auto flex-row-reverse text-end' : 'me-auto flex-row text-start'}`}
                     >
-                      <Avatar className="size-7 md:size-8 border shrink-0">
+                      <Avatar className="size-7 md:size-8 border border-border shrink-0">
                         {msg.sender.avatar_url && <AvatarImage src={msg.sender.avatar_url} alt={msg.sender.name} />}
-                        <AvatarFallback className="bg-slate-200 text-slate-700 text-[10px] font-bold">
+                        <AvatarFallback className="bg-muted text-foreground text-[10px] font-bold">
                           {getInitials(msg.sender.name)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="space-y-1">
                         <div className={`flex items-center gap-1.5 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`}>
-                          <span className="text-[10px] font-bold text-slate-800">{msg.sender.name}</span>
+                          <span className="text-[10px] font-bold text-foreground">{msg.sender.name}</span>
                           {!isClientSender && (
-                            <Badge variant="outline" className="text-[8px] px-1 py-0 bg-slate-100 text-slate-700 capitalize font-semibold border-slate-200">
+                            <Badge variant="outline" className="text-[8px] px-1 py-0 bg-muted text-muted-foreground capitalize font-semibold border-border">
                               {msg.sender.role === 'owner' ? 'Admin' : msg.sender.role === 'team_leader' ? 'Leader' : 'Account Manager'}
                             </Badge>
                           )}
                         </div>
-                        <div className={`p-3 rounded-2xl text-xs break-words shadow-2xs ${
-                          isMe ? 'bg-indigo-600 text-white rounded-tr-none' : 'bg-white border text-slate-800 rounded-tl-none'
+                        <div className={`p-3 rounded-2xl text-xs break-words border ${
+                          isMe ? 'bg-[#1D61E7] text-white border-[#1D61E7] rounded-se-none' : 'bg-card border-border text-foreground rounded-ss-none'
                         }`}>
                           <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
-                          <span className={`text-[8px] block mt-1.5 font-semibold ${isMe ? 'text-indigo-200' : 'text-slate-400'}`}>
+                          <span className={`text-[8px] block mt-1.5 font-semibold tabular-nums ${isMe ? 'text-blue-100' : 'text-muted-foreground'}`}>
                             {formatMessageTime(msg.created_at)}
                           </span>
                         </div>
@@ -389,30 +389,30 @@ export default function AdminClientChatPage() {
             </div>
 
             {/* Input */}
-            <form onSubmit={handleSendMessage} className="p-3 md:p-4 border-t bg-white flex gap-2 md:gap-3 items-center">
+            <form onSubmit={handleSendMessage} className="p-3 md:p-4 border-t border-border bg-card flex gap-2 md:gap-3 items-center">
               <Input
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
                 placeholder={locale === 'ar' ? 'اكتب رسالة هنا...' : 'Type message here...'}
-                className="flex-1 text-xs h-10 px-4"
+                className="flex-1 text-xs h-10 px-4 rounded-[10px]"
               />
-              <Button type="submit" disabled={!newMessage.trim() || sending} className="h-10 px-3 md:px-4 flex items-center gap-1.5 shadow-sm">
-                {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              <Button type="submit" disabled={!newMessage.trim() || sending} className="h-10 px-3 md:px-4 flex items-center gap-1.5">
+                {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4 rtl:rotate-180" />}
                 <span className="text-xs font-semibold hidden sm:inline">{locale === 'ar' ? 'إرسال' : 'Send'}</span>
               </Button>
             </form>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-8 bg-slate-50/10">
-            <div className="size-16 rounded-full bg-slate-100 flex items-center justify-center">
-              <MessageSquare className="size-8 text-slate-400 animate-pulse" />
+          <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-8 bg-muted/10">
+            <div className="size-16 rounded-full bg-muted flex items-center justify-center">
+              <MessageSquare className="size-8 text-muted-foreground" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-slate-800">{locale === 'ar' ? 'حدد محادثة لبدء الدردشة' : 'Select a conversation to start chatting'}</h3>
-              <p className="text-xs text-muted-foreground/80 mt-1 max-w-xs">{locale === 'ar' ? 'اختر عميلاً من القائمة الجانبية أو ابدأ محادثة جديدة' : 'Choose a client from the sidebar or click "Start Chat" to find a client.'}</p>
+              <h3 className="font-bold text-sm text-foreground">{locale === 'ar' ? 'حدد محادثة لبدء الدردشة' : 'Select a conversation to start chatting'}</h3>
+              <p className="text-xs text-muted-foreground mt-1 max-w-xs">{locale === 'ar' ? 'اختر عميلاً من القائمة الجانبية أو ابدأ محادثة جديدة' : 'Choose a client from the sidebar or click "Start Chat" to find a client.'}</p>
             </div>
             <Button size="sm" variant="outline" onClick={() => setSidebarOpen(true)} className="mt-2 text-xs font-semibold md:hidden">
-              <PanelLeftOpen className="size-4 mr-1.5" />
+              <PanelLeftOpen className="size-4 me-1.5" />
               {locale === 'ar' ? 'فتح قائمة المحادثات' : 'Open Chat List'}
             </Button>
           </div>

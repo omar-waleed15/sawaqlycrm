@@ -37,15 +37,14 @@ export default function DailyTasksPage() {
   return (
     <div className="page-container fade-in pb-12">
       {/* Banner */}
-      <div className="flex items-center gap-4 p-5 mb-6 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white shadow-md">
-        <span className="text-3xl select-none">☀️</span>
-        <div>
-          <div className="text-lg font-bold tracking-tight">{t('daily.todaysSchedule')}</div>
-          <div className="text-xs opacity-90 mt-0.5">{today}</div>
+      <div className="flex items-center justify-between gap-4 p-5 mb-6 rounded-[14px] bg-[#0F172A] dark:bg-[#111827] border border-[#0F172A] dark:border-[#1D61E7]/40 text-white shadow-xs">
+        <div className="text-start">
+          <div className="text-xl font-semibold tracking-tight">{t('daily.todaysSchedule')}</div>
+          <div className="text-xs text-slate-300 mt-1">{today}</div>
         </div>
-        <div className="ml-auto text-right">
-          <div className="text-3xl font-extrabold leading-none">{tasks.length}</div>
-          <div className="text-[10px] uppercase font-bold tracking-wider opacity-95 mt-1">
+        <div className="text-end shrink-0">
+          <div className="text-3xl font-bold leading-none text-[#FFD200] tabular-nums">{tasks.length}</div>
+          <div className="text-[11px] font-medium text-slate-300 mt-1">
             {t('daily.tasksDueToday', { count: tasks.length })}
           </div>
         </div>
@@ -53,17 +52,17 @@ export default function DailyTasksPage() {
 
       {/* Progress Bar */}
       {tasks.length > 0 && (
-        <Card className="mb-6 hover:shadow-md transition-shadow">
+        <Card className="mb-6">
           <CardContent className="pt-5">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{t('daily.dailyProgress')}</span>
-              <span className="text-xs font-extrabold text-indigo-600 bg-indigo-50 dark:bg-indigo-950/20 px-2 py-0.5 rounded-full border border-indigo-200">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{t('daily.dailyProgress')}</span>
+              <span className="text-xs font-semibold text-[#1D61E7] dark:text-[#60a5fa] bg-[#1D61E7]/10 px-2.5 py-0.5 rounded-full border border-[#1D61E7]/20 tabular-nums">
                 {t('daily.completedCount', { completedCount, total: tasks.length })}
               </span>
             </div>
-            <div className="h-2.5 bg-muted border rounded-full overflow-hidden">
+            <div className="h-2 bg-muted rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 rounded-full transition-all duration-500"
+                className="h-full bg-[#1D61E7] rounded-full transition-all duration-500"
                 style={{ width: `${progress}%` }}
               />
             </div>

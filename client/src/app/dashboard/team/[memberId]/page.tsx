@@ -95,11 +95,11 @@ function isTaskInTargetMonth(task: Task, memberId: string, targetMonth: string):
 }
 
 const STATUS_CONFIG: Record<string, { labelKey: string; icon: string; accentClass: string; bgClass: string; textClass: string }> = {
-  todo:        { labelKey: 'status.todo', icon: '📝', accentClass: 'bg-slate-400', bgClass: 'bg-slate-50 border-slate-100', textClass: 'text-slate-700' },
-  in_progress: { labelKey: 'status.in_progress', icon: '⚡', accentClass: 'bg-blue-500', bgClass: 'bg-blue-50/50 border-blue-100', textClass: 'text-blue-700' },
-  submitted:   { labelKey: 'status.submitted', icon: '📤', accentClass: 'bg-green-500', bgClass: 'bg-green-50/50 border-green-100', textClass: 'text-green-700' },
-  revision:    { labelKey: 'status.revision', icon: '🔄', accentClass: 'bg-orange-500', bgClass: 'bg-orange-50/50 border-orange-100', textClass: 'text-orange-700' },
-  completed:   { labelKey: 'status.completed', icon: '✅', accentClass: 'bg-purple-500', bgClass: 'bg-purple-50/50 border-purple-100', textClass: 'text-purple-700' },
+  todo:        { labelKey: 'status.todo', icon: '📝', accentClass: 'bg-slate-400', bgClass: 'bg-slate-50 dark:bg-slate-900/40 border-slate-100 dark:border-slate-800', textClass: 'text-slate-700 dark:text-slate-300' },
+  in_progress: { labelKey: 'status.in_progress', icon: '⚡', accentClass: 'bg-blue-500', bgClass: 'bg-blue-50/50 dark:bg-blue-950/20 border-blue-100 dark:border-blue-900/40', textClass: 'text-blue-700 dark:text-blue-300' },
+  submitted:   { labelKey: 'status.submitted', icon: '📤', accentClass: 'bg-green-500', bgClass: 'bg-green-50/50 dark:bg-green-950/20 border-green-100 dark:border-green-900/40', textClass: 'text-green-700 dark:text-green-300' },
+  revision:    { labelKey: 'status.revision', icon: '🔄', accentClass: 'bg-orange-500', bgClass: 'bg-orange-50/50 dark:bg-orange-950/20 border-orange-100 dark:border-orange-900/40', textClass: 'text-orange-700 dark:text-orange-300' },
+  completed:   { labelKey: 'status.completed', icon: '✅', accentClass: 'bg-purple-500', bgClass: 'bg-purple-50/50 dark:bg-purple-950/20 border-purple-100 dark:border-purple-900/40', textClass: 'text-purple-700 dark:text-purple-300' },
 };
 
 const PRIORITY_WEIGHTS: Record<string, number> = {
@@ -612,26 +612,23 @@ export default function MemberTasksPage({ params }: { params: Promise<{ memberId
 
           {/* Bottom tabs for list filtering */}
           {viewMode === 'list' && (
-            <div className="flex gap-2 flex-wrap pt-1">
+            <div className="flex gap-1.5 flex-wrap pt-1">
               {filterTabs.map(tab => {
                 const isActive = activeStatus === tab.key;
                 return (
-                  <Button
+                  <button
                     key={tab.key}
-                    variant={isActive ? 'default' : 'outline'}
-                    size="sm"
+                    type="button"
                     onClick={() => setActiveStatus(tab.key)}
-                    className="h-8 text-xs font-semibold gap-1.5"
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#0F172A] text-white border-[#0F172A] dark:bg-[#1D61E7] dark:border-[#1D61E7]'
+                        : 'bg-card text-muted-foreground border-border hover:text-foreground hover:bg-muted/50'
+                    }`}
                   >
-                    {STATUS_CONFIG[tab.key]?.icon && <span>{STATUS_CONFIG[tab.key].icon}</span>}
-                    {tab.label}
-                    <Badge
-                      variant={isActive ? 'secondary' : 'outline'}
-                      className="ml-0.5 text-[9px] px-1.5 h-4 flex items-center justify-center font-bold"
-                    >
-                      {tab.count}
-                    </Badge>
-                  </Button>
+                    <span>{tab.label}</span>
+                    <span className="text-[10px] opacity-80 tabular-nums">({tab.count})</span>
+                  </button>
                 );
               })}
             </div>

@@ -362,19 +362,19 @@ export default function ContentHubPage() {
           <h1 className="page-header-title">{t('contentHub.title')}</h1>
           <p className="page-header-subtitle">{t('contentHub.subtitle')}</p>
         </div>
-        <Button onClick={handleOpenCreate} className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
+        <Button onClick={handleOpenCreate} className="gap-2 bg-[#1D61E7] hover:bg-[#1553c7] text-white font-semibold">
           <Plus className="size-4" /> {t('contentHub.create')}
         </Button>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="mt-6 flex flex-col md:flex-row gap-4 items-center justify-between w-full">
+      <div className="mt-5 p-3.5 rounded-[14px] border border-border bg-card flex flex-col md:flex-row gap-3 items-center justify-between w-full">
         <div className="w-full md:w-1/3">
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search caption, title, descriptions..."
-            className="w-full text-xs"
+            className="w-full text-xs rounded-[10px]"
           />
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto">
@@ -429,11 +429,11 @@ export default function ContentHubPage() {
       {/* Main Table Content View */}
       {loading ? (
         <div className="flex flex-col items-center justify-center min-h-[300px] mt-10 gap-3">
-          <Loader2 className="size-8 text-indigo-600 animate-spin" />
+          <Loader2 className="size-8 text-[#1D61E7] animate-spin" />
           <p className="text-sm text-muted-foreground">Loading content library...</p>
         </div>
       ) : filteredContents.length === 0 ? (
-        <div className="bg-card border rounded-2xl flex flex-col items-center justify-center p-12 text-center min-h-[300px] mt-8">
+        <div className="bg-card border border-border rounded-[14px] flex flex-col items-center justify-center p-12 text-center min-h-[300px] mt-8">
           <div className="size-12 rounded-full bg-muted flex items-center justify-center mb-4">
             <Film className="size-6 text-muted-foreground" />
           </div>
@@ -574,7 +574,7 @@ export default function ContentHubPage() {
                         className={cn(
                           "text-[10px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer select-none",
                           isSelected
-                            ? "bg-indigo-600 text-white border-indigo-600 shadow-2xs"
+                            ? "bg-[#1D61E7] text-white border-[#1D61E7] shadow-2xs"
                             : "bg-muted/40 text-muted-foreground border-border hover:bg-muted"
                         )}
                       >
@@ -637,7 +637,7 @@ export default function ContentHubPage() {
                   isDatePickerOpen && "ring-2 ring-indigo-500/20 border-indigo-500"
                 )}
               >
-                <CalendarIcon className="size-4 text-indigo-600 shrink-0" />
+                <CalendarIcon className="size-4 text-[#1D61E7] shrink-0" />
                 <span className="font-semibold text-foreground">
                   {formData.scheduled_date ? formatCairoDateTime(formData.scheduled_date, locale) : (locale === 'ar' ? 'اختر التاريخ والوقت...' : 'Select date and time...')}
                 </span>
@@ -729,8 +729,8 @@ export default function ContentHubPage() {
                           className={cn(
                             "text-[10px] font-bold h-full px-2.5 rounded-md transition-colors cursor-pointer",
                             parsedDateTime.ampm === 'AM'
-                              ? "bg-indigo-600 text-white"
-                              : "text-slate-600 hover:bg-slate-100"
+                              ? "bg-[#1D61E7] text-white"
+                              : "text-muted-foreground hover:bg-muted"
                           )}
                         >
                           AM
@@ -744,8 +744,8 @@ export default function ContentHubPage() {
                           className={cn(
                             "text-[10px] font-bold h-full px-2.5 rounded-md transition-colors cursor-pointer",
                             parsedDateTime.ampm === 'PM'
-                              ? "bg-indigo-600 text-white"
-                              : "text-slate-600 hover:bg-slate-100"
+                              ? "bg-[#1D61E7] text-white"
+                              : "text-muted-foreground hover:bg-muted"
                           )}
                         >
                           PM
@@ -769,7 +769,7 @@ export default function ContentHubPage() {
                         setFormData(prev => ({ ...prev, scheduled_date: tempScheduledDate || buildCairoDateTime(parsedDateTime.date || new Date(), parsedDateTime.hour, parsedDateTime.minute, parsedDateTime.ampm) }));
                         setIsDatePickerOpen(false);
                       }}
-                      className="px-3.5 h-7 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-md cursor-pointer transition-colors shadow-2xs"
+                      className="px-3.5 h-7 text-[10px] font-bold bg-[#1D61E7] hover:bg-[#1650C4] text-white rounded-md cursor-pointer transition-colors shadow-2xs"
                     >
                       {locale === 'ar' ? 'تأكيد التاريخ والوقت' : 'Confirm Date & Time'}
                     </button>
@@ -802,16 +802,16 @@ export default function ContentHubPage() {
               {/* Upload Progress Bar */}
               {isUploading && (
                 <div className="p-3 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-2 text-start">
-                  <div className="flex items-center justify-between text-xs font-bold text-indigo-950 dark:text-indigo-200">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#0F172A] dark:text-[#93C5FD]">
                     <span className="flex items-center gap-1.5">
-                      <Loader2 className="size-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />
+                      <Loader2 className="size-3.5 animate-spin text-[#1D61E7] dark:text-[#60A5FA]" />
                       {uploadProgress < 100 ? 'Uploading video & media files...' : 'Processing & finalizing...'}
                     </span>
-                    <span className="font-mono text-indigo-600 dark:text-indigo-300">{uploadProgress}%</span>
+                    <span className="font-mono text-[#1D61E7] dark:text-[#60A5FA]">{uploadProgress}%</span>
                   </div>
-                  <div className="w-full bg-indigo-200/60 dark:bg-indigo-900/60 h-2 rounded-full overflow-hidden">
+                  <div className="w-full bg-[#e8f0fe] dark:bg-[#1D61E7]/25 h-2 rounded-full overflow-hidden">
                     <div
-                      className="bg-indigo-600 dark:bg-indigo-400 h-full transition-all duration-200 ease-out"
+                      className="bg-[#1D61E7] dark:bg-[#60A5FA] h-full transition-all duration-200 ease-out"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
@@ -905,7 +905,7 @@ export default function ContentHubPage() {
               <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSaving}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSaving} className="bg-indigo-600 hover:bg-indigo-700 text-white min-w-[90px]">
+              <Button type="submit" disabled={isSaving} className="bg-[#1D61E7] hover:bg-[#1650C4] text-white min-w-[90px]">
                 {isSaving ? (
                   <>
                     <Loader2 className="size-3 animate-spin shrink-0 mr-1.5" />
