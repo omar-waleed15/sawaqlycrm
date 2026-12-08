@@ -19,9 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
-import { Plus, Search, X, Clock, Eye, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 
 export default function TasksPage() {
   const { user } = useAuth();
@@ -397,24 +395,6 @@ export default function TasksPage() {
     });
   }, [tabFilteredTasks, teamMemberFilter, priorityFilter, searchQuery]);
 
-  const activeTasksKpiCount = useMemo(
-    () => tasks.filter((task) => !task.is_archived && task.status !== 'completed' && task.status !== 'submitted').length,
-    [tasks]
-  );
-
-  const overdueTasksKpiCount = useMemo(
-    () =>
-      tasks.filter(
-        (task) =>
-          !task.is_archived &&
-          task.status !== 'completed' &&
-          task.status !== 'submitted' &&
-          Boolean(task.due_date) &&
-          new Date(task.due_date!).getTime() < Date.now()
-      ).length,
-    [tasks]
-  );
-
   return (
     <div className="page-container fade-in">
       <div className="page-header flex-col sm:flex-row sm:items-end items-start">
@@ -430,79 +410,6 @@ export default function TasksPage() {
             {t('tasks.createTask')}
           </Button>
         )}
-      </div>
-
-      {/* Summary KPI Strip matching Juice Tasks design */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-5">
-        <Card className="py-3.5 hover:shadow-md transition-shadow">
-          <CardContent className="px-4 flex items-center justify-between gap-3">
-            <div>
-              <span className="text-xs font-medium text-muted-foreground">{t('tasks.activeTasks')}</span>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="text-2xl font-semibold tabular-nums">{activeTasksKpiCount}</span>
-                <Badge variant="outline" className="text-[10px] bg-[#eff6ff] border-blue-200 text-[#1d4ed8] dark:bg-blue-950/40 dark:border-blue-900 dark:text-blue-300">
-                  {locale === 'ar' ? 'نشط' : 'In Flight'}
-                </Badge>
-              </div>
-            </div>
-            <span className="size-8 rounded-[10px] bg-[#e8f0fe] dark:bg-blue-950/50 text-[#1D61E7] grid place-items-center shrink-0">
-              <Clock className="size-4" />
-            </span>
-          </CardContent>
-        </Card>
-
-        <Card className="py-3.5 hover:shadow-md transition-shadow">
-          <CardContent className="px-4 flex items-center justify-between gap-3">
-            <div>
-              <span className="text-xs font-medium text-muted-foreground">{t('tasks.pendingReviewTab')}</span>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="text-2xl font-semibold tabular-nums">{pendingReviewCount}</span>
-                <Badge variant="outline" className="text-[10px] bg-[#fff7ed] border-orange-200 text-[#c2410c] dark:bg-orange-950/40 dark:border-orange-900 dark:text-orange-300">
-                  {locale === 'ar' ? 'مراجعة' : 'Needs Review'}
-                </Badge>
-              </div>
-            </div>
-            <span className="size-8 rounded-[10px] bg-orange-50 dark:bg-orange-950/40 text-orange-600 grid place-items-center shrink-0">
-              <Eye className="size-4" />
-            </span>
-          </CardContent>
-        </Card>
-
-        <Card className="py-3.5 hover:shadow-md transition-shadow">
-          <CardContent className="px-4 flex items-center justify-between gap-3">
-            <div>
-              <span className="text-xs font-medium text-muted-foreground">{t('tasks.completedTasks')}</span>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="text-2xl font-semibold tabular-nums">{completedCount}</span>
-                <Badge variant="outline" className="text-[10px] bg-[#f5f3ff] border-violet-200 text-[#6d28d9] dark:bg-violet-950/40 dark:border-violet-900 dark:text-violet-300">
-                  {t('status.completed')}
-                </Badge>
-              </div>
-            </div>
-            <span className="size-8 rounded-[10px] bg-violet-50 dark:bg-violet-950/40 text-violet-600 grid place-items-center shrink-0">
-              <CheckCircle2 className="size-4" />
-            </span>
-          </CardContent>
-        </Card>
-
-        <Card className={`py-3.5 hover:shadow-md transition-shadow ${overdueTasksKpiCount > 0 ? 'border-rose-200 dark:border-rose-900/60' : ''}`}>
-          <CardContent className="px-4 flex items-center justify-between gap-3">
-            <div>
-              <span className="text-xs font-medium text-muted-foreground">{t('dashboard.overdueTasks')}</span>
-              <div className="flex items-center gap-2 mt-1">
-                <span className={`text-2xl font-semibold tabular-nums ${overdueTasksKpiCount > 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>
-                  {overdueTasksKpiCount}
-                </span>
-                <Badge variant="outline" className={`text-[10px] ${overdueTasksKpiCount > 0 ? 'bg-[#fff1f2] border-rose-200 text-[#be123c]' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
-                  {overdueTasksKpiCount > 0 ? (locale === 'ar' ? 'متأخر' : 'Urgent') : (locale === 'ar' ? 'منتظم' : 'On Track')}
-                </Badge>
-              </div>
-            </div>
-            <span className={`size-8 rounded-[10px] grid place-items-center shrink-0 ${overdueTasksKpiCount > 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40' : 'bg-muted text-muted-foreground'}`}>
-              <AlertTriangle className="size-4" />
-            </span>
-          </CardContent>
-        </Card>
       </div>
 
       {/* Segmented Pill Tabs */}
