@@ -51,6 +51,7 @@ import {
   ChevronDown,
   ChevronRight,
 } from 'lucide-react';
+import { useConnectNetworkOptions } from '@/components/social/useConnectNetworkOptions';
 
 type SocialTabKey = 'inbox' | 'accounts' | 'overview' | 'webhooks';
 
@@ -144,6 +145,7 @@ export default function SocialHubPage() {
   // New OAuth Launcher State
   const [oauthClient, setOauthClient] = useState<string>('');
   const [oauthNetwork, setOauthNetwork] = useState<string>('instagram');
+  const connectOptions = useConnectNetworkOptions();
   const [reconnectingId, setReconnectingId] = useState<string | null>(null);
   const [launchingOAuth, setLaunchingOAuth] = useState(false);
 
@@ -542,16 +544,9 @@ export default function SocialHubPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="instagram">Instagram (Full DM Scopes)</SelectItem>
-                      <SelectItem value="facebook">Facebook Page Picker</SelectItem>
-                      <SelectItem value="tiktok">TikTok</SelectItem>
-                      <SelectItem value="tiktok-business">TikTok Business</SelectItem>
-                      <SelectItem value="youtube">YouTube</SelectItem>
-                      <SelectItem value="linkedin">LinkedIn</SelectItem>
-                      <SelectItem value="x">X (Twitter)</SelectItem>
-                      <SelectItem value="threads">Threads</SelectItem>
-                      <SelectItem value="pinterest">Pinterest</SelectItem>
-                      <SelectItem value="google_business">Google Business</SelectItem>
+                      {connectOptions.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

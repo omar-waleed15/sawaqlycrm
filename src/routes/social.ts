@@ -8,6 +8,9 @@ import {
   outstandClient,
   OutstandApiError,
   mapOutstandErrorForClient,
+  configuredNetworkNames,
+  resolveConfiguredNetwork,
+  networkLabel,
   sanitizeOutstandId,
   INSTAGRAM_ALL_SCOPES,
   classifyPostType,
@@ -131,10 +134,33 @@ router.get('/usage', authMiddleware, socialHubReadAccess, async (req: AuthReques
   }
 });
 
+// Configured Outstand networks change rarely; cache them so every connect click does not cost a call.
+let configuredNetworksCache: { at: number; names: string[] } | null = null;
+async function getConfiguredNetworks(): Promise<string[]> {
+  if (configuredNetworksCache && Date.now() - configuredNetworksCache.at < 5 * 60 * 1000) {
+    return configuredNetworksCache.names;
+  }
+  const names = configuredNetworkNames(await outstandClient.listNetworks());
+  configuredNetworksCache = { at: Date.now(), names };
+  return names;
+}
+
+function withNetworkParam(uri: string, network: string): string {
+  try {
+    const url = new URL(uri);
+    if (url.searchParams.has('network')) url.searchParams.set('network', network);
+    return url.toString();
+  } catch {
+    return uri;
+  }
+}
+
 router.get('/networks', authMiddleware, socialHubReadAccess, async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const networks = await outstandClient.listNetworks();
-    res.json({ networks });
+    const configured = configuredNetworkNames(networks);
+    configuredNetworksCache = { at: Date.now(), names: configured };
+    res.json({ networks, configured });
   } catch (err) {
     handleRouteError(res, err, 'Failed to fetch configured Outstand networks');
   }
@@ -314,17 +340,39 @@ router.post('/oauth/start', authMiddleware, socialAccountManageAccess, async (re
   }
 
   try {
+    // Use a network that is actually configured in Outstand. "tiktok" goes through TikTok Business
+    // when plain TikTok has no app of its own; anything else unconfigured gets a clear message.
+    let connectNetwork = String(network).toLowerCase();
+    let configured: string[] | null = null;
+    try {
+      configured = await getConfiguredNetworks();
+    } catch {
+      configured = null; // Could not list networks: let Outstand decide.
+    }
+    if (configured) {
+      const resolved = resolveConfiguredNetwork(connectNetwork, configured);
+      if (!resolved) {
+        const label = networkLabel(connectNetwork);
+        res.status(400).json({
+          error: `${label} isn't set up in your Outstand account, so ${label} accounts can't be connected yet. Add it in Outstand under Settings → Social Networks (it needs your own ${label} developer app), then try again.`,
+          code: 'network_not_configured',
+        });
+        return;
+      }
+      connectNetwork = resolved;
+    }
+
     const publicBase = (process.env.APP_PUBLIC_URL || 'http://localhost:3000').replace(/\/$/, '');
-    const callbackUrl =
-      redirectUri ||
-      `${publicBase}/dashboard/social/callback?network=${encodeURIComponent(network)}&clientId=${encodeURIComponent(clientId)}`;
+    const callbackUrl = redirectUri
+      ? withNetworkParam(String(redirectUri), connectNetwork)
+      : `${publicBase}/dashboard/social/callback?network=${encodeURIComponent(connectNetwork)}&clientId=${encodeURIComponent(clientId)}`;
 
     // No tenant_id: the OAuth screen can return every page the user manages, so tagging them all
     // with this client in Outstand is wrong. The CRM assigns clients itself after finalize.
-    const authResp: any = await outstandClient.getAuthUrl(network, {
+    const authResp: any = await outstandClient.getAuthUrl(connectNetwork, {
       redirect_uri: callbackUrl,
       force_account_selection: true,
-      ...(network === 'instagram' && includeMessagingScopes
+      ...(connectNetwork === 'instagram' && includeMessagingScopes
         ? { scopes: INSTAGRAM_ALL_SCOPES }
         : {}),
     });
@@ -333,7 +381,7 @@ router.post('/oauth/start', authMiddleware, socialAccountManageAccess, async (re
     if (!authUrl) {
       throw new OutstandApiError('Outstand did not return an OAuth authorization URL', 502, authResp);
     }
-    res.json({ authUrl, raw: authResp });
+    res.json({ authUrl, network: connectNetwork, raw: authResp });
   } catch (err) {
     handleRouteError(res, err, 'Failed to start Outstand OAuth connection');
   }

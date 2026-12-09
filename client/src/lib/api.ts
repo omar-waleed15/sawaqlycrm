@@ -961,7 +961,7 @@ export const socialApi = {
       usage: any;
       webhookConfig: { hasSecret: boolean; recommendedUrl: string; orgId: string | null };
     }>('/social/usage'),
-  listNetworks: () => request<{ networks: any }>('/social/networks'),
+  listNetworks: () => request<{ networks: any; configured?: string[] }>('/social/networks'),
   getWebhookLogs: () => request<{ logs: any[] }>('/social/webhooks/logs'),
   listAccounts: (params?: { clientId?: string; unmappedOnly?: boolean }) => {
     const sp = new URLSearchParams();

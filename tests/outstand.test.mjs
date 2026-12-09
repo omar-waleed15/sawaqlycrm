@@ -15,6 +15,9 @@ import {
   pickPreferredOutstandAccount,
   groupRemoteAccountsByPage,
   resolveAccountIdentity,
+  configuredNetworkNames,
+  resolveConfiguredNetwork,
+  networkLabel,
 } from '../dist/services/outstandClient.js';
 import {
   buildMonthWindows,
@@ -433,4 +436,37 @@ test('mapPostAnalyticsToColumns keeps real values and reel watch metrics', () =>
   // A genuine zero reach on a post with no views stays 0.
   const quiet = mapPostAnalyticsToColumns({ social_account: { network: 'instagram' }, metrics: { reach: 0, views: 0, likes: 0 } });
   assert.equal(quiet.reach, 0);
+});
+
+// Mirrors the organization's live GET /v1/social-networks response (Managed Keys only).
+const liveNetworks = {
+  success: true,
+  data: ['threads', 'bluesky', 'linkedin', 'youtube', 'instagram', 'facebook', 'tiktok-business', 'pinterest'].map(
+    (network, i) => ({ id: `n${i}`, network, is_managed_key: true })
+  ),
+  count: 8,
+};
+
+test('configuredNetworkNames reads network keys from the Outstand list response', () => {
+  const names = configuredNetworkNames(liveNetworks);
+  assert.equal(names.length, 8);
+  assert.ok(names.includes('tiktok-business'));
+  assert.ok(!names.includes('tiktok'));
+  assert.deepEqual(configuredNetworkNames([{ network: 'X' }, { network: 'x' }]), ['x']);
+  assert.deepEqual(configuredNetworkNames(null), []);
+});
+
+test('resolveConfiguredNetwork sends TikTok through TikTok Business and rejects unconfigured networks', () => {
+  const names = configuredNetworkNames(liveNetworks);
+  assert.equal(resolveConfiguredNetwork('tiktok', names), 'tiktok-business');
+  assert.equal(resolveConfiguredNetwork('TikTok', names), 'tiktok-business');
+  assert.equal(resolveConfiguredNetwork('tiktok-business', names), 'tiktok-business');
+  assert.equal(resolveConfiguredNetwork('instagram', names), 'instagram');
+  assert.equal(resolveConfiguredNetwork('x', names), null);
+  assert.equal(resolveConfiguredNetwork('google_business', names), null);
+  assert.equal(resolveConfiguredNetwork('', names), null);
+  // An organization with its own TikTok app keeps using it.
+  assert.equal(resolveConfiguredNetwork('tiktok', ['tiktok', 'tiktok-business']), 'tiktok');
+  assert.equal(networkLabel('x'), 'X (Twitter)');
+  assert.equal(networkLabel('tiktok-business'), 'TikTok');
 });
