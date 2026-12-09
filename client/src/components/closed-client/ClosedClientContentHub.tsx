@@ -7,6 +7,7 @@ import { contentsApi, socialApi } from '@/lib/api';
 import { ContentItem, Client, SocialAccount } from '@/types';
 import { ContentTable } from '@/components/content-hub/ContentTable';
 import OutstandSchedulerSection, { OutstandSchedulerState } from '@/components/social/OutstandSchedulerSection';
+import { uploadContentMedia, platformsForAccounts } from '@/lib/contentMedia';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -141,8 +142,6 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
     scheduled_date: '',
     caption: '',
     description: '',
-    sound: '',
-    drive_link: '',
   });
 
   // Selected Media Upload State
@@ -196,8 +195,6 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
       scheduled_date: '',
       caption: '',
       description: '',
-      sound: '',
-      drive_link: '',
     });
     setOutstandState({
       target_account_ids: clientSocialAccounts.map(a => a.outstand_account_id).filter(Boolean) as string[],
@@ -224,8 +221,6 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
       scheduled_date: item.scheduled_date || '',
       caption: item.caption || '',
       description: item.description || '',
-      sound: item.sound || '',
-      drive_link: item.drive_link || '',
     });
     setOutstandState({
       target_account_ids: Array.isArray(item.target_account_ids) ? item.target_account_ids : [],
@@ -292,13 +287,8 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
       if (selectedFiles.length > 0) {
         setIsUploading(true);
         setUploadProgress(0);
-        const formPayload = new FormData();
-        selectedFiles.forEach(file => {
-          formPayload.append('files', file);
-        });
-
-        const uploadRes = await contentsApi.upload(formPayload, (pct) => setUploadProgress(pct));
-        finalMediaUrls = [...finalMediaUrls, ...uploadRes.public_urls];
+        const urls = await uploadContentMedia(selectedFiles, setUploadProgress);
+        finalMediaUrls = [...finalMediaUrls, ...urls];
         setIsUploading(false);
       }
 
@@ -306,12 +296,10 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
         title: formData.title || undefined,
         client_id: clientId,
         content_type: formData.content_type,
-        platform: formData.platform || undefined,
+        platform: platformsForAccounts(clientSocialAccounts, outstandState.target_account_ids) || formData.platform || undefined,
         scheduled_date: formData.scheduled_date || undefined,
         caption: formData.caption || undefined,
         description: formData.description || undefined,
-        sound: formData.sound || undefined,
-        drive_link: formData.drive_link || undefined,
         media_urls: finalMediaUrls,
         target_account_ids: outstandState.target_account_ids,
         publish_mode: outstandState.publish_mode,
@@ -453,7 +441,7 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
               {editingItem ? (t('contentHub.edit') || (locale === 'ar' ? 'تعديل قطعة المحتوى' : 'Edit Content Piece')) : (t('contentHub.create') || (locale === 'ar' ? 'إضافة قطعة محتوى جديدة' : 'Add Content Piece'))}
             </DialogTitle>
             <DialogDescription className="text-xs">
-              {locale === 'ar' ? 'قم برفع الصور/الفيديوهات، وتحديد نوع المحتوى والمنشورات، وكتابة التعليق وإدارة النشر.' : 'Upload photos/videos, select content types/platforms, write captions/descriptions, and manage publishing states.'}
+              {locale === 'ar' ? 'اختر الحسابات ونوع المحتوى، ارفع الوسائط واكتب النص، ثم حدد موعد النشر.' : 'Pick the accounts and content type, add media and a caption, then choose when to publish.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -465,400 +453,309 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
-              {/* Title */}
-              <div className="flex flex-col gap-1.5 col-span-2">
-                <Label htmlFor="title" className="text-xs font-semibold">{t('contentHub.fields.title') || (locale === 'ar' ? 'العنوان' : 'Title')}</Label>
-                <Input
-                  id="title"
-                  value={formData.title}
-                  onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
-                  placeholder={t('contentHub.fields.titlePlaceholder') || (locale === 'ar' ? 'أدخل عنوان المحتوى...' : 'e.g. Summer Promo Post')}
-                  className="text-xs h-9"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              {/* Content Type */}
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="content_type" className="text-xs font-semibold">{t('contentHub.fields.contentType') || (locale === 'ar' ? 'نوع المحتوى' : 'Content Type')}</Label>
-                <Select
-                  value={formData.content_type}
-                  onValueChange={(val) => setFormData(prev => ({ ...prev, content_type: (val || 'post') as any }))}
-                >
-                  <SelectTrigger id="content_type" className="text-xs h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="post">Post</SelectItem>
-                    <SelectItem value="photo">Photo</SelectItem>
-                    <SelectItem value="reel">Reel</SelectItem>
-                    <SelectItem value="story">Story</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Platform Selector */}
-              <div className="flex flex-col gap-1.5 col-span-2 sm:col-span-1">
-                <Label className="text-xs font-semibold">{t('contentHub.fields.platform') || (locale === 'ar' ? 'المنصة' : 'Platform')}</Label>
-                <div className="flex flex-wrap gap-1.5 p-1.5 bg-background border border-input rounded-lg min-h-[36px] items-center">
-                  {[
-                    { id: 'tiktok', label: t('contentHub.platform.tiktok') || 'TikTok' },
-                    { id: 'instagram', label: t('contentHub.platform.instagram') || 'Instagram' },
-                    { id: 'facebook', label: t('contentHub.platform.facebook') || 'Facebook' },
-                  ].map((p) => {
-                    const currentSelected = (formData.platform || '')
-                      .split(',')
-                      .map(s => s.trim())
-                      .filter(Boolean);
-                    const isSelected = currentSelected.includes(p.id);
-
-                    const toggle = () => {
-                      let nextList: string[];
-                      if (isSelected) {
-                        nextList = currentSelected.filter(id => id !== p.id);
-                      } else {
-                        nextList = [...currentSelected, p.id];
-                      }
-                      setFormData(prev => ({ ...prev, platform: nextList.join(',') }));
-                    };
-
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={toggle}
-                        className={cn(
-                          "text-[10px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer select-none",
-                          isSelected
-                            ? "bg-indigo-600 text-white border-indigo-600 shadow-2xs"
-                            : "bg-muted/40 text-muted-foreground border-border hover:bg-muted"
-                        )}
-                      >
-                        {p.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Scheduled Publish Date */}
-            <div className="flex flex-col gap-1.5 text-start w-full">
-              <Label className="text-xs font-semibold">{t('contentHub.fields.scheduledDate') || (locale === 'ar' ? 'تاريخ النشر المجدول' : 'Scheduled Date & Time')}</Label>
-              <button
-                type="button"
-                onClick={() => setIsDatePickerOpen(prev => !prev)}
-                className={cn(
-                  "flex items-center w-full text-xs h-9 justify-start text-left font-normal bg-background hover:bg-muted/50 border border-input rounded-lg px-3 shadow-2xs cursor-pointer select-none gap-2 transition-all",
-                  !formData.scheduled_date && "text-muted-foreground",
-                  isDatePickerOpen && "ring-2 ring-indigo-500/20 border-indigo-500"
-                )}
-              >
-                <CalendarIcon className="size-4 text-indigo-600 shrink-0" />
-                <span className="font-semibold text-foreground">
-                  {formData.scheduled_date ? formatCairoDateTime(formData.scheduled_date, locale) : (locale === 'ar' ? 'اختر التاريخ والوقت...' : 'Select date and time...')}
-                </span>
-                {formData.scheduled_date && (
-                  <span
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setFormData(prev => ({ ...prev, scheduled_date: '' }));
-                    }}
-                    className="ml-auto text-[10px] text-muted-foreground hover:text-destructive px-1.5 py-0.5 rounded hover:bg-destructive/10 font-bold"
-                  >
-                    {locale === 'ar' ? 'مسح' : 'Clear'}
-                  </span>
-                )}
-              </button>
-
-              {isDatePickerOpen && (
-                <div className="mt-2 w-full max-w-md mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-lg animate-in fade-in-50 duration-150">
-                  {/* Calendar Day Picker */}
-                  <Calendar
-                    mode="single"
-                    selected={parsedDateTime.date}
-                    onSelect={(newDate) => {
-                      const updated = buildCairoDateTime(newDate, parsedDateTime.hour, parsedDateTime.minute, parsedDateTime.ampm);
-                      setTempScheduledDate(updated);
-                    }}
-                    className="rounded-t-xl w-full"
-                    classNames={{
-                      root: "w-full p-3 flex flex-col items-center",
-                      months: "w-full",
-                      month: "w-full flex flex-col gap-4",
-                    }}
-                    locale={locale === 'ar' ? arLocale : undefined}
-                  />
-                  
-                  {/* Time Picker Controls */}
-                  <div className="p-3 border-t bg-slate-50/50 dark:bg-slate-850 flex items-center justify-between gap-3 flex-wrap">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">
-                      {locale === 'ar' ? 'الوقت (القاهرة)' : 'Cairo Time'}
-                    </span>
-                    
-                    <div className="flex items-center gap-1.5">
-                      {/* Hour */}
-                      <Select
-                        value={parsedDateTime.hour}
-                        onValueChange={(h) => {
-                          const updated = buildCairoDateTime(parsedDateTime.date, h || '12', parsedDateTime.minute, parsedDateTime.ampm);
-                          setTempScheduledDate(updated);
-                        }}
-                      >
-                        <SelectTrigger className="text-xs h-8 w-14 bg-background">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="max-h-48 z-[210]">
-                          {Array.from({ length: 12 }, (_, i) => String(i + 1)).map(h => (
-                            <SelectItem key={h} value={h}>{h.padStart(2, '0')}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-
-                      <span className="text-slate-400 font-bold">:</span>
-
-                      {/* Minute */}
-                      <Select
-                        value={parsedDateTime.minute}
-                        onValueChange={(m) => {
-                          const updated = buildCairoDateTime(parsedDateTime.date, parsedDateTime.hour, m || '00', parsedDateTime.ampm);
-                          setTempScheduledDate(updated);
-                        }}
-                      >
-                        <SelectTrigger className="text-xs h-8 w-14 bg-background">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="max-h-48 z-[210]">
-                          {Array.from({ length: 60 }, (_, i) => String(i)).map(m => (
-                            <SelectItem key={m} value={m.padStart(2, '0')}>{m.padStart(2, '0')}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-
-                      {/* AM/PM toggle buttons */}
-                      <div className="flex items-center border rounded-lg bg-background overflow-hidden p-0.5 h-8 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = buildCairoDateTime(parsedDateTime.date, parsedDateTime.hour, parsedDateTime.minute, 'AM');
-                            setTempScheduledDate(updated);
-                          }}
-                          className={cn(
-                            "text-[10px] font-bold h-full px-2.5 rounded-md transition-colors cursor-pointer",
-                            parsedDateTime.ampm === 'AM'
-                              ? "bg-indigo-600 text-white"
-                              : "text-slate-600 hover:bg-slate-100"
-                          )}
-                        >
-                          AM
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = buildCairoDateTime(parsedDateTime.date, parsedDateTime.hour, parsedDateTime.minute, 'PM');
-                            setTempScheduledDate(updated);
-                          }}
-                          className={cn(
-                            "text-[10px] font-bold h-full px-2.5 rounded-md transition-colors cursor-pointer",
-                            parsedDateTime.ampm === 'PM'
-                              ? "bg-indigo-600 text-white"
-                              : "text-slate-600 hover:bg-slate-100"
-                          )}
-                        >
-                          PM
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* OK / Cancel Action Footer */}
-                  <div className="p-2 border-t bg-slate-50/80 dark:bg-slate-900 rounded-b-xl flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsDatePickerOpen(false)}
-                      className="px-3 h-7 text-[10px] font-bold text-slate-600 hover:bg-slate-200 border rounded-md cursor-pointer transition-colors"
-                    >
-                      {locale === 'ar' ? 'إلغاء' : 'Cancel'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFormData(prev => ({ ...prev, scheduled_date: tempScheduledDate || buildCairoDateTime(parsedDateTime.date || new Date(), parsedDateTime.hour, parsedDateTime.minute, parsedDateTime.ampm) }));
-                        setIsDatePickerOpen(false);
-                      }}
-                      className="px-3.5 h-7 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-md cursor-pointer transition-colors shadow-2xs"
-                    >
-                      {locale === 'ar' ? 'تأكيد التاريخ والوقت' : 'Confirm Date & Time'}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Caption */}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="caption" className="text-xs font-semibold">{t('contentHub.fields.caption') || (locale === 'ar' ? 'التعليق' : 'Caption')}</Label>
-              <Textarea
-                id="caption"
-                value={formData.caption}
-                onChange={(e) => setFormData(prev => ({ ...prev, caption: e.target.value }))}
-                placeholder={t('contentHub.fields.captionPlaceholder') || (locale === 'ar' ? 'أدخل تعليق المنشور...' : 'Write post caption...')}
-                className="text-xs min-h-[80px]"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Sound */}
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="sound" className="text-xs font-semibold">{t('contentHub.fields.sound') || (locale === 'ar' ? 'الصوت' : 'Sound')}</Label>
-                <Input
-                  id="sound"
-                  value={formData.sound}
-                  onChange={(e) => setFormData(prev => ({ ...prev, sound: e.target.value }))}
-                  placeholder={t('contentHub.fields.soundPlaceholder') || 'e.g. Trending audio link/name'}
-                  className="text-xs h-9"
-                />
-              </div>
-
-              {/* Drive Link */}
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="driveLink" className="text-xs font-semibold">{t('contentHub.fields.driveLink') || (locale === 'ar' ? 'رابط جوجل درايف' : 'Drive Link')}</Label>
-                <Input
-                  id="driveLink"
-                  value={formData.drive_link}
-                  onChange={(e) => setFormData(prev => ({ ...prev, drive_link: e.target.value }))}
-                  placeholder={t('contentHub.fields.driveLinkPlaceholder') || 'https://drive.google.com/...'}
-                  className="text-xs h-9"
-                />
-              </div>
-            </div>
-
-            {/* Hidden file input */}
-            <input
-              type="file"
-              ref={fileInputRef}
-              multiple
-              accept="image/*,video/*"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-
-            {/* Media Upload Box */}
-            <div className="flex flex-col gap-2">
-              <Label className="text-xs font-semibold">{t('contentHub.mediaFiles') || (locale === 'ar' ? 'ملفات الوسائط' : 'Media Files')}</Label>
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed rounded-xl p-6 text-center cursor-pointer hover:bg-muted/10 transition-colors flex flex-col items-center justify-center gap-2"
-              >
-                <Upload className="size-6 text-slate-400" />
-                <span className="text-xs font-bold text-slate-700">{t('contentHub.upload.dragDrop') || (locale === 'ar' ? 'اضغط أو اسحب الملفات هنا لتحميلها' : 'Click or drag files here to upload')}</span>
-              </div>
-
-              {/* Upload Progress Bar */}
-              {isUploading && (
-                <div className="p-3 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-2 text-start">
-                  <div className="flex items-center justify-between text-xs font-bold text-indigo-950 dark:text-indigo-200">
-                    <span className="flex items-center gap-1.5">
-                      <Loader2 className="size-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />
-                      {uploadProgress < 100 ? (locale === 'ar' ? 'جاري رفع ملفات الفيديوهات والوسائط...' : 'Uploading video & media files...') : (locale === 'ar' ? 'جاري المعالجة والإكمال...' : 'Processing & finalizing...')}
-                    </span>
-                    <span className="font-mono text-indigo-600 dark:text-indigo-300">{uploadProgress}%</span>
-                  </div>
-                  <div className="w-full bg-indigo-200/60 dark:bg-indigo-900/60 h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-indigo-600 dark:bg-indigo-400 h-full transition-all duration-200 ease-out"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Upload Previews */}
-              {(uploadedUrls.length > 0 || filePreviews.length > 0) && (
-                <div className="grid grid-cols-4 gap-3 mt-2 max-h-[160px] overflow-y-auto p-1 bg-muted/20 border rounded-lg">
-                  {/* Existing media links */}
-                  {uploadedUrls.map((url, i) => {
-                    const cleanUrl = url.split('?')[0].toLowerCase();
-                    const isVideo =
-                      cleanUrl.endsWith('.mp4') ||
-                      cleanUrl.endsWith('.webm') ||
-                      cleanUrl.endsWith('.mov') ||
-                      cleanUrl.endsWith('.m4v') ||
-                      cleanUrl.endsWith('.mkv') ||
-                      cleanUrl.endsWith('.avi') ||
-                      cleanUrl.includes('/video/') ||
-                      cleanUrl.includes('video');
-                    return (
-                      <div key={`existing-${i}`} className="relative group border rounded-md overflow-hidden bg-card aspect-video flex items-center justify-center">
-                        {isVideo ? (
-                          <div className="size-full bg-slate-900 flex items-center justify-center text-white relative">
-                            <video
-                              src={url.includes('#t=') ? url : `${url}#t=0.001`}
-                              preload="metadata"
-                              muted
-                              playsInline
-                              className="size-full object-cover opacity-90"
-                            />
-                            <Film className="absolute size-4 text-white drop-shadow-md" />
-                          </div>
-                        ) : (
-                          <img src={url} className="size-full object-cover" alt="" />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveFile(i, true)}
-                          className="absolute top-1 right-1 size-5 bg-destructive rounded-full flex items-center justify-center text-white hover:bg-destructive/90 transition-opacity"
-                        >
-                          <X className="size-3" />
-                        </button>
-                      </div>
-                    );
-                  })}
-
-                  {/* Pending file uploads */}
-                  {filePreviews.map((preview, i) => {
-                    const isVideo = preview.type.startsWith('video/') || preview.url.includes('video');
-                    return (
-                      <div key={`preview-${i}`} className="relative group border rounded-md overflow-hidden bg-card aspect-video flex items-center justify-center">
-                        {isVideo ? (
-                          <div className="size-full bg-slate-900 flex items-center justify-center text-white relative">
-                            <video
-                              src={preview.url}
-                              preload="metadata"
-                              muted
-                              playsInline
-                              className="size-full object-cover opacity-90"
-                            />
-                            <Film className="absolute size-4 text-white drop-shadow-md" />
-                          </div>
-                        ) : (
-                          <img src={preview.url} className="size-full object-cover" alt="" />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveFile(i, false)}
-                          className="absolute top-1 right-1 size-5 bg-destructive rounded-full flex items-center justify-center text-white hover:bg-destructive/90 transition-opacity"
-                        >
-                          <X className="size-3" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
             <OutstandSchedulerSection
               accounts={clientSocialAccounts}
               value={outstandState}
               onChange={setOutstandState}
               scheduledDateIso={formData.scheduled_date || undefined}
-              onAppendMediaUrl={(url) => setUploadedUrls((prev) => [...prev, url])}
               contentType={formData.content_type}
+              onContentTypeChange={(ct) => setFormData(prev => ({ ...prev, content_type: ct }))}
               mediaUrls={uploadedUrls}
               mediaFiles={selectedFiles}
+              details={
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Title */}
+                  <div className="flex flex-col gap-1.5 col-span-2">
+                    <Label htmlFor="title" className="text-xs font-semibold">{t('contentHub.fields.title') || (locale === 'ar' ? 'العنوان' : 'Title')}</Label>
+                    <Input
+                      id="title"
+                      value={formData.title}
+                      onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
+                      placeholder={t('contentHub.fields.titlePlaceholder') || (locale === 'ar' ? 'أدخل عنوان المحتوى...' : 'e.g. Summer Promo Post')}
+                      className="text-xs h-9"
+                    />
+                  </div>
+                </div>
+              }
+              media={
+                <>
+                  {/* Hidden file input */}
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    multiple
+                    accept="image/*,video/*"
+                    className="hidden"
+                    onChange={handleFileChange}
+                  />
+
+                  {/* Media Upload Box */}
+                  <div className="flex flex-col gap-2">
+                    <div
+                      onClick={() => fileInputRef.current?.click()}
+                      className="border-2 border-dashed rounded-xl p-6 text-center cursor-pointer hover:bg-muted/10 transition-colors flex flex-col items-center justify-center gap-2"
+                    >
+                      <Upload className="size-6 text-slate-400" />
+                      <span className="text-xs font-bold text-slate-700">{t('contentHub.upload.dragDrop') || (locale === 'ar' ? 'اضغط أو اسحب الملفات هنا لتحميلها' : 'Click or drag files here to upload')}</span>
+                    </div>
+
+                    {/* Upload Progress Bar */}
+                    {isUploading && (
+                      <div className="p-3 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-2 text-start">
+                        <div className="flex items-center justify-between text-xs font-bold text-indigo-950 dark:text-indigo-200">
+                          <span className="flex items-center gap-1.5">
+                            <Loader2 className="size-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />
+                            {uploadProgress < 100 ? (locale === 'ar' ? 'جاري رفع ملفات الفيديوهات والوسائط...' : 'Uploading video & media files...') : (locale === 'ar' ? 'جاري المعالجة والإكمال...' : 'Processing & finalizing...')}
+                          </span>
+                          <span className="font-mono text-indigo-600 dark:text-indigo-300">{uploadProgress}%</span>
+                        </div>
+                        <div className="w-full bg-indigo-200/60 dark:bg-indigo-900/60 h-2 rounded-full overflow-hidden">
+                          <div
+                            className="bg-indigo-600 dark:bg-indigo-400 h-full transition-all duration-200 ease-out"
+                            style={{ width: `${uploadProgress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Upload Previews */}
+                    {(uploadedUrls.length > 0 || filePreviews.length > 0) && (
+                      <div className="grid grid-cols-4 gap-3 mt-2 max-h-[160px] overflow-y-auto p-1 bg-muted/20 border rounded-lg">
+                        {/* Existing media links */}
+                        {uploadedUrls.map((url, i) => {
+                          const cleanUrl = url.split('?')[0].toLowerCase();
+                          const isVideo =
+                            cleanUrl.endsWith('.mp4') ||
+                            cleanUrl.endsWith('.webm') ||
+                            cleanUrl.endsWith('.mov') ||
+                            cleanUrl.endsWith('.m4v') ||
+                            cleanUrl.endsWith('.mkv') ||
+                            cleanUrl.endsWith('.avi') ||
+                            cleanUrl.includes('/video/') ||
+                            cleanUrl.includes('video');
+                          return (
+                            <div key={`existing-${i}`} className="relative group border rounded-md overflow-hidden bg-card aspect-video flex items-center justify-center">
+                              {isVideo ? (
+                                <div className="size-full bg-slate-900 flex items-center justify-center text-white relative">
+                                  <video
+                                    src={url.includes('#t=') ? url : `${url}#t=0.001`}
+                                    preload="metadata"
+                                    muted
+                                    playsInline
+                                    className="size-full object-cover opacity-90"
+                                  />
+                                  <Film className="absolute size-4 text-white drop-shadow-md" />
+                                </div>
+                              ) : (
+                                <img src={url} className="size-full object-cover" alt="" />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveFile(i, true)}
+                                className="absolute top-1 right-1 size-5 bg-destructive rounded-full flex items-center justify-center text-white hover:bg-destructive/90 transition-opacity"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
+
+                        {/* Pending file uploads */}
+                        {filePreviews.map((preview, i) => {
+                          const isVideo = preview.type.startsWith('video/') || preview.url.includes('video');
+                          return (
+                            <div key={`preview-${i}`} className="relative group border rounded-md overflow-hidden bg-card aspect-video flex items-center justify-center">
+                              {isVideo ? (
+                                <div className="size-full bg-slate-900 flex items-center justify-center text-white relative">
+                                  <video
+                                    src={preview.url}
+                                    preload="metadata"
+                                    muted
+                                    playsInline
+                                    className="size-full object-cover opacity-90"
+                                  />
+                                  <Film className="absolute size-4 text-white drop-shadow-md" />
+                                </div>
+                              ) : (
+                                <img src={preview.url} className="size-full object-cover" alt="" />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveFile(i, false)}
+                                className="absolute top-1 right-1 size-5 bg-destructive rounded-full flex items-center justify-center text-white hover:bg-destructive/90 transition-opacity"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </>
+              }
+              caption={
+    <Textarea
+                    id="caption"
+                    value={formData.caption}
+                    onChange={(e) => setFormData(prev => ({ ...prev, caption: e.target.value }))}
+                    placeholder={t('contentHub.fields.captionPlaceholder') || (locale === 'ar' ? 'أدخل تعليق المنشور...' : 'Write post caption...')}
+                    className="text-xs min-h-[80px]"
+                  />
+              }
+              dateField={
+                <div className="flex flex-col gap-1.5 text-start w-full">
+                  <Label className="text-xs font-semibold">{t('contentHub.fields.scheduledDate') || (locale === 'ar' ? 'تاريخ النشر المجدول' : 'Scheduled Date & Time')}</Label>
+                  <button
+                    type="button"
+                    onClick={() => setIsDatePickerOpen(prev => !prev)}
+                    className={cn(
+                      "flex items-center w-full text-xs h-9 justify-start text-left font-normal bg-background hover:bg-muted/50 border border-input rounded-lg px-3 shadow-2xs cursor-pointer select-none gap-2 transition-all",
+                      !formData.scheduled_date && "text-muted-foreground",
+                      isDatePickerOpen && "ring-2 ring-indigo-500/20 border-indigo-500"
+                    )}
+                  >
+                    <CalendarIcon className="size-4 text-indigo-600 shrink-0" />
+                    <span className="font-semibold text-foreground">
+                      {formData.scheduled_date ? formatCairoDateTime(formData.scheduled_date, locale) : (locale === 'ar' ? 'اختر التاريخ والوقت...' : 'Select date and time...')}
+                    </span>
+                    {formData.scheduled_date && (
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFormData(prev => ({ ...prev, scheduled_date: '' }));
+                        }}
+                        className="ml-auto text-[10px] text-muted-foreground hover:text-destructive px-1.5 py-0.5 rounded hover:bg-destructive/10 font-bold"
+                      >
+                        {locale === 'ar' ? 'مسح' : 'Clear'}
+                      </span>
+                    )}
+                  </button>
+
+                  {isDatePickerOpen && (
+                    <div className="mt-2 w-full max-w-md mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-lg animate-in fade-in-50 duration-150">
+                      {/* Calendar Day Picker */}
+                      <Calendar
+                        mode="single"
+                        selected={parsedDateTime.date}
+                        onSelect={(newDate) => {
+                          const updated = buildCairoDateTime(newDate, parsedDateTime.hour, parsedDateTime.minute, parsedDateTime.ampm);
+                          setTempScheduledDate(updated);
+                        }}
+                        className="rounded-t-xl w-full"
+                        classNames={{
+                          root: "w-full p-3 flex flex-col items-center",
+                          months: "w-full",
+                          month: "w-full flex flex-col gap-4",
+                        }}
+                        locale={locale === 'ar' ? arLocale : undefined}
+                      />
+                  
+                      {/* Time Picker Controls */}
+                      <div className="p-3 border-t bg-slate-50/50 dark:bg-slate-850 flex items-center justify-between gap-3 flex-wrap">
+                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">
+                          {locale === 'ar' ? 'الوقت (القاهرة)' : 'Cairo Time'}
+                        </span>
+                    
+                        <div className="flex items-center gap-1.5">
+                          {/* Hour */}
+                          <Select
+                            value={parsedDateTime.hour}
+                            onValueChange={(h) => {
+                              const updated = buildCairoDateTime(parsedDateTime.date, h || '12', parsedDateTime.minute, parsedDateTime.ampm);
+                              setTempScheduledDate(updated);
+                            }}
+                          >
+                            <SelectTrigger className="text-xs h-8 w-14 bg-background">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-48 z-[210]">
+                              {Array.from({ length: 12 }, (_, i) => String(i + 1)).map(h => (
+                                <SelectItem key={h} value={h}>{h.padStart(2, '0')}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+
+                          <span className="text-slate-400 font-bold">:</span>
+
+                          {/* Minute */}
+                          <Select
+                            value={parsedDateTime.minute}
+                            onValueChange={(m) => {
+                              const updated = buildCairoDateTime(parsedDateTime.date, parsedDateTime.hour, m || '00', parsedDateTime.ampm);
+                              setTempScheduledDate(updated);
+                            }}
+                          >
+                            <SelectTrigger className="text-xs h-8 w-14 bg-background">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-48 z-[210]">
+                              {Array.from({ length: 60 }, (_, i) => String(i)).map(m => (
+                                <SelectItem key={m} value={m.padStart(2, '0')}>{m.padStart(2, '0')}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+
+                          {/* AM/PM toggle buttons */}
+                          <div className="flex items-center border rounded-lg bg-background overflow-hidden p-0.5 h-8 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = buildCairoDateTime(parsedDateTime.date, parsedDateTime.hour, parsedDateTime.minute, 'AM');
+                                setTempScheduledDate(updated);
+                              }}
+                              className={cn(
+                                "text-[10px] font-bold h-full px-2.5 rounded-md transition-colors cursor-pointer",
+                                parsedDateTime.ampm === 'AM'
+                                  ? "bg-indigo-600 text-white"
+                                  : "text-slate-600 hover:bg-slate-100"
+                              )}
+                            >
+                              AM
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = buildCairoDateTime(parsedDateTime.date, parsedDateTime.hour, parsedDateTime.minute, 'PM');
+                                setTempScheduledDate(updated);
+                              }}
+                              className={cn(
+                                "text-[10px] font-bold h-full px-2.5 rounded-md transition-colors cursor-pointer",
+                                parsedDateTime.ampm === 'PM'
+                                  ? "bg-indigo-600 text-white"
+                                  : "text-slate-600 hover:bg-slate-100"
+                              )}
+                            >
+                              PM
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* OK / Cancel Action Footer */}
+                      <div className="p-2 border-t bg-slate-50/80 dark:bg-slate-900 rounded-b-xl flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setIsDatePickerOpen(false)}
+                          className="px-3 h-7 text-[10px] font-bold text-slate-600 hover:bg-slate-200 border rounded-md cursor-pointer transition-colors"
+                        >
+                          {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormData(prev => ({ ...prev, scheduled_date: tempScheduledDate || buildCairoDateTime(parsedDateTime.date || new Date(), parsedDateTime.hour, parsedDateTime.minute, parsedDateTime.ampm) }));
+                            setIsDatePickerOpen(false);
+                          }}
+                          className="px-3.5 h-7 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-md cursor-pointer transition-colors shadow-2xs"
+                        >
+                          {locale === 'ar' ? 'تأكيد التاريخ والوقت' : 'Confirm Date & Time'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              }
             />
 
             <DialogFooter className="pt-4 border-t gap-2 flex flex-row justify-end">
