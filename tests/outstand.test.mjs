@@ -18,6 +18,7 @@ import {
   configuredNetworkNames,
   resolveConfiguredNetwork,
   networkLabel,
+  mediaKindFromUrl,
 } from '../dist/services/outstandClient.js';
 import {
   buildMonthWindows,
@@ -469,4 +470,88 @@ test('resolveConfiguredNetwork sends TikTok through TikTok Business and rejects 
   assert.equal(resolveConfiguredNetwork('tiktok', ['tiktok', 'tiktok-business']), 'tiktok');
   assert.equal(networkLabel('x'), 'X (Twitter)');
   assert.equal(networkLabel('tiktok-business'), 'TikTok');
+});
+
+test('content type sets the Instagram/Facebook format once for every platform', () => {
+  const story = validateAndBuildOutstandPostPayload({
+    accounts: ['ig1', 'fb1'],
+    targetNetworks: ['instagram', 'facebook'],
+    contentType: 'story',
+    content: 'not shown on stories',
+    mediaUrls: ['https://cdn.example.com/s.jpg'],
+  });
+  assert.equal(story.instagram.publishAsStory, true);
+  assert.equal(story.facebook.publishAsStory, true);
+  assert.equal(story.containers[0].content, '');
+
+  const reel = validateAndBuildOutstandPostPayload({
+    accounts: ['ig1', 'fb1'],
+    targetNetworks: ['instagram', 'facebook'],
+    contentType: 'reel',
+    content: 'reel caption',
+    mediaUrls: ['https://cdn.example.com/r.mp4'],
+    networkOptions: { instagram: { shareToFeed: false, trialReel: { graduationStrategy: 'MANUAL' } } },
+  });
+  assert.equal(reel.facebook.publishAsReel, true);
+  assert.equal(reel.instagram.shareToFeed, false);
+  assert.deepEqual(reel.instagram.trialReel, { graduationStrategy: 'MANUAL' });
+
+  assert.throws(
+    () => validateAndBuildOutstandPostPayload({
+      accounts: ['fb1'], targetNetworks: ['facebook'], contentType: 'reel', mediaUrls: ['https://a.com/p.jpg'],
+    }),
+    /Facebook Reel needs exactly one video/
+  );
+});
+
+test('Reel-only Instagram options are dropped from photos so Outstand does not reject them', () => {
+  const photo = validateAndBuildOutstandPostPayload({
+    accounts: ['ig1'],
+    targetNetworks: ['instagram'],
+    contentType: 'photo',
+    mediaUrls: ['https://a.com/1.jpg', 'https://a.com/2.jpg'],
+    networkOptions: {
+      instagram: { shareToFeed: false, reelCoverUrl: 'https://a.com/c.jpg', isAiGenerated: true },
+      facebook: { videoCoverUrl: 'https://a.com/c.jpg' },
+    },
+  });
+  assert.deepEqual(photo.instagram, { isAiGenerated: true });
+  assert.equal(photo.facebook, undefined);
+  assert.equal(mediaKindFromUrl('https://x.supabase.co/o/clip.MOV?token=1'), 'video');
+  assert.equal(mediaKindFromUrl('https://cdn.example.com/file'), null);
+});
+
+test('TikTok Business posts get the required disclosures and public direct posting', () => {
+  const tt = validateAndBuildOutstandPostPayload({
+    accounts: ['tt1'],
+    targetNetworks: ['tiktok-business'],
+    content: 'Launch day',
+    mediaUrls: ['https://a.com/v.mp4'],
+    networkOptions: { tiktok: { disableDuet: true, isAigc: true } },
+  });
+  assert.deepEqual(tt.tiktok, {
+    postMode: 'DIRECT_POST',
+    privacyLevel: 'PUBLIC_TO_EVERYONE',
+    brandOrganicToggle: false,
+    brandContentToggle: false,
+    isAigc: true,
+    disableDuet: true,
+  });
+  assert.equal(tt.containers.length, 1);
+
+  const base = { accounts: ['tt1'], targetNetworks: ['tiktok-business'], mediaUrls: ['https://a.com/v.mp4'] };
+  assert.throws(() => validateAndBuildOutstandPostPayload({ ...base, firstComment: '#tag' }), /first comment/);
+  assert.throws(() => validateAndBuildOutstandPostPayload({ ...base, contentType: 'story' }), /Stories/);
+  assert.throws(
+    () => validateAndBuildOutstandPostPayload({ ...base, networkOptions: { tiktok: { privacyLevel: 'SELF_ONLY' } } }),
+    /always public/
+  );
+  assert.throws(
+    () => validateAndBuildOutstandPostPayload({ ...base, networkOptions: { tiktok: { postMode: 'MEDIA_UPLOAD' } } }),
+    /directly/
+  );
+  assert.throws(
+    () => validateAndBuildOutstandPostPayload({ ...base, mediaUrls: ['https://a.com/v.mp4', 'https://a.com/p.jpg'] }),
+    /not a mix/
+  );
 });

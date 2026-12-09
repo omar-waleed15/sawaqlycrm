@@ -769,6 +769,7 @@ export async function submitContentToOutstand(contentRow: any) {
     isDraft,
     processMedia: Boolean(contentRow.process_media),
     networkOptions: contentRow.network_options || {},
+    contentType: contentRow.content_type || undefined,
   });
 
   const resp: any = contentRow.outstand_post_id
