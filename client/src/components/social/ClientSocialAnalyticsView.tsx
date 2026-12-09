@@ -55,6 +55,7 @@ import {
   History,
   Sparkles,
 } from 'lucide-react';
+import { useConnectNetworkOptions } from '@/components/social/useConnectNetworkOptions';
 
 interface ClientSocialAnalyticsViewProps {
   clientId: string;
@@ -249,6 +250,7 @@ export default function ClientSocialAnalyticsView({
   // Connect Account Wizard
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectNetwork, setConnectNetwork] = useState('instagram');
+  const connectOptions = useConnectNetworkOptions();
   const [startingOAuth, setStartingOAuth] = useState(false);
 
   // Manual Import Backfill Modal
@@ -1742,16 +1744,9 @@ export default function ClientSocialAnalyticsView({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="instagram">Instagram (includes DM scopes)</SelectItem>
-                <SelectItem value="facebook">Facebook Page</SelectItem>
-                <SelectItem value="tiktok">TikTok</SelectItem>
-                <SelectItem value="tiktok-business">TikTok Business (with Comments)</SelectItem>
-                <SelectItem value="youtube">YouTube</SelectItem>
-                <SelectItem value="linkedin">LinkedIn</SelectItem>
-                <SelectItem value="x">X (Twitter)</SelectItem>
-                <SelectItem value="threads">Threads</SelectItem>
-                <SelectItem value="pinterest">Pinterest</SelectItem>
-                <SelectItem value="google_business">Google Business Profile</SelectItem>
+                {connectOptions.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                      ))}
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">

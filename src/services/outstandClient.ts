@@ -632,6 +632,53 @@ export function extractOutstandAuthUrl(resp: any): string | null {
   return typeof candidate === 'string' && candidate.startsWith('http') ? candidate : null;
 }
 
+const NETWORK_LABELS: Record<string, string> = {
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  tiktok: 'TikTok',
+  'tiktok-business': 'TikTok',
+  youtube: 'YouTube',
+  linkedin: 'LinkedIn',
+  x: 'X (Twitter)',
+  threads: 'Threads',
+  pinterest: 'Pinterest',
+  google_business: 'Google Business Profile',
+  bluesky: 'Bluesky',
+};
+
+/** Human name for an Outstand network key, for error messages. */
+export function networkLabel(network: string): string {
+  const key = String(network || '').toLowerCase();
+  return NETWORK_LABELS[key] || key || 'This network';
+}
+
+/**
+ * Networks that can stand in when the requested one is not configured in Outstand.
+ * TikTok Business (Outstand Managed Keys) connects personal and business TikTok accounts alike.
+ */
+const NETWORK_FALLBACKS: Record<string, string[]> = {
+  tiktok: ['tiktok-business'],
+};
+
+/** Network keys configured for the organization, from GET /v1/social-networks. */
+export function configuredNetworkNames(resp: any): string[] {
+  const list: any[] = Array.isArray(resp) ? resp : resp?.data || resp?.networks || [];
+  return [
+    ...new Set(list.map((n) => String(n?.network || '').toLowerCase()).filter(Boolean)),
+  ];
+}
+
+/** The configured network to use for a connection request, or null when none can serve it. */
+export function resolveConfiguredNetwork(requested: string, configured: string[]): string | null {
+  const want = String(requested || '').toLowerCase();
+  if (!want) return null;
+  if (configured.includes(want)) return want;
+  for (const alt of NETWORK_FALLBACKS[want] || []) {
+    if (configured.includes(alt)) return alt;
+  }
+  return null;
+}
+
 export const outstandClient = {
   getUsage: () => outstandFetch('GET', '/account/usage'),
 
