@@ -10,6 +10,11 @@ import {
   normalizeRemoteConversation,
   normalizeRemoteMessage,
   extractOutstandAuthUrl,
+  mapOutstandErrorForClient,
+  sanitizeOutstandId,
+  pickPreferredOutstandAccount,
+  groupRemoteAccountsByPage,
+  resolveAccountIdentity,
 } from '../dist/services/outstandClient.js';
 import {
   buildMonthWindows,
@@ -18,6 +23,7 @@ import {
   rankTopPosts,
   computeFormatPerformance,
   buildMonthlyProgressSeries,
+  mapPostAnalyticsToColumns,
 } from '../dist/services/socialAnalyticsHelpers.js';
 
 test('verifyOutstandSignature accepts valid HMAC-SHA256 hex digest and rejects tampering', () => {
@@ -256,4 +262,175 @@ test('buildMonthlyProgressSeries merges monthly rows with MoM deltas across plat
   assert.equal(series.combined[1].mom.views_pct, 200);
   assert.equal(series.byPlatform.facebook[1].mom.views_pct, 100);
   assert.equal(series.byAccount.ig_1[1].views, 1000);
+});
+
+test('mapOutstandErrorForClient never forwards Outstand 401/403 as a CRM auth failure', () => {
+  const unauth = mapOutstandErrorForClient(401, 'Invalid API key');
+  assert.equal(unauth.status, 502);
+  assert.match(unauth.error, /OUTSTAND_API_KEY/);
+  assert.match(unauth.error, /Invalid API key/);
+
+  const forbidden = mapOutstandErrorForClient(403, 'HUMAN_AGENT tag not enabled');
+  assert.equal(forbidden.status, 502);
+  assert.match(forbidden.error, /HUMAN_AGENT tag not enabled/);
+
+  assert.deepEqual(mapOutstandErrorForClient(422, 'Outside messaging window'), {
+    status: 422,
+    error: 'Outside messaging window',
+  });
+  assert.equal(mapOutstandErrorForClient(429, 'Slow down').status, 429);
+  assert.equal(mapOutstandErrorForClient(500, 'boom').status, 502);
+  assert.equal(mapOutstandErrorForClient(503, '').error, 'Outstand request failed (503)');
+});
+
+test('normalizeRemoteMessage maps a live Outstand inbound DM (Facebook shape)', () => {
+  const remote = {
+    id: '1gH5G',
+    conversationId: 'adWKb',
+    platformMessageId: 'm_abc',
+    direction: 'inbound',
+    source: 'contact',
+    content: 'hello',
+    mediaUrls: [],
+    status: 'received',
+    error: null,
+    platformSentAt: '2026-12-09T21:33:51.373Z',
+    createdAt: '2026-12-09T21:33:55.367Z',
+    attachments: [],
+    story: null,
+    reaction: null,
+  };
+  const row = normalizeRemoteMessage(remote, 'conv-uuid', 'adWKb');
+  assert.equal(row.outstand_message_id, '1gH5G');
+  assert.equal(row.conversation_uuid, 'conv-uuid');
+  assert.equal(row.direction, 'inbound');
+  assert.equal(row.status, 'received');
+  assert.equal(row.content, 'hello');
+  assert.equal(row.platform_message_id, 'm_abc');
+  assert.equal(row.created_at, '2026-12-09T21:33:51.373Z');
+  assert.deepEqual(row.attachments, []);
+});
+
+test('normalizeRemoteMessage turns a pending outbound send into CRM columns', () => {
+  const row = normalizeRemoteMessage(
+    {
+      id: 'out1',
+      direction: 'outbound',
+      source: 'api',
+      status: 'pending',
+      content: 'Thanks!',
+      mediaUrls: ['https://cdn.example.com/a.jpg'],
+      attachments: [],
+      createdAt: '2026-12-09T22:00:00.000Z',
+    },
+    'conv-uuid',
+    'adWKb'
+  );
+  assert.equal(row.direction, 'outbound');
+  assert.equal(row.status, 'pending');
+  assert.deepEqual(row.attachments, [{ type: 'media', url: 'https://cdn.example.com/a.jpg' }]);
+  assert.equal('mediaUrls' in row, false);
+});
+
+// Shapes below mirror live Outstand records: the same Facebook page connected twice.
+const lamsaOriginal = {
+  id: 'TB2Z1', network: 'facebook', network_unique_id: '181559149286452',
+  network_webhook_reference_id: null, isActive: 1, createdAt: '2026-12-01T15:21:14.083Z', nickname: 'Lamsa Furniture',
+};
+const lamsaReconnected = {
+  id: 'Bpbrn', network: 'facebook', network_unique_id: '181559149286452',
+  network_webhook_reference_id: '181559149286452', isActive: 1, createdAt: '2026-12-09T21:21:55.362Z', nickname: 'Lamsa Furniture',
+};
+const otherPage = {
+  id: 'FjKVZ', network: 'facebook', network_unique_id: '109837058131288',
+  network_webhook_reference_id: '109837058131288', isActive: 1, createdAt: '2026-12-09T21:21:55.362Z',
+};
+
+test('sanitizeOutstandId accepts opaque ids and rejects filter-injection characters', () => {
+  assert.equal(sanitizeOutstandId('Bpbrn'), 'Bpbrn');
+  assert.equal(sanitizeOutstandId(' 181559149286452 '), '181559149286452');
+  assert.equal(sanitizeOutstandId('a,b'), null);
+  assert.equal(sanitizeOutstandId('x}.or(id.eq.1'), null);
+  assert.equal(sanitizeOutstandId(''), null);
+  assert.equal(sanitizeOutstandId(undefined), null);
+});
+
+test('groupRemoteAccountsByPage puts both Outstand records of one page together', () => {
+  const groups = groupRemoteAccountsByPage([lamsaOriginal, otherPage, lamsaReconnected]);
+  assert.equal(groups.length, 2);
+  const lamsa = groups.find((g) => g.pageId === '181559149286452');
+  assert.deepEqual(lamsa.accounts.map((a) => a.id).sort(), ['Bpbrn', 'TB2Z1']);
+  assert.equal(lamsa.pageKey, 'facebook:181559149286452');
+  assert.equal(lamsa.preferred.id, 'Bpbrn', 'webhook-wired record is preferred');
+});
+
+test('pickPreferredOutstandAccount prefers active, then webhook-wired, then newest', () => {
+  const inactiveHooked = { ...lamsaReconnected, id: 'dead', isActive: 0 };
+  assert.equal(pickPreferredOutstandAccount([inactiveHooked, lamsaOriginal]).id, 'TB2Z1');
+  const newerNoHook = { ...lamsaOriginal, id: 'newer', createdAt: '2026-12-10T00:00:00.000Z' };
+  assert.equal(pickPreferredOutstandAccount([lamsaOriginal, newerNoHook]).id, 'newer');
+  assert.equal(pickPreferredOutstandAccount([]), null);
+});
+
+test('resolveAccountIdentity keeps the existing primary and turns the reconnect into an alias', () => {
+  const kept = resolveAccountIdentity('TB2Z1', [lamsaOriginal, lamsaReconnected]);
+  assert.deepEqual(kept, { primaryId: 'TB2Z1', aliases: ['Bpbrn'], promotedFrom: null });
+
+  // Old record deleted in Outstand: promote the remaining one and report what to re-key.
+  const promoted = resolveAccountIdentity('TB2Z1', [lamsaReconnected]);
+  assert.deepEqual(promoted, { primaryId: 'Bpbrn', aliases: [], promotedFrom: 'TB2Z1' });
+
+  // Brand-new page: preferred record becomes primary.
+  const fresh = resolveAccountIdentity(null, [lamsaOriginal, lamsaReconnected]);
+  assert.deepEqual(fresh, { primaryId: 'Bpbrn', aliases: ['TB2Z1'], promotedFrom: null });
+});
+
+test('mapPostAnalyticsToColumns stores unavailable Facebook reach/shares as null and uses reactions', () => {
+  // Live Lamsa Furniture photo post: Meta reports 0 unique viewers despite 255 views; shares unavailable.
+  const cols = mapPostAnalyticsToColumns({
+    social_account: { id: 'TB2Z1', network: 'facebook' },
+    metrics: {
+      likes: 3, reach: 0, shares: null, comments: 2, impressions: 255, engagement_rate: null,
+      platform_specific: { likes: 3, reactions_total: 5, unavailable_fields: ['shares'], insights: { post_media_view: 255 } },
+    },
+  });
+  assert.equal(cols.reach, null);
+  assert.equal(cols.shares_count, null);
+  assert.equal(cols.saves_count, null);
+  assert.equal(cols.like_count, 5);
+  assert.equal(cols.comments_count, 2);
+  assert.equal(cols.views_count, 255);
+  assert.equal(cols.impressions, 255);
+  assert.equal(cols.engagement_rate, null);
+});
+
+test('mapPostAnalyticsToColumns keeps real values and reel watch metrics', () => {
+  const reel = mapPostAnalyticsToColumns({
+    social_account: { id: 'TB2Z1', network: 'facebook' },
+    metrics: {
+      likes: 2, reach: 0, views: 931, shares: null, replays: 494, comments: 2, impressions: 1425,
+      total_plays: 1425, total_watch_time_ms: 5904989, average_watch_time_ms: 6363, followers_gained: 0,
+      platform_specific: { reactions_total: 5, unavailable_fields: ['shares'], video: { is_reel: true } },
+    },
+  });
+  assert.equal(reel.views_count, 931);
+  assert.equal(reel.total_plays, 1425);
+  assert.equal(reel.replays, 494);
+  assert.equal(reel.avg_watch_time_ms, 6363);
+  assert.equal(reel.followers_gained, 0);
+  assert.equal(reel.reach, null);
+
+  // Instagram: reach and saves are real numbers, likes stay likes.
+  const ig = mapPostAnalyticsToColumns({
+    social_account: { id: 'x', network: 'instagram' },
+    metrics: { likes: 40, reach: 1200, views: 3000, shares: 4, saves: 7, comments: 3, platform_specific: { reactions_total: 99 } },
+  });
+  assert.equal(ig.reach, 1200);
+  assert.equal(ig.like_count, 40);
+  assert.equal(ig.shares_count, 4);
+  assert.equal(ig.saves_count, 7);
+
+  // A genuine zero reach on a post with no views stays 0.
+  const quiet = mapPostAnalyticsToColumns({ social_account: { network: 'instagram' }, metrics: { reach: 0, views: 0, likes: 0 } });
+  assert.equal(quiet.reach, 0);
 });

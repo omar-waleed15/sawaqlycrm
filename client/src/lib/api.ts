@@ -996,7 +996,13 @@ export const socialApi = {
   getPendingOAuth: (sessionToken: string) =>
     request<any>(`/social/oauth/pending/${encodeURIComponent(sessionToken)}`),
   finalizePendingOAuth: (sessionToken: string, data: { accountIds: string[]; clientId?: string; network?: string }) =>
-    request<{ finalized: any; importedJobs: any[] }>(
+    request<{
+      finalized: any;
+      importedJobs: any[];
+      autoAssigned?: boolean;
+      connectedCount?: number;
+      unassignedAccountIds?: string[];
+    }>(
       `/social/oauth/finalize/${encodeURIComponent(sessionToken)}`,
       {
         method: 'POST',
@@ -1067,7 +1073,8 @@ export const socialApi = {
     network?: string;
     status?: string;
     unreadOnly?: boolean;
-    sync?: boolean;
+    /** true: full pull from Outstand; 'recent': cheap shared pull used for live polling. */
+    sync?: boolean | 'recent';
   }) => {
     const sp = new URLSearchParams();
     if (params?.clientId) sp.set('clientId', params.clientId);
@@ -1075,9 +1082,9 @@ export const socialApi = {
     if (params?.network) sp.set('network', params.network);
     if (params?.status) sp.set('status', params.status);
     if (params?.unreadOnly) sp.set('unreadOnly', 'true');
-    if (params?.sync) sp.set('sync', 'true');
+    if (params?.sync) sp.set('sync', params.sync === 'recent' ? 'recent' : 'true');
     const qs = sp.toString() ? `?${sp.toString()}` : '';
-    return request<{ conversations: import('@/types').SocialConversation[] }>(
+    return request<{ conversations: import('@/types').SocialConversation[]; syncError?: string | null }>(
       `/social/inbox/conversations${qs}`
     );
   },
@@ -1085,6 +1092,7 @@ export const socialApi = {
     request<{
       conversation: import('@/types').SocialConversation;
       messages: import('@/types').SocialMessage[];
+      syncError?: string | null;
     }>(`/social/inbox/conversations/${encodeURIComponent(id)}/messages?sync=${sync}`),
   replyConversation: (
     id: string,
@@ -1095,7 +1103,7 @@ export const socialApi = {
       instagram?: Record<string, any>;
     }
   ) =>
-    request<{ message: import('@/types').SocialMessage }>(
+    request<{ message: import('@/types').SocialMessage; warning?: string }>(
       `/social/inbox/conversations/${encodeURIComponent(id)}/reply`,
       { method: 'POST', body: JSON.stringify(data) }
     ),

@@ -170,9 +170,11 @@ CREATE TABLE IF NOT EXISTS public.social_messages (
 );
 ALTER TABLE public.social_messages DISABLE ROW LEVEL SECURITY;
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_sm_outstand_msg_id
-  ON public.social_messages (outstand_message_id)
-  WHERE outstand_message_id IS NOT NULL;
+-- Full (non-partial) unique constraint: required by ON CONFLICT (outstand_message_id) upserts.
+ALTER TABLE public.social_messages
+  DROP CONSTRAINT IF EXISTS social_messages_outstand_message_id_key;
+ALTER TABLE public.social_messages
+  ADD CONSTRAINT social_messages_outstand_message_id_key UNIQUE (outstand_message_id);
 
 CREATE INDEX IF NOT EXISTS idx_sm_conv_created
   ON public.social_messages (conversation_uuid, created_at ASC);

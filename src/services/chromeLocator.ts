@@ -14,6 +14,10 @@ export function getChromeExecutablePath(): string | undefined {
     // Windows Edge
     'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    // macOS Chrome / Edge / Chromium
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
     // Linux Chromium / Chrome
     '/usr/bin/google-chrome',
     '/usr/bin/chromium-browser',

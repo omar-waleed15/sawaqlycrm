@@ -7,6 +7,8 @@ import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
 import {
   outstandClient,
   OutstandApiError,
+  mapOutstandErrorForClient,
+  sanitizeOutstandId,
   INSTAGRAM_ALL_SCOPES,
   classifyPostType,
   computeReplyWindowStatus,
@@ -23,8 +25,10 @@ import {
   cacheExpiringAttachmentToStorage,
   syncMessagesForConversation,
   syncRemoteConversationsAndMessages,
+  syncRecentConversations,
   syncAccountMonthlyHistory,
   buildPeriodSnapshotFromMetricsAndPosts,
+  outstandIdsForAccount,
 } from '../services/socialSyncService';
 import {
   buildMonthWindows,
@@ -54,8 +58,10 @@ const contentSchedulerAccess = requireAnyFeature(['content', 'closed_clients.con
 
 function handleRouteError(res: Response, err: unknown, fallback: string): void {
   if (err instanceof OutstandApiError) {
-    res.status(err.status >= 400 && err.status < 600 ? err.status : 502).json({
-      error: err.message,
+    const mapped = mapOutstandErrorForClient(err.status, err.message);
+    res.status(mapped.status).json({
+      error: mapped.error,
+      outstandStatus: err.status,
       details: err.details,
     });
     return;
@@ -64,15 +70,33 @@ function handleRouteError(res: Response, err: unknown, fallback: string): void {
   res.status(500).json({ error: msg || fallback });
 }
 
+/** Find a CRM account row by its UUID, its primary Outstand ID, or one of its alias Outstand IDs. */
 async function resolveAccountByIdOrOutstandId(id: string) {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-  const query = supabaseAdmin
+  if (isUuid) {
+    const { data } = await supabaseAdmin
+      .from('client_social_accounts')
+      .select('*, client:clients(id, name, company)')
+      .eq('id', id)
+      .maybeSingle();
+    return data;
+  }
+  const safeId = sanitizeOutstandId(id);
+  if (!safeId) return null;
+  const { data } = await supabaseAdmin
     .from('client_social_accounts')
     .select('*, client:clients(id, name, company)')
-    .eq(isUuid ? 'id' : 'outstand_account_id', id)
-    .maybeSingle();
-  const { data } = await query;
-  return data;
+    .or(`outstand_account_id.eq.${safeId},outstand_account_aliases.cs.{${safeId}}`)
+    .order('client_id', { ascending: true, nullsFirst: false })
+    .limit(1);
+  return data?.[0] || null;
+}
+
+/** All Outstand IDs (primary + aliases) behind an account filter value, for `.in()` lookups. */
+async function expandAccountFilterIds(accountId: string): Promise<string[]> {
+  const acc = await resolveAccountByIdOrOutstandId(accountId);
+  const ids = acc ? outstandIdsForAccount(acc) : [];
+  return ids.length > 0 ? ids : [accountId];
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -230,28 +254,29 @@ router.patch('/accounts/:id/assign', authMiddleware, socialAccountManageAccess, 
       return;
     }
 
-    // Backfill client_id on any previously ingested posts/conversations/comments for this outstand_account_id
-    if (updated.outstand_account_id) {
+    // Backfill client_id on any previously ingested posts/conversations/comments for every Outstand ID of this page
+    const pageOutstandIds = outstandIdsForAccount(updated);
+    if (pageOutstandIds.length > 0) {
       await Promise.all([
         supabaseAdmin
           .from('client_social_posts')
           .update({ client_id })
-          .eq('account_id', updated.outstand_account_id)
+          .in('account_id', pageOutstandIds)
           .is('client_id', null),
         supabaseAdmin
           .from('social_conversations')
-          .update({ client_id })
-          .eq('outstand_account_id', updated.outstand_account_id)
+          .update({ client_id, social_account_uuid: updated.id })
+          .in('outstand_account_id', pageOutstandIds)
           .is('client_id', null),
         supabaseAdmin
           .from('social_comments')
-          .update({ client_id })
-          .eq('outstand_account_id', updated.outstand_account_id)
+          .update({ client_id, social_account_uuid: updated.id })
+          .in('outstand_account_id', pageOutstandIds)
           .is('client_id', null),
         supabaseAdmin
           .from('client_social_monthly_metrics')
           .update({ client_id })
-          .eq('account_id', updated.outstand_account_id)
+          .in('account_id', pageOutstandIds)
           .is('client_id', null),
       ].map((p) => Promise.resolve(p).catch(() => null)));
     }
@@ -294,9 +319,10 @@ router.post('/oauth/start', authMiddleware, socialAccountManageAccess, async (re
       redirectUri ||
       `${publicBase}/dashboard/social/callback?network=${encodeURIComponent(network)}&clientId=${encodeURIComponent(clientId)}`;
 
+    // No tenant_id: the OAuth screen can return every page the user manages, so tagging them all
+    // with this client in Outstand is wrong. The CRM assigns clients itself after finalize.
     const authResp: any = await outstandClient.getAuthUrl(network, {
       redirect_uri: callbackUrl,
-      tenant_id: clientId,
       force_account_selection: true,
       ...(network === 'instagram' && includeMessagingScopes
         ? { scopes: INSTAGRAM_ALL_SCOPES }
@@ -336,51 +362,68 @@ router.post('/oauth/finalize/:sessionToken', authMiddleware, socialAccountManage
     );
     await syncOutstandAccountsToDb();
 
-    const importedJobs: any[] = [];
-    if (clientId) {
-      const createdList: any[] =
-        finalized?.connectedAccounts ||
-        finalized?.data?.connectedAccounts ||
-        finalized?.accounts ||
-        finalized?.data?.accounts ||
-        [];
-      const createdIds: string[] = createdList.map((a: any) => String(a.id)).filter(Boolean);
+    const createdList: any[] =
+      finalized?.connectedAccounts ||
+      finalized?.data?.connectedAccounts ||
+      finalized?.accounts ||
+      finalized?.data?.accounts ||
+      [];
+    const createdIds: string[] = createdList.map((a: any) => String(a.id)).filter(Boolean);
+    const matchIds = (createdIds.length > 0 ? createdIds : accountIds.map(String))
+      .map((id: string) => sanitizeOutstandId(id))
+      .filter((id: string | null): id is string => Boolean(id));
 
-      const matchIds = createdIds.length > 0 ? createdIds : accountIds;
-      const { data: matchingAccounts } = await supabaseAdmin
-        .from('client_social_accounts')
-        .select('*')
-        .in('outstand_account_id', matchIds);
-
-      for (const acc of matchingAccounts || []) {
-        await supabaseAdmin
+    // Match by primary or alias Outstand ID: a reconnected page keeps its existing CRM row.
+    const { data: matchingAccounts } = matchIds.length > 0
+      ? await supabaseAdmin
           .from('client_social_accounts')
-          .update({
-            client_id: clientId,
-            tenant_id: clientId,
-            has_messaging_scope:
-              network === 'instagram' || network === 'facebook' ? true : acc.has_messaging_scope,
-            token_status: 'active',
-            token_error: null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', acc.id);
+          .select('*')
+          .or(`outstand_account_id.in.(${matchIds.join(',')}),outstand_account_aliases.ov.{${matchIds.join(',')}}`)
+      : { data: [] as any[] };
 
-        if (!acc.last_import_at) {
-          try {
-            const job = await enqueueAccountImport(acc, {
-              limit: 50,
-              triggeredBy: req.user!.id,
-            });
-            importedJobs.push(job);
-          } catch {
-            // Best effort initial import
-          }
+    const pages = matchingAccounts || [];
+    for (const acc of pages) {
+      await supabaseAdmin
+        .from('client_social_accounts')
+        .update({
+          has_messaging_scope:
+            network === 'instagram' || network === 'facebook' ? true : acc.has_messaging_scope,
+          token_status: 'active',
+          token_error: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', acc.id);
+    }
+
+    // Only auto-assign when exactly one page was connected. Selecting several pages from one
+    // client's screen must not hand all of them to that client; they stay unassigned instead.
+    const importedJobs: any[] = [];
+    const autoAssigned = Boolean(clientId) && accountIds.length === 1 && pages.length === 1;
+    if (autoAssigned) {
+      const acc = pages[0];
+      await supabaseAdmin
+        .from('client_social_accounts')
+        .update({ client_id: clientId, tenant_id: clientId, updated_at: new Date().toISOString() })
+        .eq('id', acc.id);
+
+      if (!acc.last_import_at) {
+        try {
+          importedJobs.push(
+            await enqueueAccountImport({ ...acc, client_id: clientId }, { limit: 50, triggeredBy: req.user!.id })
+          );
+        } catch {
+          // Best effort initial import
         }
       }
     }
 
-    res.json({ finalized, importedJobs });
+    res.json({
+      finalized,
+      importedJobs,
+      autoAssigned,
+      connectedCount: pages.length,
+      unassignedAccountIds: autoAssigned ? [] : pages.filter((a: any) => !a.client_id).map((a: any) => a.id),
+    });
   } catch (err) {
     handleRouteError(res, err, 'Failed to finalize OAuth connection');
   }
@@ -910,7 +953,7 @@ router.get('/clients/:clientId/overview', authMiddleware, socialClientAnalyticsA
       .select('outstand_conversation_id')
       .eq('client_id', clientId);
     if (outstandIds.length > 0 && targetAccounts.length < allAccounts.length) {
-      convQuery = convQuery.in('outstand_account_id', outstandIds);
+      convQuery = convQuery.in('outstand_account_id', targetAccounts.flatMap((a: any) => outstandIdsForAccount(a)));
     }
     const { data: convList } = await convQuery;
     const convIds = (convList || []).map((c: any) => c.outstand_conversation_id).filter(Boolean);
@@ -1289,15 +1332,35 @@ router.get('/inbox/unread-count', authMiddleware, socialInboxReadAccess, async (
 router.get('/inbox/conversations', authMiddleware, socialDmAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { clientId, accountId, network, status, unreadOnly, sync } = req.query;
   try {
-    if (sync === 'true') {
+    const accountFilterIds = accountId ? await expandAccountFilterIds(String(accountId)) : null;
+    let syncError: string | null = null;
+    if (sync === 'recent') {
+      // Inbox polling: one shared, throttled pull of recently active conversations.
       try {
-        await syncRemoteConversationsAndMessages({
-          ...(accountId ? { accountId: String(accountId) } : {}),
-          ...(network ? { network: String(network).toLowerCase() } : {}),
-          includeMessages: true,
-        });
+        const result = await syncRecentConversations();
+        if (result.errors.length > 0) {
+          syncError = result.errors[0] + (result.errors.length > 1 ? ` (+${result.errors.length - 1} more)` : '');
+        }
       } catch (syncErr) {
-        console.warn('Conversation sync warning:', (syncErr as Error).message);
+        syncError = (syncErr as Error).message;
+      }
+    } else if (sync === 'true') {
+      try {
+        const errors: string[] = [];
+        for (const syncAccountId of accountFilterIds || [undefined]) {
+          const syncResult = await syncRemoteConversationsAndMessages({
+            ...(syncAccountId ? { accountId: syncAccountId } : {}),
+            ...(network ? { network: String(network).toLowerCase() } : {}),
+            includeMessages: true,
+          });
+          errors.push(...syncResult.errors);
+        }
+        if (errors.length > 0) {
+          syncError = errors[0] + (errors.length > 1 ? ` (+${errors.length - 1} more)` : '');
+        }
+      } catch (syncErr) {
+        syncError = (syncErr as Error).message;
+        console.warn('Conversation sync warning:', syncError);
       }
     }
 
@@ -1307,7 +1370,7 @@ router.get('/inbox/conversations', authMiddleware, socialDmAccess, async (req: A
       .order('last_message_at', { ascending: false, nullsFirst: false });
 
     if (clientId) query = query.eq('client_id', String(clientId));
-    if (accountId) query = query.eq('outstand_account_id', String(accountId));
+    if (accountFilterIds) query = query.in('outstand_account_id', accountFilterIds);
     if (network) query = query.eq('network', String(network).toLowerCase());
     if (status && status !== 'all') {
       if (status === 'open') query = query.in('status', ['open', 'active']);
@@ -1325,7 +1388,7 @@ router.get('/inbox/conversations', authMiddleware, socialDmAccess, async (req: A
       ...c,
       replyWindow: computeReplyWindowStatus(c.network, c.last_inbound_at),
     }));
-    res.json({ conversations: enriched });
+    res.json({ conversations: enriched, syncError });
   } catch (err) {
     handleRouteError(res, err, 'Failed to load conversations');
   }
@@ -1347,11 +1410,13 @@ router.get('/inbox/conversations/:id/messages', authMiddleware, socialDmAccess, 
       return;
     }
 
+    let syncError: string | null = null;
     if (sync) {
       try {
-        await syncMessagesForConversation(conv.id, conv.outstand_conversation_id, 50);
+        await syncMessagesForConversation(conv.id, conv.outstand_conversation_id);
       } catch (syncErr) {
-        console.warn('Message sync warning:', (syncErr as Error).message);
+        syncError = (syncErr as Error).message;
+        console.warn('Message sync warning:', syncError);
       }
     }
 
@@ -1372,6 +1437,7 @@ router.get('/inbox/conversations/:id/messages', authMiddleware, socialDmAccess, 
         replyWindow: computeReplyWindowStatus(conv.network, conv.last_inbound_at),
       },
       messages: messages || [],
+      syncError,
     });
   } catch (err) {
     handleRouteError(res, err, 'Failed to fetch conversation messages');
@@ -1416,27 +1482,31 @@ router.post('/inbox/conversations/:id/reply', authMiddleware, socialDmAccess, as
       ...(instagram ? { instagram } : {}),
     });
 
-    const msgObj = sendResp?.message || sendResp?.data || sendResp;
-    const { data: savedMsg } = await supabaseAdmin
-      .from('social_messages')
-      .upsert(
+    const msgObj = sendResp?.message || sendResp?.data?.message || sendResp?.data || sendResp || {};
+    // Always store and return the CRM's own column shape, never Outstand's raw camelCase object.
+    const msgRow = {
+      ...normalizeRemoteMessage(
         {
-          conversation_uuid: conv.id,
-          outstand_conversation_id: conv.outstand_conversation_id,
-          outstand_message_id: msgObj?.id ? String(msgObj.id) : null,
+          ...msgObj,
           direction: 'outbound',
           source: 'api',
           status: msgObj?.status || 'pending',
-          content: content || null,
-          attachments: (media_urls || []).map((url: string) => ({ type: 'file', url })),
-          quick_replies: instagram?.quick_replies || null,
-          buttons: instagram?.buttons || null,
-          scheduled_at: scheduled_at || null,
-          sent_by_user_id: req.user!.id,
-          created_at: msgObj?.createdAt || new Date().toISOString(),
+          content: content || msgObj?.content || null,
+          mediaUrls: msgObj?.mediaUrls || media_urls || [],
+          createdAt: msgObj?.createdAt || new Date().toISOString(),
         },
-        { onConflict: 'outstand_message_id' }
-      )
+        conv.id,
+        conv.outstand_conversation_id
+      ),
+      quick_replies: instagram?.quick_replies || null,
+      buttons: instagram?.buttons || null,
+      scheduled_at: scheduled_at || null,
+      sent_by_user_id: req.user!.id,
+    };
+
+    const { data: savedMsg, error: saveErr } = await supabaseAdmin
+      .from('social_messages')
+      .upsert(msgRow, { onConflict: 'outstand_message_id' })
       .select('*')
       .single();
 
@@ -1461,7 +1531,13 @@ router.post('/inbox/conversations/:id/reply', authMiddleware, socialDmAccess, as
       }),
     ]);
 
-    res.status(202).json({ message: savedMsg || msgObj });
+    if (saveErr) {
+      console.warn('DM reply sent but not saved locally:', saveErr.message);
+    }
+    res.status(202).json({
+      message: savedMsg || { id: `pending-${Date.now()}`, ...msgRow },
+      ...(saveErr ? { warning: `Reply was sent but could not be saved in the CRM: ${saveErr.message}` } : {}),
+    });
   } catch (err) {
     handleRouteError(res, err, 'Failed to send DM reply');
   }
@@ -1584,7 +1660,7 @@ router.get('/inbox/comments', authMiddleware, socialCommentAccess, async (req: A
       .order('commented_at', { ascending: false });
 
     if (clientId) query = query.eq('client_id', String(clientId));
-    if (accountId) query = query.eq('outstand_account_id', String(accountId));
+    if (accountId) query = query.in('outstand_account_id', await expandAccountFilterIds(String(accountId)));
     if (network) query = query.eq('network', String(network).toLowerCase());
     if (status && status !== 'all') query = query.eq('status', String(status));
     if (isLive === 'true') query = query.eq('is_live', true);
@@ -2137,6 +2213,8 @@ async function processOutstandWebhookEvent(eventType: string, data: any) {
           const acc = await resolveAccountByIdOrOutstandId(jobRow.social_account_uuid);
           if (acc) {
             await syncAccountMetricsAndPosts(acc).catch(() => {});
+            // Rebuild past months now that the imported posts are stored.
+            await syncAccountMonthlyHistory(acc, 6, true).catch(() => {});
           }
         }
       }
@@ -2245,11 +2323,14 @@ async function processOutstandWebhookEvent(eventType: string, data: any) {
           (eventType === 'conversation.started' && !msgData.id && !data?.messageId ? 0 : 1);
       }
 
-      const { data: upsertedConv } = await supabaseAdmin
+      const { data: upsertedConv, error: convUpsertErr } = await supabaseAdmin
         .from('social_conversations')
         .upsert(convPayload, { onConflict: 'outstand_conversation_id' })
         .select('*')
         .single();
+      if (convUpsertErr) {
+        throw new Error(`Failed to save conversation ${outstandConvId}: ${convUpsertErr.message}`);
+      }
 
       const outstandMsgId = msgData.id
         ? String(msgData.id)
@@ -2305,12 +2386,13 @@ async function processOutstandWebhookEvent(eventType: string, data: any) {
           cached_media_urls: cachedUrls,
         };
 
-        if (outstandMsgId) {
-          await supabaseAdmin
-            .from('social_messages')
-            .upsert(msgRow, { onConflict: 'outstand_message_id' });
-        } else {
-          await supabaseAdmin.from('social_messages').insert(msgRow);
+        const { error: msgWriteErr } = outstandMsgId
+          ? await supabaseAdmin
+              .from('social_messages')
+              .upsert(msgRow, { onConflict: 'outstand_message_id' })
+          : await supabaseAdmin.from('social_messages').insert(msgRow);
+        if (msgWriteErr) {
+          throw new Error(`Failed to save DM message: ${msgWriteErr.message}`);
         }
       }
 

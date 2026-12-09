@@ -95,6 +95,8 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   const [replyMediaUrl, setReplyMediaUrl] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
+  const [convError, setConvError] = useState<string | null>(null);
+  const [threadError, setThreadError] = useState<string | null>(null);
   const [quickRepliesText, setQuickRepliesText] = useState('');
   const [showQuickRepliesInput, setShowQuickRepliesInput] = useState(false);
 
@@ -132,8 +134,10 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
         sync,
       });
       setConversations(res.conversations || []);
+      setConvError(res.syncError ? `Live sync from Outstand failed: ${res.syncError}` : null);
     } catch (err) {
       console.error('Failed to load conversations', err);
+      setConvError(err instanceof Error ? err.message : 'Failed to load conversations');
     } finally {
       setLoadingConvs(false);
       setSyncingRemote(false);
@@ -171,6 +175,68 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
 
   const hasAutoSyncedDmsRef = useRef(false);
 
+  // Live refresh: webhooks only reach a public server, so poll while the DMs tab is on screen.
+  const selectedConvRef = useRef<SocialConversation | null>(null);
+  const messagesRef = useRef<SocialMessage[]>([]);
+  const pollingRef = useRef(false);
+  useEffect(() => {
+    selectedConvRef.current = selectedConv;
+  }, [selectedConv]);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  const pollInbox = useCallback(async () => {
+    if (pollingRef.current || document.visibilityState !== 'visible') return;
+    pollingRef.current = true;
+    try {
+      const res = await socialApi.listConversations({
+        clientId: effectiveClientId,
+        network: filterNetwork !== 'all' ? filterNetwork : undefined,
+        unreadOnly,
+        sync: 'recent',
+      });
+      const list = res.conversations || [];
+      setConversations(list);
+      setConvError(res.syncError ? `Live sync from Outstand failed: ${res.syncError}` : null);
+
+      const open = selectedConvRef.current;
+      if (!open) return;
+      const fresh = list.find((c) => c.id === open.id);
+      const changed =
+        fresh &&
+        (fresh.last_message_at !== open.last_message_at ||
+          fresh.last_message_preview !== open.last_message_preview);
+      const awaitingDelivery = messagesRef.current.some(
+        (m) => m.direction === 'outbound' && m.status === 'pending'
+      );
+      if (!changed && !awaitingDelivery) return;
+
+      // The server already stored the new messages; read them from the database only.
+      const thread = await socialApi.listConversationMessages(open.id, false);
+      if (selectedConvRef.current?.id !== open.id) return;
+      setSelectedConv(thread.conversation);
+      setMessages(thread.messages || []);
+    } catch {
+      // Keep what is on screen; the next tick retries.
+    } finally {
+      pollingRef.current = false;
+    }
+  }, [effectiveClientId, filterNetwork, unreadOnly]);
+
+  useEffect(() => {
+    if (subTab !== 'dms') return;
+    const timer = setInterval(() => void pollInbox(), 10_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void pollInbox();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [subTab, pollInbox]);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       if (subTab === 'dms') {
@@ -189,11 +255,13 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   const selectConversation = async (conv: SocialConversation) => {
     setSelectedConv(conv);
     setReplyError(null);
+    setThreadError(null);
     setLoadingMsgs(true);
     try {
       const res = await socialApi.listConversationMessages(conv.id, true);
       setSelectedConv(res.conversation);
       setMessages(res.messages || []);
+      if (res.syncError) setThreadError(`Could not refresh messages from Outstand: ${res.syncError}`);
       if (conv.unread_count > 0) {
         await socialApi.markConversationRead(conv.id).catch(() => {});
         setConversations((prev) =>
@@ -202,6 +270,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       }
     } catch (err) {
       console.error('Failed to load thread', err);
+      setThreadError(err instanceof Error ? err.message : 'Failed to load messages');
     } finally {
       setLoadingMsgs(false);
     }
@@ -234,6 +303,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       });
 
       setMessages((prev) => [...prev, res.message]);
+      if (res.warning) setReplyError(res.warning);
       setReplyText('');
       setReplyMediaUrl('');
       setQuickRepliesText('');
@@ -473,6 +543,12 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
               </span>
               {(loadingConvs || syncingRemote) && <Loader2 className="size-3.5 animate-spin text-[#1D61E7]" />}
             </div>
+              {convError && (
+                <div className="m-3 text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 flex items-start gap-1.5">
+                  <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
+                  <span>{convError}</span>
+                </div>
+              )}
             <div className="flex-1 overflow-y-auto divide-y divide-border">
               {filteredConversations.length === 0 && !loadingConvs ? (
                 <div className="empty-state py-10 px-5 space-y-3">
@@ -624,6 +700,12 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
 
                 {/* Messages Timeline */}
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-muted/20">
+                  {threadError && (
+                    <div className="text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 flex items-start gap-1.5">
+                      <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
+                      <span>{threadError}</span>
+                    </div>
+                  )}
                   {loadingMsgs ? (
                     <div className="flex justify-center py-8">
                       <Loader2 className="size-6 animate-spin text-[#1D61E7]" />

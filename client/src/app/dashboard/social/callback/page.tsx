@@ -79,12 +79,16 @@ function OAuthCallbackInner() {
     if (!sessionToken || selectedIds.length === 0) return;
     setFinalizing(true);
     try {
-      await socialApi.finalizePendingOAuth(sessionToken, {
+      const res = await socialApi.finalizePendingOAuth(sessionToken, {
         accountIds: selectedIds,
         clientId: clientId || undefined,
         network: network || undefined,
       });
-      setDoneMessage(`Connected ${selectedIds.length} page(s) and queued 30-day post backfill.`);
+      setDoneMessage(
+        res.autoAssigned
+          ? 'Connected the page to this client and queued a 30-day post backfill.'
+          : `Connected ${selectedIds.length} page(s). Pages are only auto-assigned when you connect one at a time, so assign these to their clients in Social → Accounts.`
+      );
     } catch (err: unknown) {
       setErrorMessage(getErrMsg(err, 'Failed finalizing selected pages'));
     } finally {
