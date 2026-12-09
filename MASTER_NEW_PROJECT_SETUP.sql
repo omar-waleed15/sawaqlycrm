@@ -2161,3 +2161,20 @@ ALTER TABLE public.contracts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.expenses ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.salaries ENABLE ROW LEVEL SECURITY;
+
+-- Unique keys the server upserts on (see migrations/add_missing_upsert_unique_constraints.sql)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'client_onboarding_client_id_key') THEN
+    ALTER TABLE public.client_onboarding
+      ADD CONSTRAINT client_onboarding_client_id_key UNIQUE (client_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'client_reports_client_id_report_month_key') THEN
+    ALTER TABLE public.client_reports
+      ADD CONSTRAINT client_reports_client_id_report_month_key UNIQUE (client_id, report_month);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'role_descriptions_role_key_key') THEN
+    ALTER TABLE public.role_descriptions
+      ADD CONSTRAINT role_descriptions_role_key_key UNIQUE (role_key);
+  END IF;
+END $$;
