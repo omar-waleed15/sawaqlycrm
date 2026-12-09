@@ -429,6 +429,18 @@ export interface BuildPostInput {
   isDraft?: boolean;
   processMedia?: boolean;
   networkOptions?: Record<string, any>;
+  /** CRM content type: post, photo, reel or story. Sets the Instagram/Facebook format. */
+  contentType?: string;
+}
+
+const VIDEO_URL = /\.(mp4|mov|webm|m4v)(\?|#|$)/i;
+const IMAGE_URL = /\.(jpe?g|png|webp|gif|heic)(\?|#|$)/i;
+
+/** 'video' or 'image' from a media URL's file extension, or null when it can't be told. */
+export function mediaKindFromUrl(url: string): 'video' | 'image' | null {
+  if (VIDEO_URL.test(url)) return 'video';
+  if (IMAGE_URL.test(url)) return 'image';
+  return null;
 }
 
 /** Validate and normalize an Outstand createPost payload from CRM Content Hub input. */
@@ -438,10 +450,20 @@ export function validateAndBuildOutstandPostPayload(input: BuildPostInput): Crea
   }
 
   const opts = input.networkOptions || {};
-  const ig = opts.instagram ? { ...opts.instagram } : undefined;
-  const fb = opts.facebook ? { ...opts.facebook } : undefined;
-  const tt = opts.tiktok ? { ...opts.tiktok } : undefined;
-  const isStory = Boolean(ig?.publishAsStory || fb?.publishAsStory);
+  const targets = new Set((input.targetNetworks || []).map((n) => String(n).toLowerCase()));
+  const ig: Record<string, any> = { ...(opts.instagram || {}) };
+  const fb: Record<string, any> = { ...(opts.facebook || {}) };
+  let tt: Record<string, any> | undefined = opts.tiktok ? { ...opts.tiktok } : undefined;
+
+  // The CRM content type picks the format once for every platform; explicit flags still apply.
+  const contentType = String(input.contentType || '').toLowerCase();
+  if (contentType === 'story') {
+    if (targets.has('instagram')) ig.publishAsStory = true;
+    if (targets.has('facebook')) fb.publishAsStory = true;
+  } else if (contentType === 'reel' && targets.has('facebook') && !fb.publishAsStory) {
+    fb.publishAsReel = true;
+  }
+  const isStory = Boolean(ig.publishAsStory || fb.publishAsStory);
 
   const mediaItems = (input.mediaUrls || [])
     .filter((u) => typeof u === 'string' && u.trim().length > 0)
@@ -449,6 +471,11 @@ export function validateAndBuildOutstandPostPayload(input: BuildPostInput): Crea
       url: url.trim(),
       altText: !isStory ? input.mediaAltTexts?.[url] || undefined : undefined,
     }));
+
+  const kinds = mediaItems.map((m) => mediaKindFromUrl(m.url));
+  const kindsKnown = kinds.every((k) => k !== null);
+  const videoCount = kinds.filter((k) => k === 'video').length;
+  const isSingleVideo = mediaItems.length === 1 && kinds[0] === 'video';
 
   if (isStory) {
     if (mediaItems.length !== 1) {
@@ -462,7 +489,17 @@ export function validateAndBuildOutstandPostPayload(input: BuildPostInput): Crea
     }
   }
 
-  if (fb?.callToAction) {
+  // Instagram Reel-only options make Outstand reject photos, carousels and Stories.
+  if (ig.shareToFeed === true) delete ig.shareToFeed; // Instagram's default; sending it can only fail.
+  if (kindsKnown && (isStory || !isSingleVideo)) {
+    for (const key of ['shareToFeed', 'reelCoverUrl', 'reelThumbOffset', 'trialReel']) delete ig[key];
+  }
+  if (kindsKnown && !isSingleVideo) delete fb.videoCoverUrl;
+  if (fb.publishAsReel && !fb.publishAsStory && kindsKnown && !isSingleVideo) {
+    throw new OutstandApiError('A Facebook Reel needs exactly one video', 400);
+  }
+
+  if (fb.callToAction) {
     const ctaLink = fb.callToAction?.value?.link;
     if (!fb.link || ctaLink !== fb.link) {
       throw new OutstandApiError(
@@ -478,16 +515,56 @@ export function validateAndBuildOutstandPostPayload(input: BuildPostInput): Crea
     }
   }
 
+  const hasTikTokTarget = [...targets].some((n) => n.startsWith('tiktok'));
+  if (hasTikTokTarget) {
+    if (isStory || contentType === 'story') {
+      throw new OutstandApiError(
+        "TikTok doesn't support Stories. Remove the TikTok account or change the content type.",
+        400
+      );
+    }
+    if (mediaItems.length === 0) {
+      throw new OutstandApiError('TikTok posts require at least 1 video or image (no text-only)', 400);
+    }
+    if (videoCount > 1 || (videoCount === 1 && mediaItems.length > 1)) {
+      throw new OutstandApiError('TikTok posts take one video, or 1 to 35 photos, not a mix', 400);
+    }
+    if (videoCount === 0 && mediaItems.length > 35) {
+      throw new OutstandApiError('TikTok photo posts take at most 35 photos', 400);
+    }
+    if (input.firstComment && input.firstComment.trim()) {
+      throw new OutstandApiError(
+        "TikTok posts can't have a first comment. Clear it or remove the TikTok account.",
+        400
+      );
+    }
+    if (targets.has('tiktok-business')) {
+      // TikTok Business requires these three disclosures and only publishes public posts directly.
+      tt = {
+        postMode: 'DIRECT_POST',
+        privacyLevel: 'PUBLIC_TO_EVERYONE',
+        brandOrganicToggle: false,
+        brandContentToggle: false,
+        isAigc: false,
+        ...(tt || {}),
+      };
+      if (tt.postMode !== 'DIRECT_POST') {
+        throw new OutstandApiError(
+          'TikTok Business posts publish directly to the profile; saving to the TikTok inbox as a draft is not available',
+          400
+        );
+      }
+      if (tt.privacyLevel !== 'PUBLIC_TO_EVERYONE') {
+        throw new OutstandApiError('TikTok Business posts are always public', 400);
+      }
+    }
+  }
+
   if (tt?.postMode === 'DIRECT_POST' && !tt?.privacyLevel) {
     throw new OutstandApiError(
       'TikTok DIRECT_POST requires selecting a privacyLevel',
       400
     );
-  }
-
-  const hasTikTokTarget = input.targetNetworks.some((n) => n.startsWith('tiktok'));
-  if (hasTikTokTarget && mediaItems.length === 0) {
-    throw new OutstandApiError('TikTok posts require at least 1 video or image (no text-only)', 400);
   }
 
   const baseCaption = isStory ? '' : (input.content || '').trim();
@@ -512,8 +589,8 @@ export function validateAndBuildOutstandPostPayload(input: BuildPostInput): Crea
     ...(input.processMedia ? { processMedia: true } : {}),
   };
 
-  if (ig && Object.keys(ig).length > 0) payload.instagram = ig;
-  if (fb && Object.keys(fb).length > 0) payload.facebook = fb;
+  if (Object.keys(ig).length > 0) payload.instagram = ig;
+  if (Object.keys(fb).length > 0) payload.facebook = fb;
   if (tt && Object.keys(tt).length > 0) payload.tiktok = tt;
   for (const key of ['youtube', 'linkedin', 'threads', 'pinterest', 'google_business', 'x', 'bluesky', 'reddit', 'vimeo'] as const) {
     if (opts[key] && Object.keys(opts[key]).length > 0) {

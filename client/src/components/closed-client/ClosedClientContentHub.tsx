@@ -856,6 +856,9 @@ export default function ClosedClientContentHub({ clientId, client }: ClosedClien
               onChange={setOutstandState}
               scheduledDateIso={formData.scheduled_date || undefined}
               onAppendMediaUrl={(url) => setUploadedUrls((prev) => [...prev, url])}
+              contentType={formData.content_type}
+              mediaUrls={uploadedUrls}
+              mediaFiles={selectedFiles}
             />
 
             <DialogFooter className="pt-4 border-t gap-2 flex flex-row justify-end">

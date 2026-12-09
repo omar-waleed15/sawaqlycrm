@@ -899,6 +899,9 @@ export default function ContentHubPage() {
               onChange={setOutstandState}
               scheduledDateIso={formData.scheduled_date || undefined}
               onAppendMediaUrl={(url) => setUploadedUrls((prev) => [...prev, url])}
+              contentType={formData.content_type}
+              mediaUrls={uploadedUrls}
+              mediaFiles={selectedFiles}
             />
 
             <DialogFooter className="mt-6 pt-4 border-t">
