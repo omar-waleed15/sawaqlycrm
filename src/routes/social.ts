@@ -2409,9 +2409,11 @@ async function processOutstandWebhookEvent(eventType: string, data: any) {
     case 'comment.received': {
       const accountId = String(data?.accountId || '');
       const localAcc = accountId ? await resolveAccountByIdOrOutstandId(accountId) : null;
-      await supabaseAdmin.from('social_comments').upsert(
+      // A page reconnected in Outstand has two account records and Outstand sends the comment once
+      // per record. Store it under the page's main ID so the second delivery updates the same row.
+      const { error: commentErr } = await supabaseAdmin.from('social_comments').upsert(
         {
-          outstand_account_id: accountId,
+          outstand_account_id: localAcc?.outstand_account_id || accountId,
           social_account_uuid: localAcc?.id || null,
           client_id: localAcc?.client_id || null,
           network: String(data?.network || localAcc?.platform || 'instagram').toLowerCase(),
@@ -2428,6 +2430,9 @@ async function processOutstandWebhookEvent(eventType: string, data: any) {
         },
         { onConflict: 'outstand_account_id,comment_id' }
       );
+      if (commentErr) {
+        throw new Error(`Failed to save comment: ${commentErr.message}`);
+      }
       break;
     }
 
