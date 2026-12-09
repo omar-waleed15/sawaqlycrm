@@ -5,6 +5,7 @@ import {
   syncAccountMetricsAndPosts,
   syncSinglePostAnalytics,
   syncRemoteConversationsAndMessages,
+  syncRecentConversations,
   syncAccountMonthlyHistory,
 } from '../services/socialSyncService';
 import { isWithinOutstandScheduleHorizon } from '../services/outstandClient';
@@ -61,6 +62,8 @@ export async function runQuarterHourSocialTick(): Promise<void> {
           .maybeSingle();
         if (accRow) {
           await syncAccountMetricsAndPosts(accRow).catch(() => {});
+          // Rebuild past months now that the imported posts are stored.
+          await syncAccountMonthlyHistory(accRow, 6, true).catch(() => {});
         }
       }
     }
@@ -163,11 +166,25 @@ export function startSocialSyncWorker(): { stop: () => void } {
     void runSixHourSocialSync();
   }, 6 * 60 * 60 * 1000);
 
+  // Outstand webhooks only reach a public HTTPS URL. Until one is configured, poll recent DMs
+  // so the database stays within a minute of Outstand even with no inbox open.
+  // OUTSTAND_DM_POLL_SECONDS=0 turns this off (for example once webhooks are delivering).
+  const dmPollSeconds = Number(process.env.OUTSTAND_DM_POLL_SECONDS ?? 60);
+  const dmPollTimer =
+    process.env.OUTSTAND_API_KEY && dmPollSeconds > 0
+      ? setInterval(() => {
+          syncRecentConversations(dmPollSeconds * 500).catch((err) =>
+            console.warn('DM poll failed:', (err as Error).message)
+          );
+        }, Math.max(dmPollSeconds, 10) * 1000)
+      : null;
+
   return {
     stop: () => {
       clearTimeout(initialDelay);
       clearInterval(quarterTimer);
       clearInterval(sixHourTimer);
+      if (dmPollTimer) clearInterval(dmPollTimer);
     },
   };
 }

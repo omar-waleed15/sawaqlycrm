@@ -77,6 +77,11 @@ const PLATFORM_BAR_COLORS: Record<string, string> = {
   threads: '#52525B',
 };
 
+/** Format a per-post metric; null/undefined means the platform does not report it. */
+function fmtMetric(value: number | null | undefined): string {
+  return value === null || value === undefined ? '—' : Number(value).toLocaleString();
+}
+
 function computeDateRange(preset: PeriodPreset, customSince: string, customUntil: string) {
   const now = new Date();
   let since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -1364,7 +1369,7 @@ export default function ClientSocialAnalyticsView({
                             </div>
                             <div className="p-1.5 rounded-lg bg-muted/40">
                               <div className="text-[10px] text-muted-foreground">{t('social.reach')}</div>
-                              <div className="text-xs font-bold tabular-nums">{post.reach.toLocaleString()}</div>
+                              <div className="text-xs font-bold tabular-nums">{fmtMetric(post.reach)}</div>
                             </div>
                             <div className="p-1.5 rounded-lg bg-muted/40">
                               <div className="text-[10px] text-muted-foreground">ER%</div>
@@ -1377,7 +1382,7 @@ export default function ClientSocialAnalyticsView({
                           </div>
                           <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
                             <span>
-                              {post.comments_count} cmt · {post.shares_count} sh · {post.saves_count} sav
+                              {post.comments_count} cmt · {fmtMetric(post.shares_count)} sh · {fmtMetric(post.saves_count)} sav
                             </span>
                             <div className="flex items-center gap-1">
                               {post.outstand_post_id && (
@@ -1675,7 +1680,7 @@ export default function ClientSocialAnalyticsView({
                               {post.views_count.toLocaleString()}
                             </TableCell>
                             <TableCell className="text-end tabular-nums text-muted-foreground">
-                              {post.reach.toLocaleString()}
+                              {fmtMetric(post.reach)}
                             </TableCell>
                             <TableCell className="text-end tabular-nums font-semibold text-[#1D61E7]">
                               {(post.computed_engagement_rate ?? 0).toFixed(2)}%
@@ -1687,7 +1692,7 @@ export default function ClientSocialAnalyticsView({
                               {post.comments_count.toLocaleString()}
                             </TableCell>
                             <TableCell className="text-end tabular-nums">
-                              {post.shares_count.toLocaleString()}
+                              {fmtMetric(post.shares_count)}
                             </TableCell>
                             <TableCell className="text-end">
                               <div className="flex justify-end items-center gap-1">
@@ -1821,11 +1826,11 @@ export default function ClientSocialAnalyticsView({
               <div className="grid grid-cols-3 gap-2.5">
                 {[
                   ['Views', inspectPost.views_count.toLocaleString()],
-                  ['Reach', (inspectPost.reach ?? 0).toLocaleString()],
+                  ['Reach', fmtMetric(inspectPost.reach)],
                   ['Likes', inspectPost.like_count.toLocaleString()],
                   ['Comments', inspectPost.comments_count.toLocaleString()],
-                  ['Shares', inspectPost.shares_count.toLocaleString()],
-                  ['Saves', inspectPost.saves_count.toLocaleString()],
+                  ['Shares', fmtMetric(inspectPost.shares_count)],
+                  ['Saves', fmtMetric(inspectPost.saves_count)],
                   ['Total Plays', inspectPost.total_plays?.toLocaleString() ?? '—'],
                   ['Replays', inspectPost.replays?.toLocaleString() ?? '—'],
                   [

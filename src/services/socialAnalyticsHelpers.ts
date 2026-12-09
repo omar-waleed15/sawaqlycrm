@@ -390,3 +390,53 @@ export function buildMonthlyProgressSeries(
     byAccount,
   };
 }
+
+function toNullableNumber(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Map one account entry of Outstand's post analytics to client_social_posts metric columns.
+ * Metrics the platform does not report are stored as null ("not available"), never as 0:
+ *  - fields Outstand lists in platform_specific.unavailable_fields (e.g. Facebook shares);
+ *  - reach of 0 on a post that has views: Meta returns 0 unique viewers for many Facebook posts.
+ * Facebook "likes" counts only the Like reaction, so reactions_total is used there instead.
+ */
+export function mapPostAnalyticsToColumns(item: any) {
+  const m = item?.metrics || item || {};
+  const ps = m?.platform_specific || {};
+  const network = String(item?.social_account?.network || '').toLowerCase();
+  const unavailable = new Set(
+    (Array.isArray(ps.unavailable_fields) ? ps.unavailable_fields : []).map((f: unknown) => String(f))
+  );
+
+  const views = Number(m.views || 0) || Number(m.total_plays || 0) || Number(m.impressions || 0);
+  const impressions = Number(m.impressions || 0) || Number(m.views || 0) || Number(m.total_plays || 0);
+
+  let reach = unavailable.has('reach') ? null : toNullableNumber(m.reach);
+  if (reach === 0 && (views > 0 || impressions > 0)) reach = null;
+
+  const reactions = toNullableNumber(ps.reactions_total);
+  const likes =
+    network === 'facebook' && reactions !== null && !unavailable.has('reactions')
+      ? reactions
+      : toNullableNumber(m.likes) ?? 0;
+
+  return {
+    views_count: views,
+    impressions,
+    reach,
+    like_count: likes,
+    comments_count: toNullableNumber(m.comments) ?? 0,
+    shares_count: unavailable.has('shares') ? null : toNullableNumber(m.shares),
+    saves_count: unavailable.has('saves') ? null : toNullableNumber(m.saves),
+    engagement_rate: toNullableNumber(m.engagement_rate),
+    total_plays: toNullableNumber(m.total_plays),
+    replays: toNullableNumber(m.replays),
+    avg_watch_time_ms: toNullableNumber(m.average_watch_time_ms),
+    total_watch_time_ms: toNullableNumber(m.total_watch_time_ms),
+    followers_gained: toNullableNumber(m.followers_gained),
+  };
+}

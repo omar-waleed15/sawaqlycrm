@@ -62,6 +62,106 @@ export interface CreatePostPayload {
   vimeo?: Record<string, any>;
 }
 
+/** Outstand IDs are short opaque tokens. Accept only safe characters before using one in a PostgREST filter. */
+export function sanitizeOutstandId(id: unknown): string | null {
+  const s = String(id ?? '').trim();
+  return /^[A-Za-z0-9_-]{1,64}$/.test(s) ? s : null;
+}
+
+function isRemoteAccountActive(acc: any): boolean {
+  return !(acc?.isActive === 0 || acc?.isActive === false);
+}
+
+/**
+ * Outstand can hold several account records for one platform page (e.g. after a reconnect).
+ * Prefer an active record that is wired for webhooks/DMs, then the most recently created one.
+ */
+export function pickPreferredOutstandAccount(accounts: any[]): any | null {
+  const list = (accounts || []).filter(Boolean);
+  if (list.length === 0) return null;
+  return [...list].sort((a, b) => {
+    const activeDiff = Number(isRemoteAccountActive(b)) - Number(isRemoteAccountActive(a));
+    if (activeDiff !== 0) return activeDiff;
+    const hookDiff = Number(Boolean(b?.network_webhook_reference_id)) - Number(Boolean(a?.network_webhook_reference_id));
+    if (hookDiff !== 0) return hookDiff;
+    return String(b?.createdAt || '').localeCompare(String(a?.createdAt || ''));
+  })[0];
+}
+
+export interface RemoteAccountGroup {
+  pageKey: string;
+  network: string;
+  pageId: string;
+  accounts: any[];
+  preferred: any;
+}
+
+/** Group Outstand account records that point at the same platform page (network + network_unique_id). */
+export function groupRemoteAccountsByPage(remoteAccounts: any[]): RemoteAccountGroup[] {
+  const groups = new Map<string, any[]>();
+  for (const acc of remoteAccounts || []) {
+    if (!acc?.id) continue;
+    const network = String(acc.network || '').toLowerCase();
+    const pageId = String(acc.network_unique_id || acc.id);
+    const key = `${network}:${pageId}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(acc);
+  }
+  return [...groups.entries()].map(([pageKey, accounts]) => {
+    const [network, ...rest] = pageKey.split(':');
+    return { pageKey, network, pageId: rest.join(':'), accounts, preferred: pickPreferredOutstandAccount(accounts) };
+  });
+}
+
+/**
+ * Decide which Outstand ID is the primary on the CRM row for a page and which become aliases.
+ * An existing primary is kept while Outstand still has it, because posts and history are keyed by it.
+ * If it is gone, the preferred record is promoted and `promotedFrom` names the old ID to re-key.
+ */
+export function resolveAccountIdentity(
+  existingPrimaryId: string | null | undefined,
+  accounts: any[]
+): { primaryId: string; aliases: string[]; promotedFrom: string | null } {
+  const ids = [...new Set((accounts || []).map((a) => String(a?.id || '')).filter(Boolean))];
+  const keepExisting = Boolean(existingPrimaryId && ids.includes(String(existingPrimaryId)));
+  const primaryId = keepExisting
+    ? String(existingPrimaryId)
+    : String(pickPreferredOutstandAccount(accounts)?.id || ids[0] || '');
+  return {
+    primaryId,
+    aliases: ids.filter((id) => id !== primaryId),
+    promotedFrom: !keepExisting && existingPrimaryId ? String(existingPrimaryId) : null,
+  };
+}
+
+/**
+ * Translate an Outstand API failure into the status/message the CRM returns to the browser.
+ * Outstand 401/403 mean the CRM's Outstand API key is bad or lacks a scope — they must never
+ * reach the browser as 401, which the frontend treats as an expired CRM login.
+ */
+export function mapOutstandErrorForClient(
+  outstandStatus: number,
+  outstandMessage: string
+): { status: number; error: string } {
+  const detail = outstandMessage || `Outstand request failed (${outstandStatus})`;
+  if (outstandStatus === 401) {
+    return {
+      status: 502,
+      error: `Outstand rejected the CRM's API key (401). Check OUTSTAND_API_KEY on the server. Details: ${detail}`,
+    };
+  }
+  if (outstandStatus === 403) {
+    return {
+      status: 502,
+      error: `Outstand refused this action (403) — the API key may lack a permission (e.g. conversations:send) or the feature is not enabled for your organization. Details: ${detail}`,
+    };
+  }
+  if ([400, 404, 409, 422, 429].includes(outstandStatus)) {
+    return { status: outstandStatus, error: detail };
+  }
+  return { status: 502, error: detail };
+}
+
 /** Verify X-Outstand-Signature header against raw webhook bytes in constant time. */
 export function verifyOutstandSignature(
   rawBody: Buffer | string,

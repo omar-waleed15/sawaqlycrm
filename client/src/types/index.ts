@@ -649,11 +649,12 @@ export interface SocialPostMetric {
   posted_at: string;
   views_count: number;
   impressions: number;
-  reach: number;
+  /** null = the platform does not report it for this post */
+  reach: number | null;
   like_count: number;
   comments_count: number;
-  shares_count: number;
-  saves_count: number;
+  shares_count: number | null;
+  saves_count: number | null;
   engagement_rate?: number | null;
   computed_engagement_rate?: number;
   total_interactions?: number;

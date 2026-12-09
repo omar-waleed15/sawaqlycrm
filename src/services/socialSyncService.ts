@@ -7,8 +7,10 @@ import {
   validateAndBuildOutstandPostPayload,
   normalizeRemoteConversation,
   normalizeRemoteMessage,
+  groupRemoteAccountsByPage,
+  resolveAccountIdentity,
 } from './outstandClient';
-import { buildMonthWindows } from './socialAnalyticsHelpers';
+import { buildMonthWindows, mapPostAnalyticsToColumns } from './socialAnalyticsHelpers';
 
 function normalizeMatchText(s?: string | null): string {
   return (s || '').trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
@@ -35,7 +37,36 @@ function findSuggestedClient(
   return null;
 }
 
-/** Pulls all Outstand connected accounts into client_social_accounts preserving existing client bindings. */
+/** Every Outstand ID a CRM account row answers to: its primary plus any aliases. */
+export function outstandIdsForAccount(row: any): string[] {
+  return [
+    ...new Set(
+      [row?.outstand_account_id, ...(Array.isArray(row?.outstand_account_aliases) ? row.outstand_account_aliases : [])]
+        .map((v) => String(v || ''))
+        .filter(Boolean)
+    ),
+  ];
+}
+
+/** Move stored analytics from one Outstand account ID to another after a primary ID is promoted. */
+async function rekeyAccountData(oldId: string, newId: string) {
+  const updates: Array<[string, string]> = [
+    ['client_social_posts', 'account_id'],
+    ['client_social_monthly_metrics', 'account_id'],
+    ['client_social_analytics_daily', 'account_id'],
+    ['social_import_jobs', 'outstand_account_id'],
+  ];
+  for (const [table, column] of updates) {
+    const { error } = await supabaseAdmin.from(table).update({ [column]: newId }).eq(column, oldId);
+    if (error) console.warn(`Re-keying ${table} from ${oldId} to ${newId} failed: ${error.message}`);
+  }
+}
+
+/**
+ * Pulls all Outstand connected accounts into client_social_accounts, keeping one CRM row per
+ * platform page. Extra Outstand records for the same page are stored as aliases, and existing
+ * client bindings are preserved.
+ */
 export async function syncOutstandAccountsToDb() {
   const resp: any = await outstandClient.listSocialAccounts();
   const remoteAccounts: any[] = resp?.accounts || resp?.data || (Array.isArray(resp) ? resp : []);
@@ -49,48 +80,69 @@ export async function syncOutstandAccountsToDb() {
       .order('name', { ascending: true }),
   ]);
 
+  // Index existing rows by every Outstand ID they own and by platform page; prefer client-bound rows.
   const byOutstandId = new Map<string, any>();
+  const byPage = new Map<string, any>();
+  const better = (current: any, candidate: any) => !current || (!current.client_id && candidate.client_id);
   for (const row of existingRows || []) {
-    if (row.outstand_account_id) byOutstandId.set(row.outstand_account_id, row);
-    else if (row.account_id) byOutstandId.set(row.account_id, row);
+    for (const id of outstandIdsForAccount(row)) {
+      if (better(byOutstandId.get(id), row)) byOutstandId.set(id, row);
+    }
+    if (row.platform && row.account_id) {
+      const key = `${String(row.platform).toLowerCase()}:${row.account_id}`;
+      if (better(byPage.get(key), row)) byPage.set(key, row);
+    }
   }
 
   const syncedRows: any[] = [];
-  for (const acc of remoteAccounts) {
-    const existing = byOutstandId.get(acc.id);
-    const network = (acc.network || '').toLowerCase();
+  for (const group of groupRemoteAccountsByPage(remoteAccounts)) {
+    const existing =
+      group.accounts.map((a) => byOutstandId.get(String(a.id))).find(Boolean) ||
+      byPage.get(group.pageKey) ||
+      null;
+    const { primaryId, aliases, promotedFrom } = resolveAccountIdentity(existing?.outstand_account_id, group.accounts);
+    const acc = group.accounts.find((a) => String(a.id) === primaryId) || group.preferred;
+    const display = group.preferred || acc;
+    const network = group.network;
+    const anyActive = group.accounts.some((a) => !(a?.isActive === 0 || a?.isActive === false));
     const hasMessagingScope =
       network === 'facebook' ||
       network === 'bluesky' ||
       Boolean(existing?.has_messaging_scope);
 
     const payload = {
-      outstand_account_id: acc.id,
+      outstand_account_id: primaryId,
+      outstand_account_aliases: aliases,
       account_id: acc.network_unique_id || acc.id,
       platform: network,
       org_id: acc.orgId || process.env.OUTSTAND_ORG_ID || null,
-      tenant_id: acc.tenant_id || existing?.tenant_id || null,
-      account_name: acc.nickname || acc.username || acc.id,
-      nickname: acc.nickname || null,
-      username: acc.username || null,
-      avatar_url: acc.profile_picture_url || existing?.avatar_url || null,
-      profile_url: acc.profile_url || existing?.profile_url || null,
+      // The CRM owns client mapping: never take Outstand's tenant_id, which may name the wrong client.
+      tenant_id: existing?.tenant_id || existing?.client_id || null,
+      account_name: display.nickname || display.username || acc.id,
+      nickname: display.nickname || null,
+      username: display.username || null,
+      avatar_url: display.profile_picture_url || existing?.avatar_url || null,
+      profile_url: display.profile_url || existing?.profile_url || null,
       account_type: acc.accountType || null,
-      is_active: acc.isActive !== undefined ? Boolean(acc.isActive) : true,
+      is_active: anyActive,
       has_messaging_scope: hasMessagingScope,
-      token_status: acc.isActive === 0 || acc.isActive === false ? 'expired' : (existing?.token_status || 'active'),
+      token_status: anyActive ? (existing?.token_status || 'active') : 'expired',
       last_synced_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       metadata: acc,
     };
 
     if (existing?.id) {
+      if (promotedFrom && promotedFrom !== primaryId) {
+        await rekeyAccountData(promotedFrom, primaryId);
+      }
       const { data: updated, error } = await supabaseAdmin
         .from('client_social_accounts')
         .update(payload)
         .eq('id', existing.id)
         .select('*')
         .single();
+      if (error) console.warn(`Updating social account ${primaryId} failed: ${error.message}`);
       if (!error && updated) syncedRows.push(updated);
     } else {
       const { data: inserted, error } = await supabaseAdmin
@@ -102,6 +154,7 @@ export async function syncOutstandAccountsToDb() {
         })
         .select('*')
         .single();
+      if (error) console.warn(`Inserting social account ${primaryId} failed: ${error.message}`);
       if (!error && inserted) syncedRows.push(inserted);
     }
   }
@@ -303,7 +356,7 @@ export async function syncAccountMetricsAndPosts(
   const outstandId = accountRow.outstand_account_id;
   if (!outstandId) return null;
 
-  await reconcilePendingImportJobs(outstandId);
+  const importJustFinished = await reconcilePendingImportJobs(outstandId);
 
   const untilDate = untilIso ? new Date(untilIso) : new Date();
   const sinceDate = sinceIso
@@ -485,6 +538,13 @@ export async function syncAccountMetricsAndPosts(
     .update({ last_synced_at: new Date().toISOString() })
     .eq('id', accountRow.id);
 
+  // Imported posts have just landed: completed months were snapshotted without them, so rebuild.
+  if (importJustFinished) {
+    await syncAccountMonthlyHistory(accountRow, 6, true).catch((err) =>
+      console.warn(`Monthly history refresh after import failed for ${outstandId}:`, (err as Error).message)
+    );
+  }
+
   return { metrics, daily: dailyPayload };
 }
 
@@ -619,28 +679,11 @@ export async function syncSinglePostAnalytics(outstandPostId: string, includeRet
       else if (isVideoFromAnalytics && detectedPostType === 'post') detectedPostType = 'video';
     }
 
-    const resolvedViews =
-      Number(m.views || 0) || Number(m.total_plays || 0) || Number(m.impressions || 0);
-    const resolvedImpressions =
-      Number(m.impressions || 0) || Number(m.views || 0) || Number(m.total_plays || 0);
-
     await supabaseAdmin
       .from('client_social_posts')
       .update({
         post_type: detectedPostType,
-        views_count: resolvedViews,
-        impressions: resolvedImpressions,
-        reach: Number(m.reach ?? 0),
-        like_count: Number(m.likes ?? 0),
-        comments_count: Number(m.comments ?? 0),
-        shares_count: Number(m.shares ?? 0),
-        saves_count: Number(m.saves ?? 0),
-        engagement_rate: m.engagement_rate ?? null,
-        total_plays: m.total_plays ?? null,
-        replays: m.replays ?? null,
-        avg_watch_time_ms: m.average_watch_time_ms ?? null,
-        total_watch_time_ms: m.total_watch_time_ms ?? null,
-        followers_gained: m.followers_gained ?? null,
+        ...mapPostAnalyticsToColumns(item),
         analytics_json: item,
         last_metrics_sync_at: new Date().toISOString(),
       })
@@ -798,30 +841,73 @@ export async function cacheExpiringAttachmentToStorage(
 }
 
 /** Pulls latest messages for a single Outstand conversation and refreshes its preview fields. */
+/** Conversations whose whole Outstand message history was pulled since this server started. */
+const fullyBackfilledConversations = new Set<string>();
+
+/**
+ * Pull a conversation's messages from Outstand (newest first) and store them.
+ * The first pull of a conversation pages through its whole history; later pulls stop at the
+ * first page that contains a message already stored, so a check costs one request.
+ */
 export async function syncMessagesForConversation(
   conversationUuid: string,
   outstandConversationId: string,
-  limit = 50
+  options: { fullHistory?: boolean } = {}
 ): Promise<{
   syncedCount: number;
   latestPreview: string | null;
   latestMessageAt: string | null;
   latestInboundAt: string | null;
 }> {
-  const msgResp: any = await outstandClient.listConversationMessages(outstandConversationId, { limit });
-  const remoteMsgs: any[] = msgResp?.data || [];
+  const { data: storedRows } = await supabaseAdmin
+    .from('social_messages')
+    .select('outstand_message_id')
+    .eq('conversation_uuid', conversationUuid)
+    .not('outstand_message_id', 'is', null);
+  const known = new Set((storedRows || []).map((r: any) => String(r.outstand_message_id)));
+
+  const fetchAll =
+    options.fullHistory || known.size === 0 || !fullyBackfilledConversations.has(outstandConversationId);
+  const maxPages = fetchAll ? 50 : 5;
+  const remoteMsgs: any[] = [];
+  let cursor: string | undefined;
+  let complete = false;
+  for (let page = 0; page < maxPages; page++) {
+    const msgResp: any = await outstandClient.listConversationMessages(outstandConversationId, {
+      limit: 100,
+      ...(cursor ? { cursor } : {}),
+    });
+    const pageMsgs: any[] = msgResp?.data || [];
+    remoteMsgs.push(...pageMsgs);
+    const nextCursor = msgResp?.pagination?.hasMore ? msgResp?.pagination?.nextCursor : null;
+    if (!nextCursor) {
+      complete = true;
+      break;
+    }
+    if (!fetchAll && pageMsgs.some((m) => known.has(String(m?.id)))) break;
+    cursor = String(nextCursor);
+  }
+  if (fetchAll && complete) fullyBackfilledConversations.add(outstandConversationId);
+
   if (remoteMsgs.length === 0) {
     return { syncedCount: 0, latestPreview: null, latestMessageAt: null, latestInboundAt: null };
   }
 
-  const normalized = remoteMsgs
-    .map((m) => normalizeRemoteMessage(m, conversationUuid, outstandConversationId))
-    .filter((m) => Boolean(m.outstand_message_id));
+  // De-duplicate by Outstand id: a batched upsert fails if one row appears twice.
+  const byId = new Map<string, ReturnType<typeof normalizeRemoteMessage>>();
+  for (const m of remoteMsgs) {
+    const row = normalizeRemoteMessage(m, conversationUuid, outstandConversationId);
+    if (row.outstand_message_id) byId.set(row.outstand_message_id, row);
+  }
+  const normalized = [...byId.values()];
 
-  for (const row of normalized) {
-    await supabaseAdmin
+  if (normalized.length > 0) {
+    const { error: upsertErr } = await supabaseAdmin
       .from('social_messages')
-      .upsert(row, { onConflict: 'outstand_message_id' });
+      .upsert(normalized, { onConflict: 'outstand_message_id' });
+    if (upsertErr) {
+      throw new Error(`Failed to save DM messages: ${upsertErr.message}`);
+    }
   }
 
   const sortedByTime = [...normalized].sort((a, b) =>
@@ -853,23 +939,49 @@ export async function syncMessagesForConversation(
 }
 
 /** Pulls paginated conversations (and their messages) from Outstand into CRM inbox tables. */
+/** Last Outstand activity stamp whose messages were stored, per conversation (this process). */
+const syncedConversationActivity = new Map<string, string>();
+
+function remoteConversationActivity(rc: any): string {
+  return [
+    rc?.lastMessageAt || rc?.last_message_at || '',
+    rc?.updatedAt || rc?.updated_at || '',
+    rc?.unreadCount ?? rc?.unread_count ?? '',
+  ].join('|');
+}
+
 export async function syncRemoteConversationsAndMessages(options?: {
   accountId?: string;
   network?: string;
   conversationId?: string;
   maxPages?: number;
   includeMessages?: boolean;
-}): Promise<{ conversationsSynced: number; messagesSynced: number }> {
-  const [{ data: localAccounts }, { data: existingConvs }] = await Promise.all([
-    supabaseAdmin.from('client_social_accounts').select('id, client_id, outstand_account_id, platform'),
+  /** Re-pull every conversation's whole history instead of only conversations with new activity. */
+  fullHistory?: boolean;
+}): Promise<{ conversationsSynced: number; messagesSynced: number; errors: string[] }> {
+  const [{ data: localAccounts }, { data: existingConvs }, { data: pendingOutbound }] = await Promise.all([
+    supabaseAdmin
+      .from('client_social_accounts')
+      .select('id, client_id, outstand_account_id, outstand_account_aliases, platform'),
     supabaseAdmin
       .from('social_conversations')
-      .select('id, outstand_conversation_id, status, last_message_preview, last_inbound_at'),
+      .select('id, outstand_conversation_id, status, last_message_preview, last_inbound_at, client_id, social_account_uuid'),
+    supabaseAdmin
+      .from('social_messages')
+      .select('outstand_conversation_id')
+      .eq('direction', 'outbound')
+      .eq('status', 'pending'),
   ]);
+  // Conversations with a reply still pending: keep pulling until Outstand reports sent/failed.
+  const hasPendingReply = new Set((pendingOutbound || []).map((m: any) => String(m.outstand_conversation_id)));
 
+  // Map every Outstand ID (primary and aliases) to its CRM account row.
   const accountMap = new Map<string, any>();
   for (const acc of localAccounts || []) {
-    if (acc.outstand_account_id) accountMap.set(String(acc.outstand_account_id), acc);
+    for (const id of outstandIdsForAccount(acc)) {
+      const current = accountMap.get(id);
+      if (!current || (!current.client_id && acc.client_id)) accountMap.set(id, acc);
+    }
   }
 
   const existingConvMap = new Map<string, any>();
@@ -882,6 +994,7 @@ export async function syncRemoteConversationsAndMessages(options?: {
   let cursor: string | undefined;
   let conversationsSynced = 0;
   let messagesSynced = 0;
+  const errors: string[] = [];
 
   for (let page = 0; page < maxPages; page++) {
     const resp: any = await outstandClient.listConversations({
@@ -906,28 +1019,43 @@ export async function syncRemoteConversationsAndMessages(options?: {
         ...normalized,
         // Preserve locally archived state unless reopened elsewhere, plus cached preview if remote omitted it.
         status: existing?.status === 'archived' ? 'archived' : normalized.status,
+        client_id: normalized.client_id || existing?.client_id || null,
+        social_account_uuid: normalized.social_account_uuid || existing?.social_account_uuid || null,
         last_message_preview: normalized.last_message_preview || existing?.last_message_preview || null,
         last_inbound_at: normalized.last_inbound_at || existing?.last_inbound_at || null,
       };
 
-      const { data: upserted } = await supabaseAdmin
+      const { data: upserted, error: convErr } = await supabaseAdmin
         .from('social_conversations')
         .upsert(rowToUpsert, { onConflict: 'outstand_conversation_id' })
         .select('*')
         .single();
 
+      if (convErr) {
+        errors.push(`Conversation ${normalized.outstand_conversation_id}: ${convErr.message}`);
+        console.warn('Conversation save warning:', convErr.message);
+      }
+
       if (upserted) {
         conversationsSynced += 1;
         existingConvMap.set(normalized.outstand_conversation_id, upserted);
-        if (includeMessages) {
+        const convKey = normalized.outstand_conversation_id;
+        const activity = remoteConversationActivity(rc);
+        const unchanged =
+          !options?.fullHistory &&
+          syncedConversationActivity.get(convKey) === activity &&
+          !hasPendingReply.has(convKey);
+        if (includeMessages && !unchanged) {
           try {
-            const msgResult = await syncMessagesForConversation(
-              upserted.id,
-              normalized.outstand_conversation_id
-            );
+            const msgResult = await syncMessagesForConversation(upserted.id, convKey, {
+              fullHistory: options?.fullHistory,
+            });
             messagesSynced += msgResult.syncedCount;
+            syncedConversationActivity.set(convKey, activity);
           } catch (msgErr) {
-            console.warn('Conversation message pull warning:', (msgErr as Error).message);
+            const msg = (msgErr as Error).message;
+            errors.push(`Messages for ${normalized.outstand_conversation_id}: ${msg}`);
+            console.warn('Conversation message pull warning:', msg);
           }
         }
       }
@@ -938,5 +1066,32 @@ export async function syncRemoteConversationsAndMessages(options?: {
     cursor = String(nextCursor);
   }
 
-  return { conversationsSynced, messagesSynced };
+  return { conversationsSynced, messagesSynced, errors };
+}
+
+type DmSyncResult = { conversationsSynced: number; messagesSynced: number; errors: string[] };
+let recentDmSyncInFlight: Promise<DmSyncResult> | null = null;
+let recentDmSyncLast: DmSyncResult | null = null;
+let recentDmSyncFinishedAt = 0;
+
+/**
+ * Quick DM refresh for polling: the most recently active page of conversations, messages only
+ * for those with new activity. Concurrent callers share one run, and a result younger than
+ * minIntervalMs is reused, so many open inboxes still cost about one Outstand request per interval.
+ */
+export function syncRecentConversations(minIntervalMs = 8000): Promise<DmSyncResult> {
+  if (recentDmSyncInFlight) return recentDmSyncInFlight;
+  if (recentDmSyncLast && Date.now() - recentDmSyncFinishedAt < minIntervalMs) {
+    return Promise.resolve(recentDmSyncLast);
+  }
+  recentDmSyncInFlight = syncRemoteConversationsAndMessages({ maxPages: 1, includeMessages: true })
+    .then((result) => {
+      recentDmSyncLast = result;
+      return result;
+    })
+    .finally(() => {
+      recentDmSyncFinishedAt = Date.now();
+      recentDmSyncInFlight = null;
+    });
+  return recentDmSyncInFlight;
 }
