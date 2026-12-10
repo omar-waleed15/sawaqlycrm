@@ -125,6 +125,13 @@ function formatLiveBadgeValue(value: number | null | undefined, def: OutstandMet
   return n.toLocaleString();
 }
 
+/** A saved report's period date as e.g. "Nov 1, 2026" (or Arabic), not a raw ISO string. */
+function formatPeriodDate(iso: string, locale: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(locale === 'ar' ? 'ar-EG' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
 export default function CustomReportBuilder({
   fixedClientId,
   fixedClientName,
@@ -644,7 +651,11 @@ export default function CustomReportBuilder({
             {!fixedClientId && (
               <div className="lg:col-span-3 space-y-1">
                 <Label className="text-[11px] font-semibold text-muted-foreground">{t('clients.clientName')}</Label>
-                <Select value={selectedClientId} onValueChange={(v) => { if (v) { setSelectedClientId(v); setSelectedAccountIds([]); } }}>
+                <Select
+                  value={selectedClientId}
+                  items={Object.fromEntries(clients.map((c) => [c.id, `${c.name}${c.company ? ` (${c.company})` : ''}`]))}
+                  onValueChange={(v) => { if (v) { setSelectedClientId(v); setSelectedAccountIds([]); } }}
+                >
                   <SelectTrigger className="h-9 text-xs">
                     <SelectValue placeholder={t('tasks.selectClient')} />
                   </SelectTrigger>
@@ -671,7 +682,17 @@ export default function CustomReportBuilder({
 
             <div className="lg:col-span-2 space-y-1">
               <Label className="text-[11px] font-semibold text-muted-foreground">{t('customReports.periodMode')}</Label>
-              <Select value={dateMode} onValueChange={(v) => v && setDateMode(v as DateMode)}>
+              <Select
+                value={dateMode}
+                items={{
+                  month: t('closedClients.report.month'),
+                  '30d': t('social.last30Days'),
+                  '7d': t('social.last7Days'),
+                  '90d': t('social.last90Days'),
+                  custom: t('social.customRange'),
+                }}
+                onValueChange={(v) => v && setDateMode(v as DateMode)}
+              >
                 <SelectTrigger className="h-9 text-xs">
                   <SelectValue />
                 </SelectTrigger>
@@ -700,11 +721,11 @@ export default function CustomReportBuilder({
             {dateMode === 'custom' && (
               <div className="lg:col-span-3 flex items-end gap-2">
                 <div className="flex-1 space-y-1">
-                  <Label className="text-[11px] font-semibold text-muted-foreground">Since</Label>
+                  <Label className="text-[11px] font-semibold text-muted-foreground">{t('customReports.since')}</Label>
                   <Input type="date" value={customSince} onChange={(e) => setCustomSince(e.target.value)} className="h-9 text-xs" />
                 </div>
                 <div className="flex-1 space-y-1">
-                  <Label className="text-[11px] font-semibold text-muted-foreground">Until</Label>
+                  <Label className="text-[11px] font-semibold text-muted-foreground">{t('customReports.until')}</Label>
                   <Input type="date" value={customUntil} onChange={(e) => setCustomUntil(e.target.value)} className="h-9 text-xs" />
                 </div>
               </div>
@@ -712,7 +733,11 @@ export default function CustomReportBuilder({
 
             <div className="lg:col-span-2 space-y-1">
               <Label className="text-[11px] font-semibold text-muted-foreground">{t('customReports.language')}</Label>
-              <Select value={reportLang} onValueChange={(v) => v && setReportLang(v as 'en' | 'ar')}>
+              <Select
+                value={reportLang}
+                items={{ en: 'English (LTR)', ar: 'العربية (RTL)' }}
+                onValueChange={(v) => v && setReportLang(v as 'en' | 'ar')}
+              >
                 <SelectTrigger className="h-9 text-xs">
                   <SelectValue />
                 </SelectTrigger>
@@ -880,7 +905,11 @@ export default function CustomReportBuilder({
                       {/* Section-Specific Sub-Options */}
                       {checked && sec.id === 'topPosts' && (
                         <div className="pl-7 pr-2 pb-1 flex flex-wrap items-center gap-2">
-                          <Select value={String(topPostsLimit)} onValueChange={(v) => v && setTopPostsLimit(Number(v))}>
+                          <Select
+                            value={String(topPostsLimit)}
+                            items={{ '3': 'Top 3', '5': 'Top 5', '10': 'Top 10', '20': 'Top 20' }}
+                            onValueChange={(v) => v && setTopPostsLimit(Number(v))}
+                          >
                             <SelectTrigger className="h-7 text-[11px] w-24">
                               <SelectValue />
                             </SelectTrigger>
@@ -892,6 +921,14 @@ export default function CustomReportBuilder({
                             </SelectContent>
                           </Select>
                           <Select
+                            items={{
+                              views: 'Sort: Views',
+                              reach: 'Sort: Reach',
+                              engagements: 'Sort: Engagements',
+                              engagement_rate: 'Sort: ER %',
+                              shares_saves: 'Sort: Shares + Saves',
+                              watch_time: 'Sort: Watch Time',
+                            }}
                             value={topPostsSortBy}
                             onValueChange={(v) =>
                               v &&
@@ -1218,7 +1255,7 @@ export default function CustomReportBuilder({
                             )}
                           </div>
                           <p className="text-[11px] text-muted-foreground">
-                            {rep.period_since.slice(0, 10)} → {rep.period_until.slice(0, 10)} ·{' '}
+                            {formatPeriodDate(rep.period_since, locale)} → {formatPeriodDate(rep.period_until, locale)} ·{' '}
                             {(rep.config_json?.selectedMetrics || []).length} {isUiAr ? 'مؤشر' : 'metrics'}
                           </p>
                         </div>

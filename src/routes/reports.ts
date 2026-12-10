@@ -753,11 +753,11 @@ const customReportWriteOnly = requireAnyFeature(['reports.tab.custom', 'closed_c
 function isMissingCustomReportsTable(err: any): boolean {
   const code = String(err?.code || '');
   const msg = String(err?.message || '');
+  // Only a missing table; other errors that mention it (e.g. constraint violations) are real errors.
   return (
     code === 'PGRST205' ||
     code === '42P01' ||
-    msg.includes('client_custom_reports') ||
-    msg.includes('schema cache')
+    (msg.includes('client_custom_reports') && (msg.includes('schema cache') || msg.includes('does not exist')))
   );
 }
 
