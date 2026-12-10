@@ -211,13 +211,14 @@ export default function ClosedClientDetailPage() {
     }
   }, [clientId]);
 
+  const userId = user?.id;
   useEffect(() => {
-    if (!user || !canLoadClosedClient) return;
+    if (!userId || !canLoadClosedClient) return;
     const timer = setTimeout(() => {
       void loadAll();
     }, 0);
     return () => clearTimeout(timer);
-  }, [user, canLoadClosedClient, loadAll]);
+  }, [userId, canLoadClosedClient, loadAll]);
 
   const refreshFaq = async () => {
     try {
@@ -354,7 +355,7 @@ export default function ClosedClientDetailPage() {
         {t('closedClients.backToList')}
       </Button>
 
-      {loading ? (
+      {loading && !client ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="size-8 animate-spin text-muted-foreground" />
         </div>

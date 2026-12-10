@@ -6,6 +6,8 @@ import {
   isWithinOutstandScheduleHorizon,
   validateAndBuildOutstandPostPayload,
   isImportedOutstandPost,
+  conversationRowChanged,
+  conversationActivityChanged,
   normalizeRemoteConversation,
   normalizeRemoteMessage,
   groupRemoteAccountsByPage,
@@ -994,9 +996,7 @@ export async function syncRemoteConversationsAndMessages(options?: {
     supabaseAdmin
       .from('client_social_accounts')
       .select('id, client_id, outstand_account_id, outstand_account_aliases, platform'),
-    supabaseAdmin
-      .from('social_conversations')
-      .select('id, outstand_conversation_id, status, last_message_preview, last_inbound_at, client_id, social_account_uuid'),
+    supabaseAdmin.from('social_conversations').select('*'),
     supabaseAdmin
       .from('social_messages')
       .select('outstand_conversation_id')
@@ -1036,6 +1036,7 @@ export async function syncRemoteConversationsAndMessages(options?: {
     });
 
     const remoteList: any[] = resp?.data || [];
+    const pageConvs: Array<{ convKey: string; activity: string; row: any; existing: any }> = [];
     for (const rc of remoteList) {
       if (options?.conversationId && String(rc.id) !== options.conversationId) {
         continue;
@@ -1055,42 +1056,65 @@ export async function syncRemoteConversationsAndMessages(options?: {
         last_message_preview: normalized.last_message_preview || existing?.last_message_preview || null,
         last_inbound_at: normalized.last_inbound_at || existing?.last_inbound_at || null,
       };
+      pageConvs.push({
+        convKey: normalized.outstand_conversation_id,
+        activity: remoteConversationActivity(rc),
+        row: rowToUpsert,
+        existing,
+      });
+    }
 
-      const { data: upserted, error: convErr } = await supabaseAdmin
+    // Save only new or changed conversations, in one request (polling used to re-save all 50 one by one).
+    const changedRows = pageConvs
+      .filter((c) => !c.existing || conversationRowChanged(c.existing, c.row))
+      .map((c) => c.row);
+    if (changedRows.length > 0) {
+      const { data: savedRows, error: convErr } = await supabaseAdmin
         .from('social_conversations')
-        .upsert(rowToUpsert, { onConflict: 'outstand_conversation_id' })
-        .select('*')
-        .single();
-
+        .upsert(changedRows, { onConflict: 'outstand_conversation_id' })
+        .select('*');
       if (convErr) {
-        errors.push(`Conversation ${normalized.outstand_conversation_id}: ${convErr.message}`);
+        errors.push(`Conversations: ${convErr.message}`);
         console.warn('Conversation save warning:', convErr.message);
       }
-
-      if (upserted) {
-        conversationsSynced += 1;
-        existingConvMap.set(normalized.outstand_conversation_id, upserted);
-        const convKey = normalized.outstand_conversation_id;
-        const activity = remoteConversationActivity(rc);
-        const unchanged =
-          !options?.fullHistory &&
-          syncedConversationActivity.get(convKey) === activity &&
-          !hasPendingReply.has(convKey);
-        if (includeMessages && !unchanged) {
-          try {
-            const msgResult = await syncMessagesForConversation(upserted.id, convKey, {
-              fullHistory: options?.fullHistory,
-            });
-            messagesSynced += msgResult.syncedCount;
-            syncedConversationActivity.set(convKey, activity);
-          } catch (msgErr) {
-            const msg = (msgErr as Error).message;
-            errors.push(`Messages for ${normalized.outstand_conversation_id}: ${msg}`);
-            console.warn('Conversation message pull warning:', msg);
-          }
-        }
+      for (const saved of savedRows || []) {
+        existingConvMap.set(String(saved.outstand_conversation_id), saved);
       }
     }
+
+    // Pull messages only for conversations with new activity.
+    const toPull: Array<{ convKey: string; activity: string; id: string }> = [];
+    for (const c of pageConvs) {
+      const saved = existingConvMap.get(c.convKey);
+      if (!saved?.id) continue;
+      conversationsSynced += 1;
+      if (!includeMessages) continue;
+      const known = syncedConversationActivity.get(c.convKey);
+      const hasNewActivity =
+        options?.fullHistory ||
+        hasPendingReply.has(c.convKey) ||
+        (known !== undefined
+          ? known !== c.activity
+          : // First pass since the server started: trust the stored row unless Outstand reports newer activity.
+            !c.existing || conversationActivityChanged(c.existing, c.row));
+      if (hasNewActivity) toPull.push({ convKey: c.convKey, activity: c.activity, id: saved.id });
+      else syncedConversationActivity.set(c.convKey, c.activity);
+    }
+    await runBatched(toPull, 4, async (c) => {
+      try {
+        const msgResult = await syncMessagesForConversation(c.id, c.convKey, {
+          fullHistory: options?.fullHistory,
+        });
+        messagesSynced += msgResult.syncedCount;
+        syncedConversationActivity.set(c.convKey, c.activity);
+      } catch (msgErr) {
+        const msg = (msgErr as Error).message;
+        errors.push(`Messages for ${c.convKey}: ${msg}`);
+        console.warn('Conversation message pull warning:', msg);
+        // Never matches a real activity value, so the next pass retries this conversation.
+        syncedConversationActivity.set(c.convKey, '');
+      }
+    });
 
     const nextCursor = resp?.pagination?.hasMore ? resp?.pagination?.nextCursor : null;
     if (!nextCursor || options?.conversationId) break;

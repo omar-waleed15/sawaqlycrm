@@ -150,6 +150,14 @@ export function FeatureAccessProvider({ children }: { children: ReactNode }) {
     try {
       const res = await featureAccessApi.me();
       if (res?.features) {
+        // Re-checked on every window focus: only publish a new user when permissions actually changed,
+        // otherwise every page that reloads on user changes would reload each time the tab is focused.
+        if (JSON.stringify(res.features) === JSON.stringify(user.features)) {
+          setLiveState((prev) =>
+            prev?.userId === user.id && prev.ready ? prev : { userId: user.id, features: res.features, ready: true }
+          );
+          return;
+        }
         setLiveState({ userId: user.id, features: res.features, ready: true });
         setUser({ ...user, features: res.features });
       }
