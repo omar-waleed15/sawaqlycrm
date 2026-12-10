@@ -1818,6 +1818,8 @@ export const ar: Record<string, string> = {
   'social.period.today': 'اليوم',
   'social.period.7d': '7 أيام',
   'social.period.30d': '30 يوم',
+  'social.period.60d': '60 يوم',
+  'social.period.90d': '90 يوم',
   'social.period.thisMonth': 'هذا الشهر',
   'social.period.lastMonth': 'الشهر الماضي',
   'social.period.custom': 'فترة مخصصة',
