@@ -72,6 +72,7 @@ const client_meetings_1 = __importDefault(require("./routes/client_meetings"));
 const reports_1 = __importDefault(require("./routes/reports"));
 const social_1 = __importStar(require("./routes/social"));
 const feature_access_1 = __importDefault(require("./routes/feature_access"));
+const models_1 = __importDefault(require("./routes/models"));
 const socialSyncCron_1 = require("./lib/socialSyncCron");
 dotenv_1.default.config();
 const app = (0, express_1.default)();
@@ -119,6 +120,7 @@ app.use('/api/client-meetings', client_meetings_1.default);
 app.use('/api/reports', reports_1.default);
 app.use('/api/social', social_1.default);
 app.use('/api/feature-access', feature_access_1.default);
+app.use('/api/models', models_1.default);
 // 404 handler
 app.use((_req, res) => {
     res.status(404).json({ error: 'Route not found' });

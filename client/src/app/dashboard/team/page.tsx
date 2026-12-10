@@ -8,6 +8,7 @@ import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { usersApi } from '@/lib/api';
 import { User, UserRole } from '@/types';
 import Modal from '@/components/Modal';
+import TeamModelsTab from '@/components/team/TeamModelsTab';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -48,19 +49,23 @@ export default function TeamPage() {
 
   const canViewDirectoryTab = hasFeature('team.tab.directory');
   const canViewPerformanceTab = hasFeature('team.tab.performance');
+  const canViewModelsTab = hasFeature('team.tab.models');
+  const canManageModels = hasFeature('team.tab.models.manage');
 
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [modelCreateSignal, setModelCreateSignal] = useState(0);
 
   // Tab control
-  const [activeTab, setActiveTab] = useState<'directory' | 'performance'>('directory');
+  const [activeTab, setActiveTab] = useState<'directory' | 'performance' | 'models'>('directory');
   const allowedTeamTabs = useMemo(() => {
-    const list: Array<'directory' | 'performance'> = [];
+    const list: Array<'directory' | 'performance' | 'models'> = [];
     if (canViewDirectoryTab) list.push('directory');
     if (canViewPerformanceTab) list.push('performance');
+    if (canViewModelsTab) list.push('models');
     return list;
-  }, [canViewDirectoryTab, canViewPerformanceTab]);
+  }, [canViewDirectoryTab, canViewPerformanceTab, canViewModelsTab]);
   useEnsureAllowedTab(allowedTeamTabs, activeTab, setActiveTab);
 
   // Performance data & filter states
@@ -646,7 +651,7 @@ export default function TeamPage() {
     );
   };
 
-  if (!user || (user.role !== 'owner' && user.role !== 'team_leader')) return null;
+  if (!user || allowedTeamTabs.length === 0) return null;
 
   return (
     <div className="page-container fade-in">
@@ -659,6 +664,11 @@ export default function TeamPage() {
         {canViewDirectoryTab && activeTab === 'directory' && (
           <Button onClick={() => { resetForm(); setIsCreateOpen(true); }} className="gap-1.5">
             <Plus className="size-4" /> {t('team.addMember')}
+          </Button>
+        )}
+        {canViewModelsTab && canManageModels && activeTab === 'models' && (
+          <Button onClick={() => setModelCreateSignal((s) => s + 1)} className="gap-1.5">
+            <Plus className="size-4" /> {t('team.addModel')}
           </Button>
         )}
       </div>
@@ -688,6 +698,18 @@ export default function TeamPage() {
               }`}
             >
               {t('team.performance')}
+            </button>
+          )}
+          {canViewModelsTab && (
+            <button
+              onClick={() => setActiveTab('models')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+                activeTab === 'models'
+                  ? 'border-[#1D61E7] text-[#1D61E7] dark:text-[#60a5fa]'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {t('team.models')}
             </button>
           )}
         </div>
@@ -901,8 +923,10 @@ export default function TeamPage() {
         </div>
       )}
         </>
-      ) : (
+      ) : activeTab === 'performance' ? (
         renderPerformanceView()
+      ) : (
+        <TeamModelsTab canManage={canManageModels} createSignal={modelCreateSignal} />
       )}
 
       {/* CREATE MODAL */}

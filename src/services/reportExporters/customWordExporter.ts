@@ -2,6 +2,7 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  ExternalHyperlink,
   HeadingLevel,
   Packer,
   Paragraph,
@@ -10,14 +11,28 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  UnderlineType,
   WidthType,
 } from 'docx';
+import { resolvePostPermalink } from '../socialAnalyticsHelpers';
 import type { AssembledCustomReport } from './customReportAssembler';
 
+type CellContent = string | ExternalHyperlink;
+
 function cell(
-  text: string,
+  content: CellContent,
   opts: { bold?: boolean; fill?: string; color?: string; align?: (typeof AlignmentType)[keyof typeof AlignmentType]; rtl?: boolean } = {}
 ): TableCell {
+  const child =
+    typeof content === 'string'
+      ? new TextRun({
+          text: content,
+          bold: opts.bold,
+          color: opts.color || '0F172A',
+          size: 19,
+        })
+      : content;
+
   return new TableCell({
     shading: opts.fill ? { type: ShadingType.SOLID, color: opts.fill } : undefined,
     margins: { top: 80, bottom: 80, left: 110, right: 110 },
@@ -25,14 +40,7 @@ function cell(
       new Paragraph({
         alignment: opts.align || AlignmentType.CENTER,
         bidirectional: opts.rtl,
-        children: [
-          new TextRun({
-            text,
-            bold: opts.bold,
-            color: opts.color || '0F172A',
-            size: 19,
-          }),
-        ],
+        children: [child],
       }),
     ],
   });
@@ -40,7 +48,7 @@ function cell(
 
 function buildTable(
   headers: string[],
-  rows: string[][],
+  rows: CellContent[][],
   rtl: boolean
 ): Table {
   const startAlign = rtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
@@ -234,13 +242,35 @@ export async function generateCustomReportWord(report: AssembledCustomReport): P
     children.push(
       heading(isAr ? 'أفضل المنشورات' : 'Top Performing Posts'),
       buildTable(
-        [isAr ? 'المنشور' : 'Caption', isAr ? 'المنصة' : 'Platform', isAr ? 'المشاهدات' : 'Views', isAr ? 'التفاعل' : 'Engagements'],
-        report.topPosts.map((p) => [
-          String(p.caption || '(No caption)').slice(0, 75),
-          String(p.platform),
-          Number(p.views_count || p.total_plays || 0).toLocaleString(),
-          Number(p.total_interactions || 0).toLocaleString(),
-        ]),
+        [
+          isAr ? 'المنشور' : 'Caption',
+          isAr ? 'المنصة' : 'Platform',
+          isAr ? 'المشاهدات' : 'Views',
+          isAr ? 'التفاعل' : 'Engagements',
+          isAr ? 'الرابط' : 'Post Link',
+        ],
+        report.topPosts.map((p): CellContent[] => {
+          const url = resolvePostPermalink(p);
+          return [
+            String(p.caption || '(No caption)').slice(0, 75),
+            String(p.platform),
+            Number(p.views_count || p.total_plays || 0).toLocaleString(),
+            Number(p.total_interactions || 0).toLocaleString(),
+            url
+              ? new ExternalHyperlink({
+                  link: url,
+                  children: [
+                    new TextRun({
+                      text: url,
+                      color: '1D61E7',
+                      underline: { type: UnderlineType.SINGLE },
+                      size: 17,
+                    }),
+                  ],
+                })
+              : '—',
+          ];
+        }),
         isAr
       )
     );

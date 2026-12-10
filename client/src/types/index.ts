@@ -1341,3 +1341,25 @@ export interface FeatureAccessPolicyResponse {
   }>;
 }
 
+export interface TeamModelPhoto {
+  id: string;
+  model_id: string;
+  storage_path: string;
+  public_url: string;
+  is_primary: boolean;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface TeamModel {
+  id: string;
+  name: string;
+  phone: string;
+  notes?: string | null;
+  cover_photo_url?: string | null;
+  photos: TeamModelPhoto[];
+  created_by?: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+

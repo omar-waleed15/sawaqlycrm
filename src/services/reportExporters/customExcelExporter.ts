@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { resolvePostPermalink } from '../socialAnalyticsHelpers';
 import type { AssembledCustomReport } from './customReportAssembler';
 
 function styleHeaderRow(row: ExcelJS.Row, colCount: number, bg = '1D61E7') {
@@ -187,15 +188,20 @@ export async function generateCustomReportExcel(report: AssembledCustomReport): 
     ]);
     styleHeaderRow(hdr, 7);
     for (const p of report.topPosts) {
-      ws.addRow([
+      const url = resolvePostPermalink(p);
+      const row = ws.addRow([
         p.caption || '',
         p.platform,
         p.post_type,
         p.views_count || p.total_plays || 0,
         p.total_interactions || 0,
         p.computed_engagement_rate || 0,
-        p.permalink || '',
+        url ? { text: url, hyperlink: url } : '',
       ]);
+      if (url) {
+        const linkCell = row.getCell(7);
+        linkCell.font = { color: { argb: 'FF1D61E7' }, underline: true };
+      }
     }
   }
 

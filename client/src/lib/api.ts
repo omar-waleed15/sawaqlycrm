@@ -1289,6 +1289,51 @@ export const featureAccessApi = {
     }),
 };
 
+// ── Team Models Directory API ──────────────────────────────────────────────
+export const modelsApi = {
+  list: () =>
+    request<{ models: import('@/types').TeamModel[]; warning?: string }>('/models'),
+
+  create: (data: { name: string; phone: string; notes?: string | null }) =>
+    request<{ model: import('@/types').TeamModel }>('/models', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, data: { name?: string; phone?: string; notes?: string | null }) =>
+    request<{ model: import('@/types').TeamModel }>(`/models/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  delete: (id: string) =>
+    request<{ success: boolean }>(`/models/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  uploadPhotos: (id: string, files: File[]) => {
+    const fd = new FormData();
+    for (const file of files) {
+      fd.append('photos', file);
+    }
+    return uploadFile(`/models/${encodeURIComponent(id)}/photos`, fd) as Promise<{
+      model: import('@/types').TeamModel;
+    }>;
+  },
+
+  setPrimaryPhoto: (id: string, photoId: string) =>
+    request<{ model: import('@/types').TeamModel }>(
+      `/models/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}/primary`,
+      { method: 'PUT' }
+    ),
+
+  deletePhoto: (id: string, photoId: string) =>
+    request<{ model: import('@/types').TeamModel }>(
+      `/models/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}`,
+      { method: 'DELETE' }
+    ),
+};
+
 
 
 

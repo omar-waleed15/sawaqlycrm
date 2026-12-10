@@ -1,4 +1,5 @@
 import type { AssembledCustomReport } from './customReportAssembler';
+import { resolvePostPermalink } from '../socialAnalyticsHelpers';
 
 function csvCell(val: unknown): string {
   const s = String(val ?? '');
@@ -78,7 +79,7 @@ export function generateCustomReportCsv(report: AssembledCustomReport): Buffer {
     pushRow(['Section', 'Top Performing Posts']);
     pushRow(['Caption', 'Platform', 'Type', 'Views', 'Engagements', 'ER %', 'URL']);
     for (const p of report.topPosts) {
-      pushRow([p.caption || '', p.platform, p.post_type, p.views_count || p.total_plays || 0, p.total_interactions || 0, p.computed_engagement_rate || 0, p.permalink || '']);
+      pushRow([p.caption || '', p.platform, p.post_type, p.views_count || p.total_plays || 0, p.total_interactions || 0, p.computed_engagement_rate || 0, resolvePostPermalink(p) || '']);
     }
     lines.push('');
   }

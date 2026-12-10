@@ -36,6 +36,7 @@ import clientMeetingsRoutes from './routes/client_meetings';
 import reportsRoutes from './routes/reports';
 import socialRoutes, { outstandWebhookHandler } from './routes/social';
 import featureAccessRoutes from './routes/feature_access';
+import modelsRoutes from './routes/models';
 import { startSocialSyncWorker } from './lib/socialSyncCron';
 
 dotenv.config();
@@ -89,6 +90,7 @@ app.use('/api/client-meetings', clientMeetingsRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/social', socialRoutes);
 app.use('/api/feature-access', featureAccessRoutes);
+app.use('/api/models', modelsRoutes);
 
 // 404 handler
 app.use((_req, res) => {

@@ -99,6 +99,32 @@ function getPostScoreByMetric(post: any, sortBy: PostRankMetric): number {
   return Number(post.views_count || 0) || Number(post.total_plays || 0) || Number(post.impressions || 0);
 }
 
+/** Resolve a safe https/http permalink from any post row shape or nested analytics payload. */
+export function resolvePostPermalink(post: Record<string, any> | null | undefined): string | null {
+  if (!post || typeof post !== 'object') return null;
+  const analytics = post.analytics_json as Record<string, any> | undefined;
+  const candidates = [
+    post.permalink,
+    post.platformPostUrl,
+    post.platform_post_url,
+    post.url,
+    analytics?.platform_post_url,
+    analytics?.permalink,
+    analytics?.url,
+    analytics?.metrics?.platform_post_url,
+  ];
+  for (const c of candidates) {
+    const raw = String(c ?? '').trim();
+    if (/^https?:\/\//i.test(raw)) return raw;
+  }
+  const plat = String(post.platform || '').toLowerCase();
+  const postId = String(post.post_id || '').trim();
+  if (plat === 'facebook' && postId && /^\d[\d_]*$/.test(postId)) {
+    return `https://www.facebook.com/${postId}`;
+  }
+  return null;
+}
+
 /** Enrich valid posts with ER% and engagement totals, returning combined + per-account top winners. */
 export function rankTopPosts(
   posts: any[],
@@ -116,6 +142,7 @@ export function rankTopPosts(
         Number(p.saves_count || 0);
       return {
         ...p,
+        permalink: resolvePostPermalink(p),
         total_interactions: interactions,
         shares_plus_saves: Number(p.shares_count || 0) + Number(p.saves_count || 0),
         computed_engagement_rate: computePostEngagementRate(p),

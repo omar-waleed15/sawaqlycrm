@@ -683,6 +683,7 @@ export async function syncSinglePostAnalytics(outstandPostId: string, includeRet
       .from('client_social_posts')
       .update({
         post_type: detectedPostType,
+        ...(item?.platform_post_url ? { permalink: String(item.platform_post_url) } : {}),
         ...mapPostAnalyticsToColumns(item),
         analytics_json: item,
         last_metrics_sync_at: new Date().toISOString(),

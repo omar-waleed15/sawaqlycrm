@@ -63,7 +63,6 @@ interface ClientSocialAnalyticsViewProps {
 }
 
 type PeriodPreset = 'today' | '7d' | '30d' | 'this_month' | 'last_month' | 'custom';
-type TrendMetricKey = 'views' | 'reach' | 'total_interactions';
 type MoMMetricKey = 'views' | 'reach' | 'total_interactions' | 'followers_count' | 'output_total';
 type TopRankKey = 'views' | 'reach' | 'engagements' | 'engagement_rate' | 'shares_saves';
 
@@ -238,7 +237,6 @@ export default function ClientSocialAnalyticsView({
   const [channelViewMode, setChannelViewMode] = useState<'platform' | 'account'>('platform');
   const [topRankBy, setTopRankBy] = useState<TopRankKey>('views');
   const [topViewMode, setTopViewMode] = useState<'combined' | 'per_account'>('combined');
-  const [trendMetric, setTrendMetric] = useState<TrendMetricKey>('views');
   const [postsSearch, setPostsSearch] = useState('');
   const [postsTypeFilter, setPostsTypeFilter] = useState('all');
 
@@ -379,7 +377,6 @@ export default function ClientSocialAnalyticsView({
   const allAccounts = useMemo(() => overview?.accounts || [], [overview?.accounts]);
   const platformBreakdown = useMemo(() => overview?.platformBreakdown || [], [overview?.platformBreakdown]);
   const accountBreakdown = useMemo(() => overview?.accountBreakdown || [], [overview?.accountBreakdown]);
-  const dailyTrend = useMemo(() => overview?.dailyTrend || [], [overview?.dailyTrend]);
   const formatPerformance = useMemo(() => overview?.formatPerformance || [], [overview?.formatPerformance]);
   const topPosts = useMemo(() => overview?.topPosts || [], [overview?.topPosts]);
   const topPostsByAccount = useMemo(() => overview?.topPostsByAccount || {}, [overview?.topPostsByAccount]);
@@ -431,17 +428,6 @@ export default function ClientSocialAnalyticsView({
     }
     return Math.max(...activeMoMSeries.map((pt) => getMoMPointValue(pt, momMetric)), 1);
   }, [activeMoMSeries, momMetric, momSplitByPlatform, splitPlatformKeys, monthlyProgress]);
-
-  const maxTrendValue = useMemo(() => {
-    return Math.max(
-      ...dailyTrend.map((d) => {
-        if (trendMetric === 'reach') return d.reach || 0;
-        if (trendMetric === 'total_interactions') return d.total_interactions || 0;
-        return d.views || d.impressions || 0;
-      }),
-      1
-    );
-  }, [dailyTrend, trendMetric]);
 
   const filteredPosts = useMemo(() => {
     const q = postsSearch.trim().toLowerCase();
@@ -1451,139 +1437,70 @@ export default function ClientSocialAnalyticsView({
             </CardContent>
           </Card>
 
-          {/* Daily Trend + Audience Demographics */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card className="border border-border">
-              <CardContent className="p-4 sm:p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="font-bold text-sm flex items-center gap-2 text-foreground">
-                    <BarChart3 className="size-4 text-[#1D61E7]" />
-                    {t('social.dailyTrendTitle')}
-                  </h4>
-                  <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-0.5">
-                    {(
-                      [
-                        ['views', t('social.views')],
-                        ['reach', t('social.reach')],
-                        ['total_interactions', t('social.engagements')],
-                      ] as [TrendMetricKey, string][]
-                    ).map(([k, lbl]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setTrendMetric(k)}
-                        className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
-                          trendMetric === k
-                            ? 'bg-background text-[#1D61E7] shadow-xs'
-                            : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
+          {/* Audience Demographics */}
+          <Card className="border border-border">
+            <CardContent className="p-4 sm:p-5 space-y-3">
+              <h4 className="font-bold text-sm flex items-center gap-2 text-foreground">
+                <Users className="size-4 text-emerald-600" />
+                {t('social.demographics')}
+              </h4>
+              {Object.keys(overview?.demographics || {}).length === 0 ? (
+                <div className="empty-state py-10">
+                  <p className="text-xs text-muted-foreground max-w-xs">
+                    {t('social.demographicsHint')}
+                  </p>
                 </div>
-                {dailyTrend.length === 0 ? (
-                  <div className="empty-state py-10">
-                    <p className="text-xs text-muted-foreground">
-                      Click &quot;{t('social.syncMetrics')}&quot; to snapshot daily trend points.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <div className="flex justify-end text-[10px] font-mono text-muted-foreground tabular-nums">
-                      Max: {maxTrendValue.toLocaleString()}
-                    </div>
-                    <div className="flex items-end gap-1.5 h-40 overflow-x-auto pb-1 border-b border-border/60">
-                      {dailyTrend.map((d) => {
-                        const val =
-                          trendMetric === 'reach'
-                            ? d.reach || 0
-                            : trendMetric === 'total_interactions'
-                              ? d.total_interactions || 0
-                              : d.views || d.impressions || 0;
-                        const h = Math.max(Math.round((val / maxTrendValue) * 100), 5);
-                        return (
-                          <div key={d.date} className="flex-1 min-w-[22px] h-full flex flex-col justify-end items-center gap-1 group">
-                            <div
-                              className="w-full max-w-[24px] bg-[#1D61E7]/85 group-hover:bg-[#1D61E7] rounded-t-md transition-all"
-                              style={{ height: `${h}%` }}
-                              title={`${d.date}: Views ${(d.views || d.impressions || 0).toLocaleString()}, Reach ${d.reach.toLocaleString()}, Engagements ${d.total_interactions.toLocaleString()}`}
-                            />
-                            <span className="text-[9px] text-muted-foreground tabular-nums">{d.date.slice(5)}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="border border-border">
-              <CardContent className="p-4 sm:p-5 space-y-3">
-                <h4 className="font-bold text-sm flex items-center gap-2 text-foreground">
-                  <Users className="size-4 text-emerald-600" />
-                  {t('social.demographics')}
-                </h4>
-                {Object.keys(overview?.demographics || {}).length === 0 ? (
-                  <div className="empty-state py-10">
-                    <p className="text-xs text-muted-foreground max-w-xs">
-                      {t('social.demographicsHint')}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3 max-h-72 overflow-y-auto pr-1 text-xs">
-                    {Object.entries((overview?.demographics || {}) as Record<string, Record<string, unknown>>).map(([accId, demo]) => {
-                      const bars = extractDemographicBars(demo);
-                      const maxVal = Math.max(...bars.map((b) => b.value), 1);
-                      return (
-                        <div key={accId} className="p-3 rounded-xl bg-muted/25 border border-border space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-foreground">{String(demo.accountName || '')}</span>
-                            {typeof demo.platform === 'string' && <PlatformBadge platform={demo.platform} />}
-                          </div>
-                          {bars.length === 0 ? (
-                            <p className="text-[11px] text-muted-foreground">{t('social.demographicsHint')}</p>
-                          ) : (
-                            <div className="space-y-1.5">
-                              {bars.map((b, bIdx) => {
-                                const pct = Math.min(
-                                  100,
-                                  Math.round(b.percentage != null ? b.percentage : (b.value / maxVal) * 100)
-                                );
-                                return (
-                                  <div key={`${accId}-${b.key}-${bIdx}`} className="space-y-0.5">
-                                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                                      <span className="truncate font-medium flex items-center gap-1.5 min-w-0">
-                                        {b.breakdown && b.breakdown !== 'general' && (
-                                          <span className="text-[9px] uppercase tracking-wider px-1 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
-                                            {b.breakdown}
-                                          </span>
-                                        )}
-                                        <span className="truncate">{b.label}</span>
-                                      </span>
-                                      <span className="tabular-nums text-muted-foreground font-semibold shrink-0">
-                                        {b.value.toLocaleString()}
-                                        {b.percentage != null ? ` (${b.percentage}%)` : ''}
-                                      </span>
-                                    </div>
-                                    <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
-                                      <div className="h-full bg-[#1D61E7] rounded-full" style={{ width: `${pct}%` }} />
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
+              ) : (
+                <div className="space-y-3 max-h-72 overflow-y-auto pr-1 text-xs">
+                  {Object.entries((overview?.demographics || {}) as Record<string, Record<string, unknown>>).map(([accId, demo]) => {
+                    const bars = extractDemographicBars(demo);
+                    const maxVal = Math.max(...bars.map((b) => b.value), 1);
+                    return (
+                      <div key={accId} className="p-3 rounded-xl bg-muted/25 border border-border space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">{String(demo.accountName || '')}</span>
+                          {typeof demo.platform === 'string' && <PlatformBadge platform={demo.platform} />}
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                        {bars.length === 0 ? (
+                          <p className="text-[11px] text-muted-foreground">{t('social.demographicsHint')}</p>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {bars.map((b, bIdx) => {
+                              const pct = Math.min(
+                                100,
+                                Math.round(b.percentage != null ? b.percentage : (b.value / maxVal) * 100)
+                              );
+                              return (
+                                <div key={`${accId}-${b.key}-${bIdx}`} className="space-y-0.5">
+                                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                                    <span className="truncate font-medium flex items-center gap-1.5 min-w-0">
+                                      {b.breakdown && b.breakdown !== 'general' && (
+                                        <span className="text-[9px] uppercase tracking-wider px-1 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+                                          {b.breakdown}
+                                        </span>
+                                      )}
+                                      <span className="truncate">{b.label}</span>
+                                    </span>
+                                    <span className="tabular-nums text-muted-foreground font-semibold shrink-0">
+                                      {b.value.toLocaleString()}
+                                      {b.percentage != null ? ` (${b.percentage}%)` : ''}
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                                    <div className="h-full bg-[#1D61E7] rounded-full" style={{ width: `${pct}%` }} />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* All Published & Imported Posts Leaderboard Table */}
           <Card className="border border-border overflow-hidden">
