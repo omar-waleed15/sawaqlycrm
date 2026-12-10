@@ -55,8 +55,8 @@ export default function ClosedClientMeetings({ client }: ClosedClientMeetingsPro
     user &&
     ['owner', 'team_leader', 'account_manager', 'sales'].includes(user.role)
   );
-  const canEditQuestions =
-    user?.role === 'owner' || user?.role === 'team_leader';
+  // Anyone who can manage meetings can adjust a meeting's questions; the standard questions live in Settings.
+  const canEditQuestions = Boolean(user);
 
   const [loading, setLoading] = useState(true);
   const [meetings, setMeetings] = useState<ClientMeeting[]>([]);

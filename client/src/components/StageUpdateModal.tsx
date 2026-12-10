@@ -44,8 +44,8 @@ export default function StageUpdateModal({
 }: StageUpdateModalProps) {
   const { user } = useAuth();
   const { t, locale } = useLanguage();
-  const canEditBriefQuestions =
-    user?.role === 'owner' || user?.role === 'team_leader';
+  // Anyone scheduling the meeting can adjust its questions; the standard questions live in Settings.
+  const canEditBriefQuestions = Boolean(user);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');

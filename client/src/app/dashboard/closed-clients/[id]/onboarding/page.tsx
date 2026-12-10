@@ -132,11 +132,8 @@ export default function ClosedClientOnboardingPage({ params }: PageProps) {
             brief_answers: {},
           });
           setCanViewSocialCredentials(Boolean(accessRes?.can_view));
-          setCanEditBriefQuestions(
-            Boolean(templateRes?.can_edit) ||
-              userRole === 'owner' ||
-              userRole === 'team_leader'
-          );
+          // A new client's questions start from the standard ones and anyone can adjust them here.
+          setCanEditBriefQuestions(true);
           setClientMeetings([]);
           hasLoadedOnce.current = true;
         })

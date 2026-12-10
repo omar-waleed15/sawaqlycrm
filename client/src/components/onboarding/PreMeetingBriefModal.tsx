@@ -47,8 +47,8 @@ function PreMeetingBriefBody({
   const { user } = useAuth();
   const { t, locale } = useLanguage();
 
-  const canEditQuestions =
-    user?.role === 'owner' || user?.role === 'team_leader';
+  // Anyone preparing the meeting can adjust its questions; the standard questions live in Settings.
+  const canEditQuestions = Boolean(user);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

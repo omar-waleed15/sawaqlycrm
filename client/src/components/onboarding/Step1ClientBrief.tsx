@@ -9,7 +9,9 @@ import {
   SocialCredentialPlatform,
   SocialCredentialsAccessPolicy,
 } from '@/types';
+import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
+import { useFeatureAccess } from '@/lib/featureAccess';
 import { useLanguage } from '@/lib/i18n';
 import { clientOnboardingApi } from '@/lib/api';
 import { Input } from '@/components/ui/input';
@@ -62,9 +64,10 @@ export default function Step1ClientBrief({
   const { user } = useAuth();
   const { t, locale } = useLanguage();
   const isOwner = user?.role === 'owner';
-  const isEditorRole =
-    canEditBriefQuestions &&
-    (user?.role === 'owner' || user?.role === 'team_leader');
+  // Editing here changes this client's questions only; the standard questions are edited in Settings.
+  const isEditorRole = canEditBriefQuestions;
+  const { hasFeature } = useFeatureAccess();
+  const canOpenStandardQuestions = hasFeature('settings.tab.agency');
 
   const [revealedPasswords, setRevealedPasswords] = useState<
     Record<SocialCredentialPlatform, boolean>
@@ -376,6 +379,17 @@ export default function Step1ClientBrief({
               </h3>
               <p className="text-xs text-muted-foreground">
                 {t('briefEditor.clientCustomModeSub')}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t('briefEditor.standardInSettingsHint')}{' '}
+                {canOpenStandardQuestions && (
+                  <Link
+                    href="/dashboard/settings?tab=agency"
+                    className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                  >
+                    {t('briefEditor.openStandardSettings')}
+                  </Link>
+                )}
               </p>
             </div>
             <BriefQuestionsEditor
