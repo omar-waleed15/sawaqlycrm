@@ -24,29 +24,6 @@ CREATE INDEX IF NOT EXISTS idx_ccr_client_created
 CREATE INDEX IF NOT EXISTS idx_ccr_template
   ON public.client_custom_reports (is_template, created_at DESC);
 
+-- Only the CRM server (service role) reads and writes this table, like clients and client_reports,
+-- so row level security is on with no policies for browser sessions.
 ALTER TABLE public.client_custom_reports ENABLE ROW LEVEL SECURITY;
-
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'client_custom_reports'
-      AND policyname = 'Authenticated users can read client_custom_reports'
-  ) THEN
-    CREATE POLICY "Authenticated users can read client_custom_reports"
-      ON public.client_custom_reports FOR SELECT
-      USING (auth.uid() IS NOT NULL);
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'client_custom_reports'
-      AND policyname = 'Authenticated users can write client_custom_reports'
-  ) THEN
-    CREATE POLICY "Authenticated users can write client_custom_reports"
-      ON public.client_custom_reports FOR ALL
-      USING (auth.uid() IS NOT NULL);
-  END IF;
-END $$;
