@@ -315,7 +315,7 @@ export default function ClientSocialAnalyticsView({
     setSyncingHistory(true);
     try {
       const res = await socialApi.syncClientHistory(clientId, {
-        months: momMonths,
+        months: 2,
         includePostImport: true,
         forceRefresh: true,
       });
@@ -546,7 +546,7 @@ export default function ClientSocialAnalyticsView({
                   onClick={handleSyncHistory}
                 >
                   {syncingHistory ? <Loader2 className="size-3.5 animate-spin" /> : <History className="size-3.5" />}
-                  {syncingHistory ? t('social.syncingHistory') : t('social.sync6Months')}
+                  {syncingHistory ? t('social.syncingHistory') : t('social.sync2Months')}
                 </Button>
               )}
               <Button

@@ -1904,7 +1904,7 @@ export const ar: Record<string, string> = {
   'social.noOverviewMatch': 'لا يوجد عملاء مطابقون لمعايير البحث الحالية.',
   'social.allPlatformsCombined': 'كل المنصات (الإجمالي المجمع)',
   'social.allAccountsOnScope': 'كل الحسابات في النطاق',
-  'social.sync6Months': 'مزامنة آخر 6 أشهر',
+  'social.sync2Months': 'مزامنة آخر شهرين',
   'social.syncingHistory': 'جاري سحب السجل...',
   'social.channelComparisonTitle': 'مقارنة الأداء: الإجمالي مقابل كل منصة وكل حساب',
   'social.combinedTotal': 'الإجمالي المجمع',
