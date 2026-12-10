@@ -25,8 +25,12 @@ const VALID_MEETING_TYPES = new Set([
 
 const VALID_MEETING_STATUSES = new Set(['scheduled', 'completed', 'cancelled']);
 
+/**
+ * A meeting's own questions: anyone who can schedule or edit meetings (the route checks access).
+ * Editing them never changes the standard questions, and only reaches the client's questions on request.
+ */
 function canEditBriefQuestions(user: AuthRequest['user']): boolean {
-  return user?.role === 'owner' || user?.role === 'team_leader';
+  return Boolean(user);
 }
 
 function getClientEffectiveBrief(

@@ -47,8 +47,17 @@ const STEP_KEY_MAP: Record<number, string> = {
 /**
  * Strip or decrypt social_credentials on an onboarding record based on caller permission.
  */
-function canEditBriefQuestions(user: AuthRequest['user']): boolean {
+/** Standard (global) questions in Settings: owners and team leaders (Agency settings access is checked separately). */
+function canEditStandardQuestions(user: AuthRequest['user']): boolean {
   return user?.role === 'owner' || user?.role === 'team_leader';
+}
+
+/**
+ * One client's own onboarding questions: anyone who can open that client's onboarding (the route checks access),
+ * so the team can adjust questions for this client before the meeting. The standard questions stay unchanged.
+ */
+function canEditBriefQuestions(user: AuthRequest['user']): boolean {
+  return Boolean(user);
 }
 
 /**
@@ -89,7 +98,7 @@ router.get(
       const questions = await getDefaultBriefQuestions();
       res.json({
         questions,
-        can_edit: canEditBriefQuestions(req.user) || (await isFeatureEnabledForUser(req.user, 'settings.tab.agency')),
+        can_edit: canEditStandardQuestions(req.user) || (await isFeatureEnabledForUser(req.user, 'settings.tab.agency')),
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to load default brief questions' });
@@ -103,7 +112,7 @@ router.put(
   authMiddleware,
   briefTemplateReadAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
-    if (!canEditBriefQuestions(req.user) && !(await isFeatureEnabledForUser(req.user, 'settings.tab.agency'))) {
+    if (!canEditStandardQuestions(req.user) && !(await isFeatureEnabledForUser(req.user, 'settings.tab.agency'))) {
       res.status(403).json({ error: 'Access denied. Agency Settings access required to edit brief questions.' });
       return;
     }
@@ -123,7 +132,7 @@ router.post(
   authMiddleware,
   briefTemplateReadAccess,
   async (req: AuthRequest, res: Response): Promise<void> => {
-    if (!canEditBriefQuestions(req.user) && !(await isFeatureEnabledForUser(req.user, 'settings.tab.agency'))) {
+    if (!canEditStandardQuestions(req.user) && !(await isFeatureEnabledForUser(req.user, 'settings.tab.agency'))) {
       res.status(403).json({ error: 'Access denied. Agency Settings access required to reset brief questions.' });
       return;
     }
