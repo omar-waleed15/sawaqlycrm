@@ -1077,7 +1077,7 @@ router.get('/clients/:clientId/overview', authMiddleware, socialClientAnalyticsA
 
 router.post('/clients/:clientId/sync-history', authMiddleware, socialClientAnalyticsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { clientId } = req.params;
-  const months = Math.max(3, Math.min(12, Number(req.body?.months || 6) || 6));
+  const months = Math.max(1, Math.min(12, Number(req.body?.months || 2) || 2));
   const includePostImport = req.body?.includePostImport !== false;
   const forceRefresh = Boolean(req.body?.forceRefresh);
 
@@ -1092,7 +1092,10 @@ router.post('/clients/:clientId/sync-history', authMiddleware, socialClientAnaly
       return;
     }
 
-    const sinceBackfillIso = buildMonthWindows(months)[0].sinceIso;
+    // Posts from the same day `months` calendar months ago, which also covers every month rebuilt below.
+    const backfillSince = new Date();
+    backfillSince.setUTCMonth(backfillSince.getUTCMonth() - months);
+    const sinceBackfillIso = backfillSince.toISOString();
     let totalMonthsSynced = 0;
     let queuedImports = 0;
     let monthlyTableWarning: string | undefined;
@@ -1104,7 +1107,8 @@ router.post('/clients/:clientId/sync-history', authMiddleware, socialClientAnaly
         try {
           const impRes = await enqueueAccountImport(acc, {
             since: sinceBackfillIso,
-            limit: 200,
+            // The date bounds the import; a high cap keeps busy pages (Reels count twice on Facebook) from being cut short.
+            limit: 1000,
             triggeredBy: req.user!.id,
           });
           if ((impRes as any)?.job) queuedImports += 1;

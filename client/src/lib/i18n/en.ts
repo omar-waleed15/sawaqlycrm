@@ -1904,7 +1904,7 @@ export const en: Record<string, string> = {
   'social.noOverviewMatch': 'No clients match your current filters.',
   'social.allPlatformsCombined': 'All Platforms (Combined)',
   'social.allAccountsOnScope': 'All Accounts in Scope',
-  'social.sync6Months': 'Sync 6M History',
+  'social.sync2Months': 'Sync 2M History',
   'social.syncingHistory': 'Syncing History...',
   'social.channelComparisonTitle': 'Combined vs. Platform & Account Comparison',
   'social.combinedTotal': 'Combined Total',
