@@ -5,6 +5,7 @@ import {
   classifyPostType,
   isWithinOutstandScheduleHorizon,
   validateAndBuildOutstandPostPayload,
+  isImportedOutstandPost,
   normalizeRemoteConversation,
   normalizeRemoteMessage,
   groupRemoteAccountsByPage,
@@ -263,6 +264,32 @@ export async function reconcilePendingImportJobs(outstandAccountId: string): Pro
   }
 }
 
+type ImportSync = { done: boolean; promise: Promise<void> };
+const importSyncs = new Map<string, ImportSync>();
+
+/**
+ * Pulls an import's posts into the CRM once Outstand reports the job finished: posts, analytics for every
+ * new post (which also hides duplicate Facebook Reel copies), then the monthly history. Runs once per import,
+ * whether triggered by the webhook or by the import dialog polling.
+ */
+export function syncAfterImport(accountRow: any, importId: string): ImportSync {
+  const existing = importSyncs.get(importId);
+  if (existing) return existing;
+  const entry: ImportSync = { done: false, promise: Promise.resolve() };
+  entry.promise = (async () => {
+    try {
+      await syncAccountMetricsAndPosts(accountRow, undefined, undefined, { analyticsLimit: 1000 });
+      await syncAccountMonthlyHistory(accountRow, 6, true);
+    } catch (err) {
+      console.warn(`Post-import sync failed for ${importId}:`, (err as Error).message);
+    } finally {
+      entry.done = true;
+    }
+  })();
+  importSyncs.set(importId, entry);
+  return entry;
+}
+
 async function runBatched<T>(items: T[], concurrency: number, fn: (item: T) => Promise<void>) {
   for (let i = 0; i < items.length; i += concurrency) {
     await Promise.all(items.slice(i, i + concurrency).map((item) => fn(item).catch(() => {})));
@@ -351,7 +378,8 @@ export function buildPeriodSnapshotFromMetricsAndPosts(metrics: any, postRows: a
 export async function syncAccountMetricsAndPosts(
   accountRow: any,
   sinceIso?: string,
-  untilIso?: string
+  untilIso?: string,
+  options: { analyticsLimit?: number } = {}
 ) {
   const outstandId = accountRow.outstand_account_id;
   if (!outstandId) return null;
@@ -463,7 +491,7 @@ export async function syncAccountMetricsAndPosts(
             post_id: String(platformPostId),
             platform: network,
             post_type: postType,
-            source: p.source === 'imported' || p.isImported ? 'imported' : 'outstand',
+            source: isImportedOutstandPost(p, accDest) ? 'imported' : 'outstand',
             status: statusVal,
             caption: captionText,
             media_url: firstMediaUrl,
@@ -483,7 +511,8 @@ export async function syncAccountMetricsAndPosts(
 
     // Fetch per-post analytics (captures views, likes, comments, shares AND FB/IG Reel detection!)
     if (newOrStaleOutstandPostIds.length > 0) {
-      await runBatched(newOrStaleOutstandPostIds.slice(0, 50), 5, async (postId) => {
+      // Per-post analytics also flags Facebook Reels that were imported twice, so after an import we cover all new posts.
+      await runBatched(newOrStaleOutstandPostIds.slice(0, options.analyticsLimit ?? 50), 5, async (postId) => {
         await syncSinglePostAnalytics(postId, false);
       });
     }

@@ -224,6 +224,7 @@ export default function ClientSocialAnalyticsView({
   canManageAccounts = true,
 }: ClientSocialAnalyticsViewProps) {
   const { t, locale } = useLanguage();
+  const isAr = locale === 'ar';
   const [preset, setPreset] = useState<PeriodPreset>('30d');
   const [customSince, setCustomSince] = useState('');
   const [customUntil, setCustomUntil] = useState('');
@@ -258,6 +259,18 @@ export default function ClientSocialAnalyticsView({
   );
   const [importLimit, setImportLimit] = useState(50);
   const [runningImport, setRunningImport] = useState(false);
+  // Live progress of the import started from the dialog
+  const [importRun, setImportRun] = useState<{
+    importId: string;
+    status: string;
+    sync: 'waiting' | 'running' | 'done';
+    imported: number;
+    skipped: number;
+    failed: number;
+    error: string | null;
+    totals: { posts: number; hiddenReelCopies: number } | null;
+    timedOut?: boolean;
+  } | null>(null);
 
   // Post Analytics Modal
   const [inspectPost, setInspectPost] = useState<SocialPostMetric | null>(null);
@@ -343,17 +356,88 @@ export default function ClientSocialAnalyticsView({
     if (!importTargetAcc) return;
     setRunningImport(true);
     try {
-      await socialApi.importAccountPosts(importTargetAcc.id, {
+      const res = await socialApi.importAccountPosts(importTargetAcc.id, {
         since: new Date(importSince + 'T00:00:00Z').toISOString(),
         limit: importLimit,
       });
-      setImportTargetAcc(null);
-      void loadOverview(true);
+      if (res.skippedReason) {
+        alert(res.skippedReason);
+        return;
+      }
+      const importId = res.job?.outstand_import_id || res.job?.id;
+      if (!importId) {
+        setImportTargetAcc(null);
+        void loadOverview(true);
+        return;
+      }
+      setImportRun({
+        importId: String(importId),
+        status: res.job?.status || 'queued',
+        sync: 'waiting',
+        imported: 0,
+        skipped: 0,
+        failed: 0,
+        error: null,
+        totals: null,
+      });
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Import request failed');
     } finally {
       setRunningImport(false);
     }
+  };
+
+  // Poll the running import until Outstand finishes and its posts are in the CRM, then refresh the view.
+  const importRunId = importRun?.importId;
+  const importRunDone = importRun?.sync === 'done' || Boolean(importRun?.timedOut);
+  const importAccountId = importTargetAcc?.id;
+  useEffect(() => {
+    if (!importRunId || importRunDone || !importAccountId) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const startedAt = Date.now();
+    const poll = async () => {
+      try {
+        const r = await socialApi.getImportJob(importAccountId, importRunId);
+        if (cancelled) return;
+        setImportRun((prev) =>
+          prev && prev.importId === importRunId
+            ? {
+                ...prev,
+                status: r.job.status,
+                sync: r.sync,
+                imported: Number(r.job.imported_count || 0),
+                skipped: Number(r.job.skipped_count || 0),
+                failed: Number(r.job.failed_count || 0),
+                error: r.job.error || null,
+                totals: r.totals,
+              }
+            : prev
+        );
+        if (r.sync === 'done') {
+          void loadOverview(true);
+          return;
+        }
+      } catch {
+        // Keep polling; a single failed status read is not fatal.
+      }
+      if (cancelled) return;
+      if (Date.now() - startedAt > 5 * 60 * 1000) {
+        setImportRun((prev) => (prev ? { ...prev, timedOut: true } : prev));
+        return;
+      }
+      timer = setTimeout(poll, 3000);
+    };
+    timer = setTimeout(poll, 2000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [importRunId, importRunDone, importAccountId, loadOverview]);
+
+  const closeImportDialog = () => {
+    setImportTargetAcc(null);
+    setImportRun(null);
   };
 
   const handleInspectPost = async (post: SocialPostMetric) => {
@@ -1588,6 +1672,12 @@ export default function ClientSocialAnalyticsView({
                                 <span className="tabular-nums">{new Date(post.posted_at).toLocaleDateString()}</span>
                                 <span>·</span>
                                 <span className="capitalize">{accInfo?.account_name || post.platform}</span>
+                                {post.source === 'imported' && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{isAr ? 'مستورد' : 'Imported'}</span>
+                                  </>
+                                )}
                               </div>
                             </TableCell>
                             <TableCell className="text-start">
@@ -1685,42 +1775,145 @@ export default function ClientSocialAnalyticsView({
       </Dialog>
 
       {/* Manual Historical Post Import Modal */}
-      <Dialog open={Boolean(importTargetAcc)} onOpenChange={(o) => !o && setImportTargetAcc(null)}>
+      <Dialog open={Boolean(importTargetAcc)} onOpenChange={(o) => !o && closeImportDialog()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('social.importPosts')} — {importTargetAcc?.account_name}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleManualImport} className="space-y-3">
-            <div className="text-xs bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 rounded-lg p-3">
-              Each imported published post/reel consumes 1 Outstand <code>social_posts</code> billing unit on the day the import runs. Meta/Outstand does not import Stories retroactively.
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold">Since Date</label>
-                <Input type="date" value={importSince} onChange={(e) => setImportSince(e.target.value)} required className="mt-1" />
+          {!importRun ? (
+            <form onSubmit={handleManualImport} className="space-y-3">
+              <div className="text-xs bg-muted/40 border border-border rounded-lg p-3 space-y-1.5 text-muted-foreground">
+                <p>
+                  {isAr
+                    ? 'يجلب أحدث المنشورات المنشورة منذ التاريخ المحدد، حتى الحد الأقصى. المنشورات الموجودة بالفعل في النظام يتم تخطيها ولا تُحتسب. كل منشور جديد يستهلك وحدة منشور واحدة من Outstand. الستوري لا يتم استيراده.'
+                    : 'Brings in the newest posts published since the date, up to the max. Posts already in the CRM are skipped and not billed. Each new post uses 1 Outstand post unit. Stories are not imported.'}
+                </p>
+                {importTargetAcc?.platform === 'facebook' && (
+                  <p className="text-amber-700 dark:text-amber-300">
+                    {isAr
+                      ? 'في فيسبوك يصل كل ريلز مرتين (كمنشور وكفيديو). النظام يخفي النسخة الإضافية، لكن النسختين تُحتسبان من الحد الأقصى ومن الاستهلاك.'
+                      : 'On Facebook, each Reel arrives twice (as a post and as a video). The CRM hides the extra copy, but both copies count toward the max and toward billing.'}
+                  </p>
+                )}
               </div>
-              <div>
-                <label className="text-xs font-semibold">Max Posts (1–1000)</label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  value={importLimit}
-                  onChange={(e) => setImportLimit(Number(e.target.value) || 50)}
-                  className="mt-1"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold">{isAr ? 'من تاريخ' : 'From date'}</label>
+                  <Input type="date" value={importSince} onChange={(e) => setImportSince(e.target.value)} required className="mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold">{isAr ? 'الحد الأقصى للمنشورات' : 'Max posts'}</label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    value={importLimit}
+                    onChange={(e) => setImportLimit(Number(e.target.value) || 50)}
+                    className="mt-1"
+                  />
+                </div>
               </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={closeImportDialog}>
+                  {t('common.cancel')}
+                </Button>
+                <Button type="submit" disabled={runningImport} className="bg-[#1D61E7] hover:bg-[#1553c7] text-white">
+                  {runningImport && <Loader2 className="size-4 animate-spin me-1.5" />}
+                  {isAr ? 'بدء الاستيراد' : 'Start import'}
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : importRun.sync !== 'done' && !importRun.timedOut ? (
+            <div className="space-y-3 py-2 text-sm" aria-live="polite">
+              <div className="flex items-center gap-2">
+                <Loader2 className="size-4 animate-spin text-[#1D61E7]" />
+                <span>
+                  {importRun.sync === 'running'
+                    ? isAr
+                      ? 'تم الاستيراد. جاري إضافة المنشورات وإحصائياتها إلى النظام…'
+                      : 'Import finished. Adding the posts and their stats to the CRM…'
+                    : isAr
+                      ? 'Outstand يستورد المنشورات…'
+                      : 'Outstand is importing the posts…'}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {isAr
+                  ? 'يستغرق هذا عادةً أقل من دقيقة. يمكنك إغلاق النافذة وسيكتمل الاستيراد في الخلفية.'
+                  : 'This usually takes under a minute. You can close this window; the import keeps going in the background.'}
+              </p>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={closeImportDialog}>
+                  {isAr ? 'إغلاق' : 'Close'}
+                </Button>
+              </DialogFooter>
             </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setImportTargetAcc(null)}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="submit" disabled={runningImport} className="bg-[#1D61E7] hover:bg-[#1553c7] text-white">
-                {runningImport && <Loader2 className="size-4 animate-spin me-1.5" />}
-                Start Import Job
-              </Button>
-            </DialogFooter>
-          </form>
+          ) : (
+            <div className="space-y-3 py-1 text-sm">
+              {importRun.timedOut ? (
+                <p className="text-amber-700 dark:text-amber-300 text-xs">
+                  {isAr
+                    ? 'الاستيراد يستغرق وقتاً أطول من المعتاد. سيكتمل في الخلفية وستظهر المنشورات بعد التحديث.'
+                    : 'The import is taking longer than usual. It will finish in the background and the posts will show up after a refresh.'}
+                </p>
+              ) : importRun.status === 'failed' ? (
+                <p className="text-destructive text-xs">
+                  {isAr ? 'فشل الاستيراد: ' : 'The import failed: '}
+                  {importRun.error || (isAr ? 'سبب غير معروف' : 'unknown reason')}
+                </p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-lg border border-border p-2">
+                      <div className="text-lg font-bold tabular-nums">{importRun.imported}</div>
+                      <div className="text-[11px] text-muted-foreground">{isAr ? 'منشورات جديدة' : 'New posts'}</div>
+                    </div>
+                    <div className="rounded-lg border border-border p-2">
+                      <div className="text-lg font-bold tabular-nums">{importRun.skipped}</div>
+                      <div className="text-[11px] text-muted-foreground">{isAr ? 'موجودة بالفعل' : 'Already in CRM'}</div>
+                    </div>
+                    <div className="rounded-lg border border-border p-2">
+                      <div className="text-lg font-bold tabular-nums">{importRun.failed}</div>
+                      <div className="text-[11px] text-muted-foreground">{isAr ? 'فشلت' : 'Failed'}</div>
+                    </div>
+                  </div>
+                  {importRun.status === 'partial' && importRun.error && (
+                    <p className="text-amber-700 dark:text-amber-300 text-xs">{importRun.error}</p>
+                  )}
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    {importRun.imported === 0 && importRun.skipped > 0 && (
+                      <p>
+                        {isAr
+                          ? 'كل المنشورات في هذه الفترة موجودة بالفعل. لجلب منشورات أقدم، اختر تاريخاً أقدم.'
+                          : 'Every post in this period is already in the CRM. To bring in older posts, pick an earlier date.'}
+                      </p>
+                    )}
+                    {importRun.totals && (
+                      <p>
+                        {isAr
+                          ? `هذا الحساب لديه الآن ${importRun.totals.posts} منشوراً في النظام.`
+                          : `This account now has ${importRun.totals.posts} posts in the CRM.`}
+                        {importRun.totals.hiddenReelCopies > 0 &&
+                          (isAr
+                            ? ` تم إخفاء ${importRun.totals.hiddenReelCopies} نسخة مكررة من الريلز.`
+                            : ` ${importRun.totals.hiddenReelCopies} duplicate Reel copies are hidden.`)}
+                      </p>
+                    )}
+                    <p>
+                      {isAr
+                        ? `استهلك هذا الاستيراد ${importRun.imported} وحدة منشور من Outstand.`
+                        : `This import used ${importRun.imported} Outstand post ${importRun.imported === 1 ? 'unit' : 'units'}.`}
+                    </p>
+                  </div>
+                </>
+              )}
+              <DialogFooter>
+                <Button type="button" onClick={closeImportDialog} className="bg-[#1D61E7] hover:bg-[#1553c7] text-white">
+                  {isAr ? 'تم' : 'Done'}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

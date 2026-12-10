@@ -756,6 +756,18 @@ export function resolveConfiguredNetwork(requested: string, configured: string[]
   return null;
 }
 
+/**
+ * Outstand posts carry no "imported" flag. An imported post was published on the platform well before
+ * Outstand created its record; posts created through Outstand are created before (or as) they publish.
+ */
+export function isImportedOutstandPost(post: any, accountDest?: any): boolean {
+  if (post?.source === 'imported' || post?.isImported) return true;
+  const publishedMs = Date.parse(accountDest?.publishedAt || post?.publishedAt || '');
+  const createdMs = Date.parse(post?.createdAt || '');
+  if (!Number.isFinite(publishedMs) || !Number.isFinite(createdMs)) return false;
+  return createdMs - publishedMs > 10 * 60 * 1000;
+}
+
 export const outstandClient = {
   getUsage: () => outstandFetch('GET', '/account/usage'),
 

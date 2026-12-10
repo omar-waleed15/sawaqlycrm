@@ -23,6 +23,7 @@ import {
   syncOutstandAccountsToDb,
   enqueueAccountImport,
   syncAccountMetricsAndPosts,
+  syncAfterImport,
   syncSinglePostAnalytics,
   submitContentToOutstand,
   cacheExpiringAttachmentToStorage,
@@ -1360,6 +1361,74 @@ router.get('/accounts/:id/imports', authMiddleware, socialClientAnalyticsAccess,
   }
 });
 
+// GET /api/social/accounts/:id/imports/:importId — One import's progress for the import dialog.
+// Once Outstand finishes, pulls the new posts into the CRM and reports this account's post totals.
+router.get('/accounts/:id/imports/:importId', authMiddleware, socialClientAnalyticsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const account = await resolveAccountByIdOrOutstandId(String(req.params.id));
+    if (!account || !account.outstand_account_id) {
+      res.status(404).json({ error: 'Social account not found' });
+      return;
+    }
+    const importId = String(req.params.importId);
+
+    let { data: job } = await supabaseAdmin
+      .from('social_import_jobs')
+      .select('*')
+      .eq('outstand_import_id', importId)
+      .maybeSingle();
+
+    if (!job || ['queued', 'running'].includes(String(job.status))) {
+      const remoteResp: any = await outstandClient.listImportJobs(account.outstand_account_id);
+      const remoteJobs: any[] = remoteResp?.data || remoteResp?.jobs || (Array.isArray(remoteResp) ? remoteResp : []);
+      const rj = remoteJobs.find((j) => String(j.id) === importId);
+      if (rj) {
+        const { data: updated } = await supabaseAdmin
+          .from('social_import_jobs')
+          .update({
+            status: rj.status,
+            imported_count: Number(rj.imported ?? 0),
+            skipped_count: Number(rj.skipped ?? 0),
+            failed_count: Number(rj.failed ?? 0),
+            error: rj.error || null,
+            completed_at: rj.completedAt || null,
+          })
+          .eq('outstand_import_id', importId)
+          .select('*')
+          .maybeSingle();
+        job = updated || { ...(job || {}), status: rj.status, imported_count: rj.imported, skipped_count: rj.skipped, failed_count: rj.failed, error: rj.error };
+      }
+    }
+    if (!job) {
+      res.status(404).json({ error: 'Import job not found' });
+      return;
+    }
+
+    const finished = ['completed', 'partial', 'failed'].includes(String(job.status));
+    let sync: 'waiting' | 'running' | 'done' = 'waiting';
+    if (finished && job.status !== 'failed') {
+      sync = syncAfterImport(account, importId).done ? 'done' : 'running';
+    } else if (finished) {
+      sync = 'done';
+    }
+
+    let totals: { posts: number; hiddenReelCopies: number } | null = null;
+    if (sync === 'done') {
+      const [{ count: posts }, { count: hidden }] = await Promise.all([
+        supabaseAdmin.from('client_social_posts').select('id', { count: 'exact', head: true })
+          .eq('account_id', account.outstand_account_id).not('status', 'in', '(duplicate,deleted,error)'),
+        supabaseAdmin.from('client_social_posts').select('id', { count: 'exact', head: true })
+          .eq('account_id', account.outstand_account_id).eq('status', 'duplicate'),
+      ]);
+      totals = { posts: posts || 0, hiddenReelCopies: hidden || 0 };
+    }
+
+    res.json({ job, sync, totals });
+  } catch (err) {
+    handleRouteError(res, err, 'Failed to read import status');
+  }
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 // UNIFIED INBOX: DMS & COMMENTS MODERATION
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2257,13 +2326,10 @@ async function processOutstandWebhookEvent(eventType: string, data: any) {
           .select('*')
           .maybeSingle();
 
-        if (jobRow?.social_account_uuid) {
+        if (jobRow?.social_account_uuid && jobRow.status !== 'failed') {
           const acc = await resolveAccountByIdOrOutstandId(jobRow.social_account_uuid);
-          if (acc) {
-            await syncAccountMetricsAndPosts(acc).catch(() => {});
-            // Rebuild past months now that the imported posts are stored.
-            await syncAccountMonthlyHistory(acc, 6, true).catch(() => {});
-          }
+          // Posts, analytics for every new post, then the monthly history (shared with the import dialog).
+          if (acc) await syncAfterImport(acc, importId).promise;
         }
       }
       break;
