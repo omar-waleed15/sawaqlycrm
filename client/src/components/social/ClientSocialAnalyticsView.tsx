@@ -62,7 +62,7 @@ interface ClientSocialAnalyticsViewProps {
   canManageAccounts?: boolean;
 }
 
-type PeriodPreset = 'today' | '7d' | '30d' | 'this_month' | 'last_month' | 'custom';
+type PeriodPreset = 'today' | '7d' | '30d' | '60d' | '90d' | 'this_month' | 'last_month' | 'custom';
 type MoMMetricKey = 'views' | 'reach' | 'total_interactions' | 'followers_count' | 'output_total';
 type TopRankKey = 'views' | 'reach' | 'engagements' | 'engagement_rate' | 'shares_saves';
 
@@ -91,6 +91,10 @@ function computeDateRange(preset: PeriodPreset, customSince: string, customUntil
     since = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
   } else if (preset === '7d') {
     since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  } else if (preset === '60d') {
+    since = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
+  } else if (preset === '90d') {
+    since = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
   } else if (preset === 'this_month') {
     since = new Date(now.getFullYear(), now.getMonth(), 1);
   } else if (preset === 'last_month') {
@@ -715,6 +719,8 @@ export default function ClientSocialAnalyticsView({
                 ['today', 'social.period.today'],
                 ['7d', 'social.period.7d'],
                 ['30d', 'social.period.30d'],
+                ['60d', 'social.period.60d'],
+                ['90d', 'social.period.90d'],
                 ['this_month', 'social.period.thisMonth'],
                 ['last_month', 'social.period.lastMonth'],
                 ['custom', 'social.period.custom'],

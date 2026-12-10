@@ -1818,6 +1818,8 @@ export const en: Record<string, string> = {
   'social.period.today': 'Today',
   'social.period.7d': '7 Days',
   'social.period.30d': '30 Days',
+  'social.period.60d': '60 Days',
+  'social.period.90d': '90 Days',
   'social.period.thisMonth': 'This Month',
   'social.period.lastMonth': 'Last Month',
   'social.period.custom': 'Custom',
