@@ -240,9 +240,12 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   useEffect(() => {
     const timer = setTimeout(() => {
       if (subTab === 'dms') {
-        const shouldSync = !hasAutoSyncedDmsRef.current;
-        hasAutoSyncedDmsRef.current = true;
-        void loadConversations(shouldSync);
+        // Show the stored conversations right away; the first open also pulls from Outstand in the background.
+        void loadConversations(false);
+        if (!hasAutoSyncedDmsRef.current) {
+          hasAutoSyncedDmsRef.current = true;
+          void loadConversations(true);
+        }
       } else if (subTab === 'comments') {
         void loadComments();
       } else {

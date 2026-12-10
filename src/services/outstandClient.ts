@@ -768,6 +768,27 @@ export function isImportedOutstandPost(post: any, accountDest?: any): boolean {
   return createdMs - publishedMs > 10 * 60 * 1000;
 }
 
+function sameStoredValue(key: string, stored: any, next: any): boolean {
+  if (key.endsWith('_at')) {
+    const a = stored ? Date.parse(String(stored)) : NaN;
+    const b = next ? Date.parse(String(next)) : NaN;
+    if (Number.isFinite(a) || Number.isFinite(b)) return a === b;
+  }
+  return String(stored ?? '') === String(next ?? '');
+}
+
+/** True when saving `row` would change any column of the stored conversation. */
+export function conversationRowChanged(existing: Record<string, any>, row: Record<string, any>): boolean {
+  return Object.keys(row).some((key) => !sameStoredValue(key, existing[key], row[key]));
+}
+
+/** True when Outstand reports a newer message or a different unread count than the stored conversation. */
+export function conversationActivityChanged(existing: Record<string, any>, row: Record<string, any>): boolean {
+  return ['last_message_at', 'unread_count', 'last_message_preview'].some(
+    (key) => !sameStoredValue(key, existing[key], row[key])
+  );
+}
+
 export const outstandClient = {
   getUsage: () => outstandFetch('GET', '/account/usage'),
 

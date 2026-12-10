@@ -511,6 +511,30 @@ router.delete('/accounts/:id', authMiddleware, socialAccountManageAccess, async 
 // ANALYTICS, PUBLISHED POST COUNTS & IMPORTS
 // ═══════════════════════════════════════════════════════════════════════════
 
+const LIVE_METRICS_TTL_MS = 5 * 60 * 1000;
+const liveMetricsCache = new Map<string, { at: number; data: any }>();
+
+/**
+ * Outstand account metrics for a period, reused for 5 minutes. The CRM recomputes the period from "now"
+ * on every load, so the key rounds both ends to the hour. Returns null (or the last cached value) on error.
+ */
+function getLiveAccountMetrics(accountId: string, since: number, until: number, fresh: boolean): Promise<any> {
+  const key = `${accountId}|${Math.floor(since / 3600)}|${Math.floor(until / 3600)}`;
+  const hit = liveMetricsCache.get(key);
+  if (!fresh && hit && Date.now() - hit.at < LIVE_METRICS_TTL_MS) return Promise.resolve(hit.data);
+  return outstandClient
+    .getAccountMetrics(accountId, { since, until })
+    .then((resp: any) => {
+      const data = resp?.data || resp;
+      if (liveMetricsCache.size > 1000) {
+        for (const [k, v] of liveMetricsCache) if (Date.now() - v.at >= LIVE_METRICS_TTL_MS) liveMetricsCache.delete(k);
+      }
+      liveMetricsCache.set(key, { at: Date.now(), data });
+      return data;
+    })
+    .catch(() => hit?.data ?? null);
+}
+
 router.get('/clients/:clientId/overview', authMiddleware, socialClientAnalyticsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { clientId } = req.params;
   const { since, until, accountId, platform, months, sortBy, refresh } = req.query;
@@ -562,6 +586,28 @@ router.get('/clients/:clientId/overview', authMiddleware, socialClientAnalyticsA
       .map((a: any) => a.outstand_account_id || a.account_id)
       .filter(Boolean);
 
+    // Live period metrics from Outstand are the slowest part (about 2 s), so start them now and let the
+    // database reads below run meanwhile. Results are reused for a few minutes unless refresh=true.
+    const liveAccountMetrics: Record<string, any> = {};
+    const livePrevAccountMetrics: Record<string, any> = {};
+    const sinceUnix = Math.floor(sinceDate.getTime() / 1000);
+    const untilUnix = Math.floor(untilDate.getTime() / 1000);
+    const prevSinceUnix = Math.floor(prevSinceDate.getTime() / 1000);
+    const prevUntilUnix = Math.floor(prevUntilDate.getTime() / 1000);
+    const freshMetrics = refresh === 'true';
+    const liveMetricsReady = Promise.all(
+      targetAccounts.map(async (acc: any) => {
+        const oid = acc.outstand_account_id;
+        if (!oid) return;
+        const [current, previous] = await Promise.all([
+          getLiveAccountMetrics(oid, sinceUnix, untilUnix, freshMetrics),
+          getLiveAccountMetrics(oid, prevSinceUnix, prevUntilUnix, freshMetrics),
+        ]);
+        if (current) liveAccountMetrics[oid] = current;
+        if (previous) livePrevAccountMetrics[oid] = previous;
+      })
+    );
+
     // Automatically refresh if requested OR if DB has missing/pending metrics/import jobs for this client
     let shouldAutoSync = refresh === 'true';
     if (!shouldAutoSync && outstandIds.length > 0) {
@@ -594,33 +640,6 @@ router.get('/clients/:clientId/overview', authMiddleware, socialClientAnalyticsA
         }
       }
     }
-
-    const liveAccountMetrics: Record<string, any> = {};
-    const livePrevAccountMetrics: Record<string, any> = {};
-    const sinceUnix = Math.floor(sinceDate.getTime() / 1000);
-    const untilUnix = Math.floor(untilDate.getTime() / 1000);
-    const prevSinceUnix = Math.floor(prevSinceDate.getTime() / 1000);
-    const prevUntilUnix = Math.floor(prevUntilDate.getTime() / 1000);
-
-    await Promise.all(
-      targetAccounts.map(async (acc: any) => {
-        if (!acc.outstand_account_id) return;
-        await Promise.all([
-          outstandClient
-            .getAccountMetrics(acc.outstand_account_id, { since: sinceUnix, until: untilUnix })
-            .then((resp: any) => {
-              liveAccountMetrics[acc.outstand_account_id] = resp?.data || resp;
-            })
-            .catch(() => {}),
-          outstandClient
-            .getAccountMetrics(acc.outstand_account_id, { since: prevSinceUnix, until: prevUntilUnix })
-            .then((resp: any) => {
-              livePrevAccountMetrics[acc.outstand_account_id] = resp?.data || resp;
-            })
-            .catch(() => {}),
-        ]);
-      })
-    );
 
     const monthWindows = buildMonthWindows(monthsCount);
     const monthKeys = monthWindows.map((w) => w.monthKey);
@@ -722,6 +741,8 @@ router.get('/clients/:clientId/overview', authMiddleware, socialClientAnalyticsA
       else if (c.content_type === 'story') breakdown.stories++;
       else breakdown.posts++;
     }
+
+    await liveMetricsReady;
 
     // Aggregate KPIs, Previous Period Comparison, Per-Account & Per-Platform Breakdown
     const kpis = {

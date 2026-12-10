@@ -20,6 +20,8 @@ import {
   networkLabel,
   mediaKindFromUrl,
   isImportedOutstandPost,
+  conversationRowChanged,
+  conversationActivityChanged,
 } from '../dist/services/outstandClient.js';
 import {
   buildMonthWindows,
@@ -579,4 +581,40 @@ test('isImportedOutstandPost tells imported posts from posts published through O
   // Not published yet, or explicit flag.
   assert.equal(isImportedOutstandPost({ createdAt: '2026-12-01T10:00:00.000Z' }), false);
   assert.equal(isImportedOutstandPost({ source: 'imported' }), true);
+});
+
+test('conversation change checks ignore timestamp format and catch real changes', () => {
+  const stored = {
+    id: 'uuid-1',
+    outstand_conversation_id: 'CXN0F',
+    status: 'open',
+    unread_count: 0,
+    last_message_preview: 'Thanks!',
+    last_message_at: '2026-12-10 16:09:28.176+00',
+    last_inbound_at: null,
+    participant_name: 'Mona',
+  };
+  const same = {
+    outstand_conversation_id: 'CXN0F',
+    status: 'open',
+    unread_count: 0,
+    last_message_preview: 'Thanks!',
+    last_message_at: '2026-12-10T16:09:28.176Z',
+    last_inbound_at: null,
+    participant_name: 'Mona',
+  };
+  assert.equal(conversationRowChanged(stored, same), false);
+  assert.equal(conversationActivityChanged(stored, same), false);
+
+  const newMessage = { ...same, last_message_at: '2026-12-10T17:00:00.000Z', last_message_preview: 'Is it open today?' };
+  assert.equal(conversationRowChanged(stored, newMessage), true);
+  assert.equal(conversationActivityChanged(stored, newMessage), true);
+
+  const unread = { ...same, unread_count: 2 };
+  assert.equal(conversationActivityChanged(stored, unread), true);
+
+  // A renamed participant is saved, but does not need a message pull.
+  const renamed = { ...same, participant_name: 'Mona A.' };
+  assert.equal(conversationRowChanged(stored, renamed), true);
+  assert.equal(conversationActivityChanged(stored, renamed), false);
 });
