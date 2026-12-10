@@ -19,6 +19,7 @@ import {
   resolveConfiguredNetwork,
   networkLabel,
   mediaKindFromUrl,
+  isImportedOutstandPost,
 } from '../dist/services/outstandClient.js';
 import {
   buildMonthWindows,
@@ -554,4 +555,28 @@ test('TikTok Business posts get the required disclosures and public direct posti
     () => validateAndBuildOutstandPostPayload({ ...base, mediaUrls: ['https://a.com/v.mp4', 'https://a.com/p.jpg'] }),
     /not a mix/
   );
+});
+
+test('isImportedOutstandPost tells imported posts from posts published through Outstand', () => {
+  // Imported: published on Facebook in September, record created by the December import.
+  assert.equal(
+    isImportedOutstandPost(
+      { createdAt: '2026-12-09T20:42:51.123Z', socialAccounts: [] },
+      { publishedAt: '2026-09-12T18:51:59.000Z' }
+    ),
+    true
+  );
+  // Published now through the CRM: created moments before it went live.
+  assert.equal(
+    isImportedOutstandPost({ createdAt: '2026-12-10T10:00:00.000Z', publishedAt: '2026-12-10T10:00:05.000Z' }),
+    false
+  );
+  // Scheduled through the CRM days ahead.
+  assert.equal(
+    isImportedOutstandPost({ createdAt: '2026-12-01T10:00:00.000Z' }, { publishedAt: '2026-12-05T18:00:00.000Z' }),
+    false
+  );
+  // Not published yet, or explicit flag.
+  assert.equal(isImportedOutstandPost({ createdAt: '2026-12-01T10:00:00.000Z' }), false);
+  assert.equal(isImportedOutstandPost({ source: 'imported' }), true);
 });

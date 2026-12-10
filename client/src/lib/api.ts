@@ -1065,6 +1065,12 @@ export const socialApi = {
     ),
   listImportJobs: (accountId: string) =>
     request<{ jobs: any[] }>(`/social/accounts/${encodeURIComponent(accountId)}/imports`),
+  getImportJob: (accountId: string, importId: string) =>
+    request<{
+      job: { status: string; imported_count?: number; skipped_count?: number; failed_count?: number; error?: string | null };
+      sync: 'waiting' | 'running' | 'done';
+      totals: { posts: number; hiddenReelCopies: number } | null;
+    }>(`/social/accounts/${encodeURIComponent(accountId)}/imports/${encodeURIComponent(importId)}`),
   getUnreadInboxCount: () =>
     request<{ unreadDms: number; openComments: number; total: number }>('/social/inbox/unread-count'),
   listConversations: (params?: {
