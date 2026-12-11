@@ -14,12 +14,11 @@ import {
   SocialReplyStat,
   Client,
 } from '@/types';
-import { SocialAvatar, PlatformBadge, CounterPill } from '@/components/social/SocialPlatformUi';
+import { SocialAvatar, PlatformBadge } from '@/components/social/SocialPlatformUi';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
 import {
   Select,
   SelectContent,
@@ -56,7 +55,52 @@ import {
   AlertCircle,
   Radio,
   Search,
+  ArrowLeft,
+  X,
+  Reply,
+  type LucideIcon,
 } from 'lucide-react';
+
+/** Time for a list row: the time today, "Yesterday", the weekday this week, else the date. */
+function formatListTime(iso: string | null | undefined, isAr: boolean): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const lang = isAr ? 'ar-EG' : 'en-US';
+  const today = new Date();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const day = 24 * 60 * 60 * 1000;
+  if (date.getTime() >= startOfToday) {
+    return date.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+  }
+  if (date.getTime() >= startOfToday - day) return isAr ? 'أمس' : 'Yesterday';
+  if (date.getTime() >= startOfToday - 6 * day) return date.toLocaleDateString(lang, { weekday: 'short' });
+  return date.toLocaleDateString(lang, {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== today.getFullYear() ? { year: 'numeric' as const } : {}),
+  });
+}
+
+function dayKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+/** Divider label between messages of different days. */
+function dayLabel(iso: string, isAr: boolean): string {
+  const date = new Date(iso);
+  const now = new Date();
+  if (dayKey(iso) === dayKey(now.toISOString())) return isAr ? 'اليوم' : 'Today';
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (dayKey(iso) === dayKey(yesterday.toISOString())) return isAr ? 'أمس' : 'Yesterday';
+  return date.toLocaleDateString(isAr ? 'ar-EG' : 'en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' as const } : {}),
+  });
+}
 
 interface OutstandInboxViewProps {
   clientId?: string;
@@ -116,6 +160,9 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   const [threadError, setThreadError] = useState<string | null>(null);
   const [quickRepliesText, setQuickRepliesText] = useState('');
   const [showQuickRepliesInput, setShowQuickRepliesInput] = useState(false);
+  const [showAttachmentInput, setShowAttachmentInput] = useState(false);
+  const threadScrollRef = useRef<HTMLDivElement>(null);
+  const lastScrolledConvRef = useRef<string | null>(null);
 
   // Comments State
   const [comments, setComments] = useState<SocialComment[]>([]);
@@ -157,14 +204,14 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   // Labels for the filter dropdowns, so the selected one shows its name and not its value (a client ID).
   const clientFilterItems = useMemo(
     () => [
-      { value: 'all', label: `${t('common.all')} Clients` },
+      { value: 'all', label: locale === 'ar' ? 'كل العملاء' : 'All clients' },
       ...clientsList.map((cl) => ({ value: cl.id, label: cl.company || cl.name })),
     ],
-    [clientsList, t]
+    [clientsList, locale]
   );
   const networkFilterItems = useMemo(
     () => [
-      { value: 'all', label: `${t('common.all')} Networks` },
+      { value: 'all', label: locale === 'ar' ? 'كل المنصات' : 'All networks' },
       { value: 'instagram', label: 'Instagram' },
       { value: 'facebook', label: 'Facebook' },
       { value: 'x', label: 'X (Twitter)' },
@@ -172,16 +219,16 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       { value: 'threads', label: 'Threads' },
       { value: 'linkedin', label: 'LinkedIn' },
     ],
-    [t]
+    [locale]
   );
   const commentStatusItems = useMemo(
     () => [
-      { value: 'all', label: `${t('common.all')} Comments` },
-      { value: 'open', label: 'Open' },
-      { value: 'replied', label: 'Replied' },
-      { value: 'hidden', label: 'Hidden' },
+      { value: 'all', label: locale === 'ar' ? 'كل التعليقات' : 'All comments' },
+      { value: 'open', label: locale === 'ar' ? 'بانتظار الرد' : 'Needs reply' },
+      { value: 'replied', label: locale === 'ar' ? 'تم الرد' : 'Replied' },
+      { value: 'hidden', label: locale === 'ar' ? 'مخفية' : 'Hidden' },
     ],
-    [t]
+    [locale]
   );
 
   const loadConversations = useCallback(async (sync = false) => {
@@ -229,12 +276,16 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   });
 
   /** A failed comment action, explained, with the button for the next step when there is one. */
-  const renderCommentError = () => {
+  const renderCommentError = (variant: 'strip' | 'box') => {
     if (!commentActionError) return null;
     const failed = commentActionError.comment;
     return (
       <div
-        className="text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 flex flex-wrap items-center gap-2"
+        className={`flex flex-wrap items-center gap-2 text-xs text-rose-600 dark:text-rose-400 ${
+          variant === 'strip'
+            ? 'shrink-0 border-b border-border bg-rose-500/5 px-4 py-2'
+            : 'rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2'
+        }`}
         title={commentActionError.detail}
       >
         <AlertCircle className="size-3.5 shrink-0" />
@@ -363,6 +414,17 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
     return () => clearTimeout(timer);
   }, [subTab, loadConversations, loadComments, loadModStats]);
 
+  // Open a conversation at its newest message, and follow new ones unless the reader scrolled up.
+  useEffect(() => {
+    const el = threadScrollRef.current;
+    if (!el || loadingMsgs) return;
+    const convId = selectedConv?.id ?? null;
+    const switched = lastScrolledConvRef.current !== convId;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+    if (switched || nearBottom) el.scrollTop = el.scrollHeight;
+    lastScrolledConvRef.current = convId;
+  }, [messages, selectedConv?.id, loadingMsgs]);
+
   const selectConversation = async (conv: SocialConversation) => {
     setSelectedConv(conv);
     setReplyError(null);
@@ -424,6 +486,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       setReplyMediaUrl('');
       setQuickRepliesText('');
       setShowQuickRepliesInput(false);
+      setShowAttachmentInput(false);
     } catch (err: unknown) {
       setReplyError(describeSocialError(err, t, 'Failed to send reply').message);
     } finally {
@@ -521,89 +584,165 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
     });
   }, [comments, searchQuery]);
 
-  return (
-    <div className="flex flex-col gap-4">
-      {/* Header Controls & Segmented Sub-tabs */}
-      <Card className="border border-border">
-        <CardContent className="p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/50 p-1 w-fit">
-            {canViewDms && (
-              <button
-                type="button"
-                onClick={() => setSubTab('dms')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                  subTab === 'dms'
-                    ? 'bg-background text-[#1D61E7] shadow-xs dark:text-primary'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Mail className="size-3.5" />
-                <span>{t('social.dmsTab')}</span>
-                {unreadDmTotal > 0 && (
-                  <CounterPill activeCount={unreadDmTotal} className="px-1.5 py-0 text-[10px]">
-                    {unreadDmTotal}
-                  </CounterPill>
-                )}
-              </button>
-            )}
-            {canViewComments && (
-              <button
-                type="button"
-                onClick={() => setSubTab('comments')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                  subTab === 'comments'
-                    ? 'bg-background text-[#1D61E7] shadow-xs dark:text-primary'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <MessageCircle className="size-3.5" />
-                <span>{t('social.commentsTab')}</span>
-                {openCommentsCount > 0 && (
-                  <CounterPill activeCount={openCommentsCount} className="px-1.5 py-0 text-[10px]">
-                    {openCommentsCount}
-                  </CounterPill>
-                )}
-              </button>
-            )}
-            {canViewLeaderboard && (
-              <button
-                type="button"
-                onClick={() => setSubTab('leaderboard')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                  subTab === 'leaderboard'
-                    ? 'bg-background text-[#1D61E7] shadow-xs dark:text-primary'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Users className="size-3.5" />
-                <span>{t('social.moderatorLeaderboard')}</span>
-              </button>
-            )}
-          </div>
+  const isAr = locale === 'ar';
+  const tr = (en: string, ar: string) => (isAr ? ar : en);
 
-          <div className="flex flex-wrap items-center gap-2">
-            {subTab !== 'leaderboard' && (
-              <div className="relative w-full sm:w-52">
-                <Search className="size-3.5 absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t('social.inboxSearchPlaceholder')}
-                  className="h-8 ps-8 text-xs bg-background"
-                />
-              </div>
-            )}
+  const tabs = [
+    canViewDms && { key: 'dms' as const, label: t('social.dmsTab'), icon: Mail, count: unreadDmTotal },
+    canViewComments && { key: 'comments' as const, label: t('social.commentsTab'), icon: MessageCircle, count: openCommentsCount },
+    canViewLeaderboard && { key: 'leaderboard' as const, label: t('social.moderatorLeaderboard'), icon: Users, count: 0 },
+  ].filter(Boolean) as Array<{ key: 'dms' | 'comments' | 'leaderboard'; label: string; icon: LucideIcon; count: number }>;
+
+  const countBadge = (n: number) =>
+    n > 0 ? (
+      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1D61E7] px-1.5 text-[10px] font-bold tabular-nums text-white">
+        {n > 99 ? '99+' : n}
+      </span>
+    ) : null;
+
+  const toggleChip = (on: boolean, onClick: () => void, Icon: LucideIcon, label: string) => (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+        on
+          ? 'border-[#1D61E7]/40 bg-[#1D61E7]/10 text-[#1D61E7] dark:border-primary/40 dark:bg-primary/15 dark:text-primary'
+          : 'border-input bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+      }`}
+    >
+      <Icon className="size-3.5" />
+      {label}
+    </button>
+  );
+
+  const renderEmpty = (Icon: LucideIcon, title: string, body?: string, action?: React.ReactNode) => (
+    <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 px-6 py-10 text-center">
+      <div className="mb-1 grid size-11 place-items-center rounded-full bg-muted">
+        <Icon className="size-5 text-muted-foreground" />
+      </div>
+      <p className="text-sm font-semibold text-foreground">{title}</p>
+      {body && <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">{body}</p>}
+      {action}
+    </div>
+  );
+
+  const renderSpinner = () => (
+    <div className="grid h-full min-h-[200px] place-items-center">
+      <Loader2 className="size-6 animate-spin text-[#1D61E7]" />
+    </div>
+  );
+
+  /** A full-width strip under the toolbar, for errors that are not tied to one row. */
+  const renderStrip = (message: string) => (
+    <div className="flex shrink-0 items-start gap-2 border-b border-border bg-rose-500/5 px-4 py-2 text-xs text-rose-600 dark:text-rose-400">
+      <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+      <span>{message}</span>
+    </div>
+  );
+
+  const resultCount =
+    subTab === 'dms'
+      ? tr(`${filteredConversations.length} conversations`, `${filteredConversations.length} محادثة`)
+      : tr(`${filteredComments.length} comments`, `${filteredComments.length} تعليق`);
+  const listLoading = subTab === 'dms' ? loadingConvs || syncingRemote : loadingComments;
+
+  return (
+    <div className="flex h-[calc(100dvh-7rem)] min-h-[540px] flex-col overflow-hidden rounded-xl border border-border bg-card lg:h-[calc(100dvh-16rem)] lg:min-h-[600px]">
+      {/* Tabs and the current tab's actions */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 border-b border-border px-2 sm:px-3">
+        <div role="tablist" className="-mb-px flex items-center gap-1 overflow-x-auto">
+          {tabs.map((tab) => {
+            const active = subTab === tab.key;
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSubTab(tab.key)}
+                title={tab.label}
+                aria-label={tab.label}
+                className={`inline-flex h-12 items-center gap-2 whitespace-nowrap border-b-2 px-2.5 text-sm font-semibold transition-colors cursor-pointer sm:px-3 ${
+                  active
+                    ? 'border-[#1D61E7] text-[#1D61E7] dark:border-primary dark:text-primary'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Icon className="size-4" />
+                {/* On phones only the open tab spells out its name. */}
+                <span className={active ? '' : 'hidden sm:inline'}>{tab.label}</span>
+                {countBadge(tab.count)}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2 py-2">
+          {subTab === 'dms' && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+              disabled={syncingRemote}
+              onClick={() => loadConversations(true)}
+              title={tr('Pull the latest conversations from Outstand', 'جلب أحدث المحادثات من Outstand')}
+            >
+              <RefreshCw className={`size-3.5 ${syncingRemote ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">{syncingRemote ? t('social.syncing') : tr('Pull Live DMs', 'جلب المحادثات')}</span>
+            </Button>
+          )}
+          {subTab === 'comments' && (
+            <>
+              <ImportTodayButton
+                busy={importToday.busy}
+                onClick={() => void importToday.start(effectiveClientId ? { clientId: effectiveClientId } : {})}
+              />
+              <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" disabled={loadingComments} onClick={loadComments}>
+                <RefreshCw className={`size-3.5 ${loadingComments ? 'animate-spin' : ''}`} />
+                {t('common.refresh')}
+              </Button>
+            </>
+          )}
+          {subTab === 'leaderboard' && (
+            <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" disabled={loadingModStats} onClick={loadModStats}>
+              <RefreshCw className={`size-3.5 ${loadingModStats ? 'animate-spin' : ''}`} />
+              {t('common.refresh')}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div
+        className={`${subTab === 'dms' && selectedConv ? 'hidden lg:flex' : 'flex'} min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2`}
+      >
+        {subTab === 'leaderboard' ? (
+          <p className="text-xs text-muted-foreground">
+            {tr('Replies each team member sent in the last 30 days', 'الردود التي أرسلها كل عضو في الفريق خلال آخر 30 يوماً')}
+          </p>
+        ) : (
+          <>
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('social.inboxSearchPlaceholder')}
+                className="h-8 bg-background ps-8 text-xs"
+              />
+            </div>
 
             {!clientId && (
               <Select value={filterClientId} onValueChange={(v) => setFilterClientId(v || 'all')} items={clientFilterItems}>
-                <SelectTrigger className="w-40 h-8 text-xs bg-background">
+                <SelectTrigger className="h-8 w-40 bg-background text-xs">
                   <SelectValue placeholder="Client" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">{t('common.all')} Clients</SelectItem>
-                  {clientsList.map((cl) => (
-                    <SelectItem key={cl.id} value={cl.id}>
-                      {cl.company || cl.name}
+                  {clientFilterItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -611,288 +750,300 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
             )}
 
             <Select value={filterNetwork} onValueChange={(v) => setFilterNetwork(v || 'all')} items={networkFilterItems}>
-              <SelectTrigger className="w-34 h-8 text-xs bg-background">
+              <SelectTrigger className="h-8 w-36 bg-background text-xs">
                 <SelectValue placeholder="Network" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{t('common.all')} Networks</SelectItem>
-                <SelectItem value="instagram">Instagram</SelectItem>
-                <SelectItem value="facebook">Facebook</SelectItem>
-                <SelectItem value="x">X (Twitter)</SelectItem>
-                <SelectItem value="bluesky">Bluesky</SelectItem>
-                <SelectItem value="threads">Threads</SelectItem>
-                <SelectItem value="linkedin">LinkedIn</SelectItem>
+                {networkFilterItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
 
-            {subTab === 'dms' && (
+            {subTab === 'dms' &&
+              toggleChip(unreadOnly, () => setUnreadOnly((v) => !v), Mail, tr('Unread only', 'غير المقروءة فقط'))}
+
+            {subTab === 'comments' && (
               <>
-                <Button
-                  variant={unreadOnly ? 'default' : 'outline'}
-                  size="sm"
-                  className={`h-8 text-xs ${unreadOnly ? 'bg-[#1D61E7] hover:bg-[#1553c7] text-white' : ''}`}
-                  onClick={() => setUnreadOnly((v) => !v)}
-                >
-                  {locale === 'ar' ? 'غير المقروءة فقط' : 'Unread only'}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 text-xs gap-1.5"
-                  disabled={syncingRemote}
-                  onClick={() => loadConversations(true)}
-                >
-                  <RefreshCw className={`size-3.5 ${syncingRemote ? 'animate-spin' : ''}`} />
-                  {syncingRemote ? t('social.syncing') : (locale === 'ar' ? 'جلب المحادثات' : 'Pull Live DMs')}
-                </Button>
+                <Select value={commentFilterStatus} onValueChange={(v) => setCommentFilterStatus(v || 'all')} items={commentStatusItems}>
+                  <SelectTrigger className="h-8 w-36 bg-background text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {commentStatusItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {toggleChip(onlyLiveComments, () => setOnlyLiveComments((v) => !v), Radio, tr('IG Live only', 'لايف إنستجرام فقط'))}
               </>
             )}
-          </div>
-        </CardContent>
-      </Card>
 
-      {/* ── DIRECT MESSAGES SPLIT PANE ── */}
+            <span className="ms-auto flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
+              {listLoading && <Loader2 className="size-3 animate-spin" />}
+              {resultCount}
+            </span>
+          </>
+        )}
+      </div>
+
+      {/* ── DIRECT MESSAGES ── */}
       {subTab === 'dms' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[calc(100vh-21rem)] min-h-[520px]">
-          {/* Conversations List */}
-          <Card className="lg:col-span-4 border border-border overflow-hidden flex flex-col">
-            <div className="px-4 py-3 border-b border-border flex items-center justify-between bg-muted/30 shrink-0">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                {locale === 'ar' ? 'المحادثات' : 'Conversations'} ({filteredConversations.length})
-              </span>
-              {(loadingConvs || syncingRemote) && <Loader2 className="size-3.5 animate-spin text-[#1D61E7]" />}
-            </div>
-              {convError && (
-                <div className="m-3 text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 flex items-start gap-1.5">
-                  <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
-                  <span>{convError}</span>
-                </div>
-              )}
-            <div className="flex-1 overflow-y-auto divide-y divide-border">
-              {filteredConversations.length === 0 && !loadingConvs ? (
-                <div className="empty-state py-10 px-5 space-y-3">
-                  <div className="size-12 rounded-2xl bg-muted flex items-center justify-center">
-                    <MessageSquare className="size-5 text-muted-foreground" />
-                  </div>
-                  <p className="font-semibold text-sm text-foreground">
-                    {locale === 'ar' ? 'لا توجد محادثات رسائل خاصة بعد' : 'No DM conversations synced yet'}
-                  </p>
-                  <p className="text-xs text-muted-foreground leading-relaxed max-w-xs">
-                    {locale === 'ar'
-                      ? 'لا تستورد Meta أو Outstand رسائل الدردشة القديمة السابقة للربط؛ تصل فقط الرسائل الجديدة الواردة بعد تفعيل صلاحيات الرسائل (pages_messaging / pages_manage_metadata). إذا كانت الصفحة مربوطة مسبقاً، اضغط «Reconnect DMs» من حسابات العملاء ثم أرسل رسالة تجريبية واضغط جلب المحادثات.'
-                      : 'Meta & Outstand do not backfill historical chats sent before connecting. Only new DMs arriving after connection with messaging scopes (pages_messaging + pages_manage_metadata) appear. If a page was linked earlier, use Reconnect DMs on the client account, send a new test message, then pull again.'}
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-xs gap-1.5"
-                    disabled={syncingRemote}
-                    onClick={() => loadConversations(true)}
-                  >
-                    <RefreshCw className={`size-3.5 ${syncingRemote ? 'animate-spin' : ''}`} />
-                    {syncingRemote ? t('social.syncing') : (locale === 'ar' ? 'جلب المحادثات الآن' : 'Pull Live DMs')}
-                  </Button>
-                </div>
+        <div className="flex min-h-0 flex-1">
+          {/* Conversations (on phones, shown until one is opened) */}
+          <div
+            className={`${selectedConv ? 'hidden lg:flex' : 'flex'} min-h-0 w-full shrink-0 flex-col border-border lg:w-[340px] lg:border-e xl:w-[360px]`}
+          >
+            {convError && renderStrip(convError)}
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {filteredConversations.length === 0 ? (
+                loadingConvs || syncingRemote ? (
+                  renderSpinner()
+                ) : (
+                  renderEmpty(
+                    MessageSquare,
+                    searchQuery || unreadOnly
+                      ? tr('No conversations match these filters', 'لا توجد محادثات تطابق هذه الفلاتر')
+                      : tr('No DM conversations yet', 'لا توجد محادثات رسائل خاصة بعد'),
+                    searchQuery || unreadOnly
+                      ? undefined
+                      : tr(
+                          'New DMs appear here as they arrive. Meta and Outstand do not bring in chats sent before a page was connected.',
+                          'تظهر الرسائل الجديدة هنا فور وصولها. لا تستورد Meta أو Outstand المحادثات السابقة لربط الصفحة.'
+                        )
+                  )
+                )
               ) : (
                 filteredConversations.map((conv) => {
                   const isSelected = selectedConv?.id === conv.id;
+                  const unread = Number(conv.unread_count || 0);
                   const participantLabel = conv.participant_name || conv.participant_username || 'Unknown Contact';
                   return (
                     <button
                       key={conv.id}
                       type="button"
                       onClick={() => selectConversation(conv)}
-                      className={`w-full text-start p-3.5 transition-colors hover:bg-muted/40 flex items-start gap-3 cursor-pointer ${
-                        isSelected ? 'bg-[#1D61E7]/5 border-s-2 border-s-[#1D61E7]' : ''
+                      className={`relative flex w-full items-start gap-3 border-b border-border/60 px-3 py-3 text-start transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#1D61E7]/[0.07] before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:bg-[#1D61E7] dark:bg-primary/10'
+                          : 'hover:bg-muted/40'
                       }`}
                     >
-                      <SocialAvatar src={conv.participant_avatar_url} name={participantLabel} size="lg" />
+                      <SocialAvatar src={conv.participant_avatar_url} name={participantLabel} />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="font-semibold text-sm truncate text-foreground">
+                        <div className="flex items-baseline gap-2">
+                          <span dir="auto" className={`truncate text-sm text-foreground ${unread > 0 ? 'font-bold' : 'font-medium'}`}>
                             {participantLabel}
                           </span>
-                          {conv.unread_count > 0 && (
-                            <CounterPill activeCount={conv.unread_count} className="px-1.5 py-0 text-[10px]">
-                              {conv.unread_count}
-                            </CounterPill>
-                          )}
+                          <span className="ms-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                            {formatListTime(conv.last_message_at, isAr)}
+                          </span>
                         </div>
-                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                        <div className="mt-0.5 flex items-center gap-2">
+                          <p
+                            dir="auto"
+                            className={`flex-1 truncate text-start text-xs ${unread > 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}`}
+                          >
+                            {conv.last_message_preview || '—'}
+                          </p>
+                          {countBadge(unread)}
+                        </div>
+                        <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
                           <PlatformBadge platform={conv.network} />
                           {!clientId && conv.client && (
-                            <span className="text-[11px] text-muted-foreground truncate">
+                            <span className="min-w-0 truncate text-[11px] text-muted-foreground">
                               {conv.client.company || conv.client.name}
                             </span>
                           )}
-                          <ReplyWindowAge network={conv.network} lastInboundAt={conv.last_inbound_at} />
+                          <span className="ms-auto shrink-0">
+                            <ReplyWindowAge network={conv.network} lastInboundAt={conv.last_inbound_at} />
+                          </span>
                         </div>
-                        <p className="text-xs text-muted-foreground truncate mt-1.5">
-                          {conv.last_message_preview || '—'}
-                        </p>
                       </div>
                     </button>
                   );
                 })
               )}
             </div>
-          </Card>
+          </div>
 
-          {/* Active DM Thread */}
-          <Card className="lg:col-span-8 border border-border flex flex-col overflow-hidden">
+          {/* Open conversation */}
+          <div className={`${selectedConv ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
             {!selectedConv ? (
-              <div className="empty-state flex-1 py-12">
-                <div className="size-12 rounded-2xl bg-muted flex items-center justify-center mb-3">
-                  <MessageSquare className="size-5 text-muted-foreground" />
-                </div>
-                <p className="text-sm font-medium text-muted-foreground max-w-xs">
-                  {locale === 'ar'
-                    ? 'اختر محادثة من القائمة لعرض الرسائل والرد عليها'
-                    : 'Select a conversation to read messages and send a reply'}
-                </p>
-              </div>
+              renderEmpty(
+                MessageSquare,
+                tr('No conversation open', 'لا توجد محادثة مفتوحة'),
+                tr('Pick a conversation on the left to read it and reply.', 'اختر محادثة من القائمة لقراءتها والرد عليها.')
+              )
             ) : (
               <>
-                {/* Thread Header */}
-                <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2 bg-card shrink-0">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <SocialAvatar
-                      src={selectedConv.participant_avatar_url}
-                      name={selectedConv.participant_name || selectedConv.participant_username || 'Contact'}
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm truncate">
-                          {selectedConv.participant_name || selectedConv.participant_username || 'Contact'}
-                        </span>
-                        <PlatformBadge platform={selectedConv.network} />
-                      </div>
-                      <div className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
-                        <ReplyWindowAge
-                          network={selectedConv.network}
-                          lastInboundAt={selectedConv.last_inbound_at}
-                          variant="full"
-                        />
-                      </div>
+                <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-2.5 sm:gap-3 sm:px-4">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 lg:hidden"
+                    onClick={() => setSelectedConv(null)}
+                    aria-label={tr('Back to conversations', 'العودة إلى المحادثات')}
+                  >
+                    <ArrowLeft className="size-4 rtl:rotate-180" />
+                  </Button>
+                  <SocialAvatar
+                    src={selectedConv.participant_avatar_url}
+                    name={selectedConv.participant_name || selectedConv.participant_username || 'Contact'}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span dir="auto" className="truncate text-sm font-bold">
+                        {selectedConv.participant_name || selectedConv.participant_username || 'Contact'}
+                      </span>
+                      <PlatformBadge platform={selectedConv.network} />
+                    </div>
+                    <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                      {!clientId && selectedConv.client && (
+                        <span className="min-w-0 truncate">{selectedConv.client.company || selectedConv.client.name}</span>
+                      )}
+                      <span className="shrink-0 sm:hidden">
+                        <ReplyWindowAge network={selectedConv.network} lastInboundAt={selectedConv.last_inbound_at} />
+                      </span>
+                      <span className="hidden min-w-0 sm:block">
+                        <ReplyWindowAge network={selectedConv.network} lastInboundAt={selectedConv.last_inbound_at} variant="full" />
+                      </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs gap-1"
-                      onClick={async () => {
-                        await socialApi.updateConversationStatus(selectedConv.id, 'resolved');
-                        setSelectedConv({ ...selectedConv, status: 'resolved' });
-                        void loadConversations(false);
-                      }}
-                    >
-                      <CheckCheck className="size-3.5" />
-                      {locale === 'ar' ? 'إغلاق كمحلولة' : 'Resolve'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground"
-                      onClick={async () => {
-                        await socialApi.updateConversationStatus(selectedConv.id, 'archived');
-                        setSelectedConv(null);
-                        void loadConversations(false);
-                      }}
-                    >
-                      <Archive className="size-3.5" />
-                    </Button>
-                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 shrink-0 gap-1.5 text-xs"
+                    disabled={selectedConv.status === 'resolved'}
+                    onClick={async () => {
+                      await socialApi.updateConversationStatus(selectedConv.id, 'resolved');
+                      setSelectedConv({ ...selectedConv, status: 'resolved' });
+                      void loadConversations(false);
+                    }}
+                  >
+                    <CheckCheck className="size-3.5" />
+                    <span className="hidden sm:inline">
+                      {selectedConv.status === 'resolved' ? tr('Resolved', 'تم الحل') : tr('Resolve', 'إغلاق كمحلولة')}
+                    </span>
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+                    title={tr('Archive', 'أرشفة')}
+                    aria-label={tr('Archive', 'أرشفة')}
+                    onClick={async () => {
+                      await socialApi.updateConversationStatus(selectedConv.id, 'archived');
+                      setSelectedConv(null);
+                      void loadConversations(false);
+                    }}
+                  >
+                    <Archive className="size-4" />
+                  </Button>
                 </div>
 
-                {/* Messages Timeline */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-muted/20">
-                  {threadError && (
-                    <div className="text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 flex items-start gap-1.5">
-                      <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
-                      <span>{threadError}</span>
-                    </div>
-                  )}
+                {threadError && renderStrip(threadError)}
+
+                <div ref={threadScrollRef} className="min-h-0 flex-1 overflow-y-auto bg-muted/30 px-3 py-4 sm:px-5">
                   {loadingMsgs ? (
-                    <div className="flex justify-center py-8">
-                      <Loader2 className="size-6 animate-spin text-[#1D61E7]" />
-                    </div>
+                    renderSpinner()
                   ) : messages.length === 0 ? (
-                    <div className="empty-state py-10">
-                      <p className="text-xs text-muted-foreground">No messages loaded yet.</p>
-                    </div>
+                    renderEmpty(MessageSquare, tr('No messages yet', 'لا توجد رسائل بعد'))
                   ) : (
-                    messages.map((m) => {
+                    messages.map((m, idx) => {
+                      const prev = messages[idx - 1];
                       const isOutbound = m.direction === 'outbound';
+                      const newDay = !prev || dayKey(prev.created_at) !== dayKey(m.created_at);
+                      const grouped =
+                        !!prev &&
+                        !newDay &&
+                        prev.direction === m.direction &&
+                        new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60_000;
                       const mediaList =
                         m.cached_media_urls && m.cached_media_urls.length > 0
                           ? m.cached_media_urls
-                          : (m.attachments || []).map((a) => a.url).filter(Boolean) as string[];
+                          : ((m.attachments || []).map((a) => a.url).filter(Boolean) as string[]);
 
                       return (
-                        <div key={m.id} className={`flex ${isOutbound ? 'justify-end' : 'justify-start'}`}>
-                          <div
-                            className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-sm shadow-xs ${
-                              isOutbound
-                                ? 'bg-[#1D61E7] text-white rounded-ee-xs'
-                                : 'bg-card border border-border text-foreground rounded-es-xs'
-                            }`}
-                          >
-                            {m.story_ref?.type && (
-                              <div className="text-[11px] opacity-85 mb-1 flex items-center gap-1 border-b border-current/20 pb-1">
-                                <Sparkles className="size-3" />
-                                <span>IG Story {m.story_ref.type}</span>
-                                {m.story_ref.url && (
-                                  <a href={m.story_ref.url} target="_blank" rel="noreferrer" className="underline">
-                                    View
-                                  </a>
-                                )}
-                              </div>
-                            )}
-
-                            {m.content && <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>}
-
-                            {mediaList.length > 0 && (
-                              <div className="mt-2 space-y-1">
-                                {mediaList.map((u, idx) => (
-                                  <a
-                                    key={idx}
-                                    href={u}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-xs underline flex items-center gap-1 opacity-90"
-                                  >
-                                    <ExternalLink className="size-3" /> Attachment {idx + 1}
-                                  </a>
-                                ))}
-                              </div>
-                            )}
-
-                            <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] opacity-75">
-                              <span className="tabular-nums">
-                                {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                {m.source === 'native_app' && ' · Phone App'}
-                                {m.sender?.name && ` · ${m.sender.name}`}
-                                {m.status === 'failed' && ' · Failed'}
-                              </span>
-
-                              {m.outstand_message_id &&
-                                (selectedConv.network === 'instagram' || selectedConv.network === 'bluesky') && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleReactMessage(m, '❤️')}
-                                    className="hover:scale-110 transition-transform cursor-pointer"
-                                    title="React ❤️"
-                                  >
-                                    {m.reaction || <Smile className="size-3" />}
-                                  </button>
-                                )}
+                        <div key={m.id}>
+                          {newDay && (
+                            <div className="my-3 flex items-center gap-3 first:mt-0">
+                              <span className="h-px flex-1 bg-border" />
+                              <span className="text-[11px] font-medium text-muted-foreground">{dayLabel(m.created_at, isAr)}</span>
+                              <span className="h-px flex-1 bg-border" />
                             </div>
-                            {m.error_message && (
-                              <div className="mt-1 text-[10px] bg-rose-500/20 text-rose-100 rounded px-1.5 py-0.5">
-                                {m.error_message}
+                          )}
+                          <div className={`flex ${isOutbound ? 'justify-end' : 'justify-start'} ${grouped ? 'mt-1' : 'mt-3'}`}>
+                            <div
+                              className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm sm:max-w-[70%] ${
+                                isOutbound
+                                  ? `bg-[#1D61E7] text-white ${grouped ? '' : 'rounded-ee-md'}`
+                                  : `border border-border bg-card text-foreground ${grouped ? '' : 'rounded-es-md'}`
+                              } ${m.status === 'failed' ? 'ring-2 ring-rose-500/60' : ''}`}
+                            >
+                              {m.story_ref?.type && (
+                                <div className="mb-1 flex items-center gap-1 border-b border-current/20 pb-1 text-[11px] opacity-85">
+                                  <Sparkles className="size-3" />
+                                  <span>IG Story {m.story_ref.type}</span>
+                                  {m.story_ref.url && (
+                                    <a href={m.story_ref.url} target="_blank" rel="noreferrer" className="underline">
+                                      View
+                                    </a>
+                                  )}
+                                </div>
+                              )}
+
+                              {m.content && (
+                                <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed">
+                                  {m.content}
+                                </p>
+                              )}
+
+                              {mediaList.length > 0 && (
+                                <div className="mt-1.5 space-y-1">
+                                  {mediaList.map((u, i) => (
+                                    <a
+                                      key={i}
+                                      href={u}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="flex items-center gap-1 text-xs underline opacity-90"
+                                    >
+                                      <ExternalLink className="size-3" /> {tr('Attachment', 'مرفق')} {i + 1}
+                                    </a>
+                                  ))}
+                                </div>
+                              )}
+
+                              <div className="mt-1 flex items-center justify-end gap-2 text-[10px] opacity-70">
+                                <span className="tabular-nums">
+                                  {new Date(m.created_at).toLocaleTimeString(isAr ? 'ar-EG' : 'en-US', { hour: 'numeric', minute: '2-digit' })}
+                                  {m.source === 'native_app' && ` · ${tr('Phone app', 'من التطبيق')}`}
+                                  {m.sender?.name && ` · ${m.sender.name}`}
+                                  {m.status === 'pending' && ` · ${tr('Sending…', 'جارٍ الإرسال…')}`}
+                                  {m.status === 'failed' && ` · ${tr('Failed', 'فشل')}`}
+                                </span>
+                                {m.outstand_message_id &&
+                                  (selectedConv.network === 'instagram' || selectedConv.network === 'bluesky') && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleReactMessage(m, '❤️')}
+                                      className="cursor-pointer transition-transform hover:scale-110"
+                                      title="React ❤️"
+                                    >
+                                      {m.reaction || <Smile className="size-3" />}
+                                    </button>
+                                  )}
                               </div>
-                            )}
+                              {m.error_message && (
+                                <p className={`mt-1 text-[11px] ${isOutbound ? 'text-rose-100' : 'text-rose-600'}`}>{m.error_message}</p>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );
@@ -900,297 +1051,296 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
                   )}
                 </div>
 
-                {/* Reply Composer */}
-                <form onSubmit={handleSendDmReply} className="p-3.5 border-t border-border bg-card space-y-2 shrink-0">
+                {/* Composer */}
+                <form onSubmit={handleSendDmReply} className="shrink-0 space-y-2 border-t border-border bg-card p-3">
                   <ReplyWindowExpiredNotice network={selectedConv.network} lastInboundAt={selectedConv.last_inbound_at} />
                   {replyError && (
-                    <div className="text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
-                      <AlertCircle className="size-3.5 shrink-0" />
+                    <p className="flex items-start gap-1.5 text-xs text-rose-600 dark:text-rose-400">
+                      <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                       <span>{replyError}</span>
-                    </div>
+                    </p>
                   )}
-
-                  {showQuickRepliesInput && selectedConv.network === 'instagram' && (
-                    <Input
-                      value={quickRepliesText}
-                      onChange={(e) => setQuickRepliesText(e.target.value)}
-                      placeholder="Quick reply buttons (comma separated, max 13, <=20 chars each)"
-                      className="h-8 text-xs"
+                  <div className="rounded-xl border border-input bg-background transition-colors focus-within:border-[#1D61E7]/60 focus-within:ring-2 focus-within:ring-[#1D61E7]/15">
+                    <textarea
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          e.currentTarget.form?.requestSubmit();
+                        }
+                      }}
+                      placeholder={t('social.replyPlaceholder')}
+                      rows={2}
+                      className="block max-h-40 min-h-[3.25rem] w-full resize-none bg-transparent px-3 pt-2.5 text-sm outline-none placeholder:text-muted-foreground"
                     />
-                  )}
-
-                  <div className="flex items-end gap-2">
-                    <div className="flex-1 space-y-1.5">
-                      <Textarea
-                        value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                        placeholder={t('social.replyPlaceholder')}
-                        rows={2}
-                        className="resize-none text-sm rounded-xl focus-visible:ring-[#1D61E7]"
-                      />
-                      <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
-                          <Paperclip className="size-3.5 absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            value={replyMediaUrl}
-                            onChange={(e) => setReplyMediaUrl(e.target.value)}
-                            placeholder="Optional attachment HTTPS URL..."
-                            className="h-7 ps-8 text-xs"
-                          />
-                        </div>
-                        {selectedConv.network === 'instagram' && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs"
-                            onClick={() => setShowQuickRepliesInput((v) => !v)}
-                          >
-                            + Quick Replies
-                          </Button>
-                        )}
+                    {(showAttachmentInput || replyMediaUrl) && (
+                      <div className="flex items-center gap-2 px-3 pb-1">
+                        <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />
+                        <input
+                          value={replyMediaUrl}
+                          onChange={(e) => setReplyMediaUrl(e.target.value)}
+                          placeholder={tr('Link to an image or file (https://…)', 'رابط صورة أو ملف (https://…)')}
+                          className="h-7 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+                        />
+                        <button
+                          type="button"
+                          className="text-muted-foreground hover:text-foreground cursor-pointer"
+                          aria-label={tr('Remove attachment', 'إزالة المرفق')}
+                          onClick={() => {
+                            setReplyMediaUrl('');
+                            setShowAttachmentInput(false);
+                          }}
+                        >
+                          <X className="size-3.5" />
+                        </button>
                       </div>
-                    </div>
-                    <Button
-                      type="submit"
-                      disabled={sendingReply}
-                      className="h-10 px-4 gap-1.5 bg-[#1D61E7] hover:bg-[#1553c7] text-white rounded-xl"
-                    >
-                      {sendingReply ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Send className="size-4 rtl:rotate-180" />
+                    )}
+                    {showQuickRepliesInput && selectedConv.network === 'instagram' && (
+                      <div className="flex items-center gap-2 px-3 pb-1">
+                        <Sparkles className="size-3.5 shrink-0 text-muted-foreground" />
+                        <input
+                          value={quickRepliesText}
+                          onChange={(e) => setQuickRepliesText(e.target.value)}
+                          placeholder={tr(
+                            'Quick reply buttons, separated by commas (up to 13, 20 characters each)',
+                            'أزرار رد سريع مفصولة بفواصل (حتى 13، و20 حرفاً لكل زر)'
+                          )}
+                          className="h-7 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+                        />
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1 px-1.5 pb-1.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className={`size-8 ${showAttachmentInput || replyMediaUrl ? 'text-[#1D61E7]' : 'text-muted-foreground'}`}
+                        title={tr('Attach a link', 'إرفاق رابط')}
+                        aria-pressed={showAttachmentInput}
+                        onClick={() => setShowAttachmentInput((v) => !v)}
+                      >
+                        <Paperclip className="size-4" />
+                      </Button>
+                      {selectedConv.network === 'instagram' && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className={`h-8 gap-1 text-xs ${showQuickRepliesInput ? 'text-[#1D61E7]' : 'text-muted-foreground'}`}
+                          aria-pressed={showQuickRepliesInput}
+                          onClick={() => setShowQuickRepliesInput((v) => !v)}
+                        >
+                          <Sparkles className="size-3.5" />
+                          {tr('Quick replies', 'ردود سريعة')}
+                        </Button>
                       )}
-                      <span>{t('social.sendReply')}</span>
-                    </Button>
+                      <span className="ms-auto hidden text-[11px] text-muted-foreground md:inline">
+                        {tr('Enter to send · Shift+Enter for a new line', 'Enter للإرسال · Shift+Enter لسطر جديد')}
+                      </span>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={sendingReply || (!replyText.trim() && !replyMediaUrl.trim())}
+                        className="ms-auto h-8 gap-1.5 bg-[#1D61E7] px-3 text-white hover:bg-[#1553c7] md:ms-2"
+                      >
+                        {sendingReply ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5 rtl:rotate-180" />}
+                        {t('social.sendReply')}
+                      </Button>
+                    </div>
                   </div>
                 </form>
               </>
             )}
-          </Card>
+          </div>
         </div>
       )}
 
-      {/* ── COMMENTS & IG LIVE COMMENTS TAB ── */}
+      {/* ── COMMENTS & IG LIVE ── */}
       {subTab === 'comments' && (
-        <Card className="border border-border">
-          <CardContent className="p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Select value={commentFilterStatus} onValueChange={(v) => setCommentFilterStatus(v || 'all')} items={commentStatusItems}>
-                  <SelectTrigger className="w-36 h-8 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t('common.all')} Comments</SelectItem>
-                    <SelectItem value="open">Open</SelectItem>
-                    <SelectItem value="replied">Replied</SelectItem>
-                    <SelectItem value="hidden">Hidden</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button
-                  size="sm"
-                  variant={onlyLiveComments ? 'default' : 'outline'}
-                  className={`h-8 text-xs gap-1.5 ${onlyLiveComments ? 'bg-[#1D61E7] hover:bg-[#1553c7] text-white' : ''}`}
-                  onClick={() => setOnlyLiveComments((v) => !v)}
-                >
-                  <Radio className="size-3.5" />
-                  IG Live Only
-                </Button>
-              </div>
-              <div className="flex items-center gap-2">
-                <ImportTodayButton
-                  busy={importToday.busy}
-                  onClick={() => void importToday.start(effectiveClientId ? { clientId: effectiveClientId } : {})}
-                />
-                <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={loadComments}>
-                  <RefreshCw className={`size-3.5 ${loadingComments ? 'animate-spin' : ''}`} />
-                  {t('common.refresh')}
-                </Button>
-              </div>
-            </div>
-
-            <ImportTodayStatus state={importToday.state} onClose={importToday.reset} />
-
-            {renderCommentError()}
-
-            {loadingComments ? (
-              <div className="py-10 flex justify-center">
-                <Loader2 className="size-6 animate-spin text-[#1D61E7]" />
-              </div>
-            ) : filteredComments.length === 0 ? (
-              <div className="empty-state py-12">
-                <MessageCircle className="size-10 text-muted-foreground/30 mb-2" />
-                <p className="text-sm font-medium text-muted-foreground max-w-sm">
-                  {locale === 'ar'
-                    ? 'لم يتم التقاط تعليقات واردة بعد. تصل التعليقات تلقائياً فور تفعيل Webhook (comment.received).'
-                    : 'No incoming social comments captured yet. Real-time comments arrive once the comment.received webhook is connected.'}
-                </p>
-              </div>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ImportTodayStatus state={importToday.state} onClose={importToday.reset} variant="strip" />
+          {renderCommentError('strip')}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {filteredComments.length === 0 ? (
+              loadingComments ? (
+                renderSpinner()
+              ) : (
+                renderEmpty(
+                  onlyLiveComments ? Radio : MessageCircle,
+                  onlyLiveComments
+                    ? tr('No IG Live comments', 'لا توجد تعليقات لايف')
+                    : searchQuery || commentFilterStatus !== 'all'
+                      ? tr('No comments match these filters', 'لا توجد تعليقات تطابق هذه الفلاتر')
+                      : tr('No comments yet', 'لا توجد تعليقات بعد'),
+                  onlyLiveComments
+                    ? tr('Comments on Instagram Live videos show here while the live is on.', 'تظهر هنا تعليقات بث إنستجرام المباشر أثناء البث.')
+                    : tr(
+                        'New comments arrive here on their own. For a post published straight from Facebook, Instagram or TikTok, click "Import today\'s posts" first.',
+                        'تصل التعليقات الجديدة هنا تلقائياً. للمنشورات المنشورة مباشرة من فيسبوك أو إنستجرام أو تيك توك، اضغط "استيراد منشورات اليوم" أولاً.'
+                      )
+                )
+              )
             ) : (
-              <div className="divide-y divide-border border border-border rounded-xl bg-background">
-                {filteredComments.map((c) => (
-                  <div key={c.id} className="p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 hover:bg-muted/20 transition-colors">
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-sm text-foreground">
-                          {c.author_name || (c.author_username ? `@${c.author_username}` : 'User')}
-                        </span>
-                        <PlatformBadge platform={c.network} />
-                        {c.is_live && (
-                          <Badge variant="destructive" className="text-[10px]">LIVE</Badge>
-                        )}
-                        {c.is_hidden && (
-                          <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted text-muted-foreground border border-border">
-                            Hidden
+              <ul className="divide-y divide-border">
+                {filteredComments.map((c) => {
+                  const author = c.author_name || (c.author_username ? `@${c.author_username}` : 'User');
+                  return (
+                    <li key={c.id} className="flex gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30">
+                      <SocialAvatar name={author} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span dir="auto" className="text-sm font-semibold text-foreground">
+                            {author}
                           </span>
-                        )}
-                        {c.private_reply_sent && (
-                          <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-                            DM Sent
+                          <PlatformBadge platform={c.network} />
+                          {c.is_live && (
+                            <span className="inline-flex h-5 items-center gap-1 rounded-md bg-rose-600 px-1.5 text-[10px] font-bold text-white">
+                              <Radio className="size-3" />
+                              LIVE
+                            </span>
+                          )}
+                          {c.status === 'replied' && (
+                            <span className="inline-flex h-5 items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              <CheckCheck className="size-3" />
+                              {tr('Replied', 'تم الرد')}
+                            </span>
+                          )}
+                          {c.is_hidden && (
+                            <span className="inline-flex h-5 items-center gap-1 rounded-md bg-muted px-1.5 text-[10px] font-semibold text-muted-foreground">
+                              <EyeOff className="size-3" />
+                              {tr('Hidden', 'مخفي')}
+                            </span>
+                          )}
+                          {c.private_reply_sent && (
+                            <span className="inline-flex h-5 items-center gap-1 rounded-md bg-[#1D61E7]/10 px-1.5 text-[10px] font-semibold text-[#1D61E7] dark:text-primary">
+                              <Mail className="size-3" />
+                              {tr('DM sent', 'تم إرسال رسالة')}
+                            </span>
+                          )}
+                          <span className="ms-auto text-[11px] tabular-nums text-muted-foreground" title={new Date(c.commented_at).toLocaleString()}>
+                            {!clientId && c.client && `${c.client.company || c.client.name} · `}
+                            {formatListTime(c.commented_at, isAr)}
                           </span>
-                        )}
-                        {!clientId && c.client && (
-                          <span className="text-xs text-muted-foreground">
-                            · {c.client.company || c.client.name}
-                          </span>
-                        )}
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          · {new Date(c.commented_at).toLocaleString()}
-                        </span>
-                      </div>
-                      <p className="text-sm text-foreground leading-relaxed">{c.text}</p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-xs"
-                        onClick={() => {
-                          setReplyingComment(c);
-                          setCommentReplyMode('public');
-                          setCommentReplyText('');
-                          setCommentActionError(null);
-                        }}
-                      >
-                        {t('social.replyComment')}
-                      </Button>
-                      {(c.network === 'instagram' || c.network === 'facebook' || c.network === 'x') &&
-                        !c.private_reply_sent && (
+                        </div>
+                        <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-start text-sm leading-relaxed text-foreground">
+                          {c.text}
+                        </p>
+                        <div className="-ms-2 mt-1.5 flex flex-wrap items-center gap-0.5">
                           <Button
                             size="sm"
-                            variant="outline"
-                            className="h-7 text-xs text-[#1D61E7] border-[#1D61E7]/30 hover:bg-[#1D61E7]/5"
+                            variant="ghost"
+                            className="h-7 gap-1.5 text-xs text-[#1D61E7] hover:text-[#1553c7] dark:text-primary"
                             onClick={() => {
                               setReplyingComment(c);
-                              setCommentReplyMode('private_dm');
+                              setCommentReplyMode('public');
                               setCommentReplyText('');
                               setCommentActionError(null);
                             }}
                           >
-                            {t('social.privateReplyDm')}
+                            <Reply className="size-3.5 rtl:-scale-x-100" />
+                            {t('social.replyComment')}
                           </Button>
-                        )}
-                      {(c.network === 'instagram' || c.network === 'threads') && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 text-xs gap-1"
-                          onClick={() => handleHideComment(c)}
-                        >
-                          {c.is_hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
-                          {c.is_hidden ? t('social.unhideComment') : t('social.hideComment')}
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 text-xs text-rose-600 hover:text-rose-700"
-                        onClick={() => handleDeleteComment(c)}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                          {(c.network === 'instagram' || c.network === 'facebook' || c.network === 'x') && !c.private_reply_sent && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                              onClick={() => {
+                                setReplyingComment(c);
+                                setCommentReplyMode('private_dm');
+                                setCommentReplyText('');
+                                setCommentActionError(null);
+                              }}
+                            >
+                              <Mail className="size-3.5" />
+                              {t('social.privateReplyDm')}
+                            </Button>
+                          )}
+                          {(c.network === 'instagram' || c.network === 'threads') && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                              onClick={() => handleHideComment(c)}
+                            >
+                              {c.is_hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+                              {c.is_hidden ? t('social.unhideComment') : t('social.hideComment')}
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-rose-600"
+                            onClick={() => handleDeleteComment(c)}
+                          >
+                            <Trash2 className="size-3.5" />
+                            {tr('Delete', 'حذف')}
+                          </Button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
-      {/* ── MODERATOR ACTIVITY LEADERBOARD ── */}
+      {/* ── MODERATOR ACTIVITY ── */}
       {subTab === 'leaderboard' && (
-        <Card className="border border-border overflow-hidden">
-          <CardContent className="p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h4 className="font-bold text-sm text-foreground">{t('social.moderatorLeaderboard')} (30d)</h4>
-              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={loadModStats}>
-                <RefreshCw className={`size-3.5 ${loadingModStats ? 'animate-spin' : ''}`} />
-                {t('common.refresh')}
-              </Button>
-            </div>
-            {modStats.length === 0 ? (
-              <div className="empty-state py-10">
-                <Users className="size-10 text-muted-foreground/30 mb-2" />
-                <p className="text-sm text-muted-foreground">No moderation replies recorded yet.</p>
-              </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {modStats.length === 0 ? (
+            loadingModStats ? (
+              renderSpinner()
             ) : (
-              <div className="rounded-xl border border-border overflow-hidden">
-                <Table>
-                  <TableHeader className="bg-muted/40">
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="text-start text-xs font-bold uppercase text-muted-foreground">
-                        Moderator
-                      </TableHead>
-                      <TableHead className="text-start text-xs font-bold uppercase text-muted-foreground">
-                        Role
-                      </TableHead>
-                      <TableHead className="text-end text-xs font-bold uppercase text-muted-foreground">
-                        DMs
-                      </TableHead>
-                      <TableHead className="text-end text-xs font-bold uppercase text-muted-foreground">
-                        Comments
-                      </TableHead>
-                      <TableHead className="text-end text-xs font-bold uppercase text-muted-foreground">
-                        Private DM
-                      </TableHead>
-                      <TableHead className="text-end text-xs font-bold uppercase text-muted-foreground">
-                        Total
-                      </TableHead>
+              renderEmpty(Users, tr('No replies recorded yet', 'لا توجد ردود مسجلة بعد'))
+            )
+          ) : (
+            <Table>
+              <TableHeader className="sticky top-0 z-10 bg-card">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="w-10 ps-4 text-start text-xs font-semibold text-muted-foreground">#</TableHead>
+                  <TableHead className="text-start text-xs font-semibold text-muted-foreground">{tr('Moderator', 'المشرف')}</TableHead>
+                  <TableHead className="text-start text-xs font-semibold text-muted-foreground">{tr('Role', 'الدور')}</TableHead>
+                  <TableHead className="text-end text-xs font-semibold text-muted-foreground">{tr('DMs', 'رسائل')}</TableHead>
+                  <TableHead className="text-end text-xs font-semibold text-muted-foreground">{tr('Comments', 'تعليقات')}</TableHead>
+                  <TableHead className="text-end text-xs font-semibold text-muted-foreground">{tr('Private DM', 'رد خاص')}</TableHead>
+                  <TableHead className="pe-4 text-end text-xs font-semibold text-muted-foreground">{tr('Total', 'الإجمالي')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {modStats.map((st, idx) => {
+                  const total = Number(st.dms_replied || 0) + Number(st.comments_replied || 0) + Number(st.comment_to_dm || 0);
+                  return (
+                    <TableRow key={st.user.id || idx}>
+                      <TableCell className="ps-4 text-start text-xs tabular-nums text-muted-foreground">{idx + 1}</TableCell>
+                      <TableCell className="text-start text-sm font-semibold">
+                        <div className="flex items-center gap-2.5">
+                          <SocialAvatar src={st.user.avatar_url} name={st.user.name} size="sm" />
+                          <span>{st.user.name}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-start">
+                        <Badge variant="outline" className="text-[10px] capitalize">
+                          {st.user.role}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-end font-medium tabular-nums">{st.dms_replied}</TableCell>
+                      <TableCell className="text-end font-medium tabular-nums">{st.comments_replied}</TableCell>
+                      <TableCell className="text-end font-medium tabular-nums">{st.comment_to_dm}</TableCell>
+                      <TableCell className="pe-4 text-end font-bold tabular-nums text-[#1D61E7] dark:text-primary">{total}</TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {modStats.map((st, idx) => {
-                      const total = Number(st.dms_replied || 0) + Number(st.comments_replied || 0) + Number(st.comment_to_dm || 0);
-                      return (
-                        <TableRow key={idx}>
-                          <TableCell className="font-semibold text-sm text-start">
-                            <div className="flex items-center gap-2.5">
-                              <SocialAvatar name={st.user.name} size="sm" />
-                              <span>{st.user.name}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-start">
-                            <Badge variant="outline" className="text-[10px] capitalize">{st.user.role}</Badge>
-                          </TableCell>
-                          <TableCell className="text-end tabular-nums font-medium">{st.dms_replied}</TableCell>
-                          <TableCell className="text-end tabular-nums font-medium">{st.comments_replied}</TableCell>
-                          <TableCell className="text-end tabular-nums font-medium">{st.comment_to_dm}</TableCell>
-                          <TableCell className="text-end tabular-nums font-bold text-[#1D61E7]">{total}</TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </div>
       )}
 
-      {/* Reply / Private-Reply Modal */}
+      {/* Reply / private reply */}
       <Dialog open={Boolean(replyingComment)} onOpenChange={(o) => !o && setReplyingComment(null)}>
         <DialogContent>
           <DialogHeader>
@@ -1199,10 +1349,12 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSubmitCommentModal} className="space-y-3">
-            <div className="p-3 rounded-xl bg-muted/50 border border-border text-xs">
-              <strong>{replyingComment?.author_name || replyingComment?.author_username}:</strong>{' '}
+            <blockquote dir="auto" className="border-s-2 border-[#1D61E7]/40 ps-3 text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground">
+                {replyingComment?.author_name || replyingComment?.author_username}
+              </span>{' '}
               {replyingComment?.text}
-            </div>
+            </blockquote>
             <Textarea
               value={commentReplyText}
               onChange={(e) => setCommentReplyText(e.target.value)}
@@ -1210,11 +1362,11 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
               required
               placeholder={
                 commentReplyMode === 'private_dm'
-                  ? 'Send 1 private DM within 7 days of the comment...'
-                  : 'Write your public comment reply...'
+                  ? tr('One private message, within 7 days of the comment…', 'رسالة خاصة واحدة خلال 7 أيام من التعليق…')
+                  : tr('Write your public reply…', 'اكتب ردك العام…')
               }
             />
-            {renderCommentError()}
+            {renderCommentError('box')}
             <ImportTodayStatus state={importToday.state} onClose={importToday.reset} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setReplyingComment(null)}>
@@ -1223,9 +1375,9 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
               <Button
                 type="submit"
                 disabled={submittingCommentReply}
-                className="bg-[#1D61E7] hover:bg-[#1553c7] text-white"
+                className="bg-[#1D61E7] text-white hover:bg-[#1553c7]"
               >
-                {submittingCommentReply && <Loader2 className="size-4 animate-spin me-1.5" />}
+                {submittingCommentReply && <Loader2 className="me-1.5 size-4 animate-spin" />}
                 {t('social.sendReply')}
               </Button>
             </DialogFooter>

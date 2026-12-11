@@ -145,14 +145,26 @@ export function ImportTodayButton({
   );
 }
 
-/** Progress and result of an import started with useImportTodayPosts. Renders nothing while idle. */
-export function ImportTodayStatus({ state, onClose }: { state: ImportTodayState; onClose: () => void }) {
+/**
+ * Progress and result of an import started with useImportTodayPosts. Renders nothing while idle.
+ * "strip" is a full-width band for the top of a panel; "box" stands on its own.
+ */
+export function ImportTodayStatus({
+  state,
+  onClose,
+  variant = 'box',
+}: {
+  state: ImportTodayState;
+  onClose: () => void;
+  variant?: 'box' | 'strip';
+}) {
   const { t } = useLanguage();
   if (state.phase === 'idle') return null;
+  const shell = variant === 'strip' ? 'shrink-0 border-b border-border px-4 py-2' : 'rounded-lg border px-3 py-2';
 
   if (state.phase === 'error') {
     return (
-      <div className="text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 flex items-start gap-2">
+      <div className={`${shell} flex items-start gap-2 text-xs text-rose-600 dark:text-rose-400 ${variant === 'strip' ? 'bg-rose-500/5' : 'border-rose-500/20 bg-rose-500/10'}`}>
         <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
         <span className="flex-1">{state.error}</span>
         <button type="button" onClick={onClose} aria-label={t('common.close')} className="opacity-70 hover:opacity-100">
@@ -164,7 +176,7 @@ export function ImportTodayStatus({ state, onClose }: { state: ImportTodayState;
 
   if (state.phase === 'starting' || state.phase === 'importing') {
     return (
-      <div className="text-xs text-[#1D61E7] bg-[#1D61E7]/5 border border-[#1D61E7]/20 rounded-lg px-3 py-2 flex items-center gap-2">
+      <div className={`${shell} flex items-center gap-2 bg-[#1D61E7]/5 text-xs text-[#1D61E7] dark:text-primary ${variant === 'strip' ? '' : 'border-[#1D61E7]/20'}`}>
         <Loader2 className="size-3.5 animate-spin shrink-0" />
         <span>
           {state.phase === 'starting'
@@ -176,7 +188,7 @@ export function ImportTodayStatus({ state, onClose }: { state: ImportTodayState;
   }
 
   return (
-    <div className="text-xs bg-emerald-500/5 border border-emerald-500/20 rounded-lg px-3 py-2 space-y-1">
+    <div className={`${shell} space-y-1 bg-emerald-500/5 text-xs ${variant === 'strip' ? '' : 'border-emerald-500/20'}`}>
       <div className="flex items-start gap-2 text-emerald-700 dark:text-emerald-400">
         <CheckCircle2 className="size-3.5 shrink-0 mt-0.5" />
         <span className="flex-1 font-medium">
