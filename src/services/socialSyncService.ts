@@ -1220,3 +1220,180 @@ export function syncRecentConversations(minIntervalMs = 8000): Promise<DmSyncRes
     });
   return recentDmSyncInFlight;
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * Comments
+ * ---------------------------------------------------------------------------------------------- */
+
+export type CommentSyncAccount = {
+  id: string;
+  outstand_account_id: string;
+  client_id?: string | null;
+  platform: string;
+  username?: string | null;
+  nickname?: string | null;
+  metadata?: Record<string, any> | null;
+};
+
+/** Outstand comment timestamps come as "2026-11-09T23:59:41+0000"; store them as ISO strings. */
+function toIsoTimestamp(value: unknown): string | null {
+  if (!value) return null;
+  const ms = Date.parse(String(value).replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+}
+
+/**
+ * Pull one post's comments (with their replies) from Outstand into social_comments.
+ * Rows use the same key as the comment webhook (the page's main Outstand ID + comment ID),
+ * so a comment that arrives both ways is stored once. The page's own replies are skipped:
+ * the comment inbox is for comments from other people.
+ */
+export async function syncCommentsForPost(
+  outstandPostId: string,
+  account: CommentSyncAccount,
+  platformPostId?: string | null
+): Promise<number> {
+  const repliesResp: any = await outstandClient.getPostReplies(String(outstandPostId), {
+    network: account.platform,
+    username: account.username || account.nickname || undefined,
+    include_replies: true,
+    resolve_author_names: account.platform === 'linkedin',
+  });
+
+  const pageNetworkId = String(account.metadata?.network_unique_id || '');
+  const rows: any[] = [];
+  const collect = (items: any[], parentId: string | null) => {
+    for (const c of items || []) {
+      const commentId = String(c?.id || c?.commentId || '');
+      if (!commentId) continue;
+      const authorId = c.authorId || c.author_id || c.platform_specific?.from?.id || null;
+      if (!(pageNetworkId && authorId && String(authorId) === pageNetworkId)) {
+        rows.push({
+          outstand_account_id: account.outstand_account_id,
+          social_account_uuid: account.id,
+          client_id: account.client_id || null,
+          network: String(account.platform || '').toLowerCase(),
+          outstand_post_id: String(outstandPostId),
+          platform_post_id: platformPostId || String(c.platformPostId || ''),
+          comment_id: commentId,
+          parent_comment_id: c.parentCommentId || c.parent_comment_id || parentId,
+          author_id: authorId ? String(authorId) : null,
+          author_username: c.authorUsername || c.author_username || null,
+          author_name: c.authorName || c.author_name || c.author || null,
+          text: c.text || c.content || c.platform_specific?.message || '',
+          commented_at:
+            toIsoTimestamp(c.createdAt || c.created_at || c.platform_specific?.created_time) ||
+            new Date().toISOString(),
+        });
+      }
+      if (Array.isArray(c.replies) && c.replies.length > 0) collect(c.replies, commentId);
+    }
+  };
+  collect(repliesResp?.data || repliesResp?.replies || [], null);
+
+  if (rows.length > 0) {
+    // The same comment can appear twice in one response (top level and nested); keep one.
+    const unique = [...new Map(rows.map((r) => [r.comment_id, r])).values()];
+    const { error } = await supabaseAdmin
+      .from('social_comments')
+      .upsert(unique, { onConflict: 'outstand_account_id,comment_id' });
+    if (error) throw new Error(`Failed to save comments for post ${outstandPostId}: ${error.message}`);
+    return unique.length;
+  }
+  return 0;
+}
+
+type CommentSyncResult = { postsChecked: number; commentsSynced: number; errors: string[] };
+let commentSyncInFlight: Promise<CommentSyncResult> | null = null;
+
+/**
+ * Posts whose comments Outstand could not fetch, with the time to try again. Facebook refuses
+ * comments for some reels ("(#100) Tried accessing nonexisting field (comments)"), which Outstand
+ * returns as a server error; retrying those every 15 minutes would only repeat the error.
+ */
+const commentFetchRetryAt = new Map<string, number>();
+const COMMENT_FETCH_BACKOFF_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Safety net for comments, like the DM poll. Comments otherwise only arrive by webhook, so any
+ * comment written before webhooks were set up, or while deliveries failed, never reached the CRM.
+ * Pulls comments for posts published in the last `sinceDays` days on active accounts.
+ */
+export function syncRecentPostComments(options: {
+  sinceDays: number;
+  maxPosts: number;
+  /** Skip posts whose stored metrics show no comments (saves requests on older posts). */
+  onlyPostsWithComments?: boolean;
+}): Promise<CommentSyncResult> {
+  if (commentSyncInFlight) return commentSyncInFlight;
+  commentSyncInFlight = (async (): Promise<CommentSyncResult> => {
+    const result: CommentSyncResult = { postsChecked: 0, commentsSynced: 0, errors: [] };
+    const sinceIso = new Date(Date.now() - options.sinceDays * 24 * 60 * 60 * 1000).toISOString();
+
+    let postQuery = supabaseAdmin
+      .from('client_social_posts')
+      .select('outstand_post_id, post_id, social_account_uuid, comments_count, posted_at')
+      .not('outstand_post_id', 'is', null)
+      .not('social_account_uuid', 'is', null)
+      .gte('posted_at', sinceIso)
+      .order('posted_at', { ascending: false })
+      .limit(options.maxPosts);
+    if (options.onlyPostsWithComments) postQuery = postQuery.gt('comments_count', 0);
+    const { data: posts, error: postsErr } = await postQuery;
+    if (postsErr) {
+      result.errors.push(`Posts: ${postsErr.message}`);
+      return result;
+    }
+
+    const accountIds = [...new Set((posts || []).map((p: any) => String(p.social_account_uuid)))];
+    if (accountIds.length === 0) return result;
+    const { data: accounts, error: accErr } = await supabaseAdmin
+      .from('client_social_accounts')
+      .select('id, outstand_account_id, client_id, platform, username, nickname, metadata, is_active')
+      .in('id', accountIds);
+    if (accErr) {
+      result.errors.push(`Accounts: ${accErr.message}`);
+      return result;
+    }
+    const accountById = new Map<string, any>();
+    for (const a of accounts || []) {
+      if (a.is_active !== false && a.outstand_account_id) accountById.set(String(a.id), a);
+    }
+
+    const seen = new Set<string>();
+    const now = Date.now();
+    const work = (posts || []).filter((p: any) => {
+      const key = `${p.social_account_uuid}:${p.outstand_post_id}`;
+      if (seen.has(key) || !accountById.has(String(p.social_account_uuid))) return false;
+      if ((commentFetchRetryAt.get(key) ?? 0) > now) return false;
+      seen.add(key);
+      return true;
+    });
+
+    await runBatched(work, 3, async (p: any) => {
+      const key = `${p.social_account_uuid}:${p.outstand_post_id}`;
+      try {
+        const synced = await syncCommentsForPost(
+          String(p.outstand_post_id),
+          accountById.get(String(p.social_account_uuid)),
+          p.post_id
+        );
+        commentFetchRetryAt.delete(key);
+        result.postsChecked += 1;
+        result.commentsSynced += synced;
+      } catch (err) {
+        commentFetchRetryAt.set(key, Date.now() + COMMENT_FETCH_BACKOFF_MS);
+        result.errors.push(`Comments for post ${p.outstand_post_id}: ${(err as Error).message}`);
+      }
+    });
+    if (result.errors.length > 0) {
+      console.warn(
+        `Comment sync: ${result.errors.length} post(s) failed, first: ${result.errors[0]}`
+      );
+    }
+    return result;
+  })().finally(() => {
+    commentSyncInFlight = null;
+  });
+  return commentSyncInFlight;
+}

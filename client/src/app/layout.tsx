@@ -3,11 +3,9 @@ import './globals.css';
 import { AuthProvider } from '@/lib/auth';
 import { LanguageProvider } from '@/lib/i18n';
 import { ThemeProvider } from '@/lib/theme';
-import { Inter, Noto_Sans_Arabic } from "next/font/google";
-import { cn } from "@/lib/utils";
-
-const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
-const notoArabic = Noto_Sans_Arabic({ subsets: ['arabic'], variable: '--font-arabic', weight: ['400', '500', '600', '700'] });
+// Fonts (Inter, Noto Sans Arabic) load via the Google Fonts @import in globals.css.
+// next/font/google is not used: Turbopack in Next 16.2.7 fails to resolve
+// Google's font URLs ("next/font/google queries have exactly one entry").
 
 export const metadata: Metadata = {
   title: 'Sawaqly CRM — Marketing Agency',
@@ -28,7 +26,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" dir="ltr" suppressHydrationWarning className={cn("font-sans", inter.variable, notoArabic.variable)}>
+    <html lang="en" dir="ltr" suppressHydrationWarning className="font-sans">
       <head>
         <script dangerouslySetInnerHTML={{ __html: `
           try {

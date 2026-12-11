@@ -36,6 +36,7 @@ import {
   syncAccountMonthlyHistory,
   buildPeriodSnapshotFromMetricsAndPosts,
   outstandIdsForAccount,
+  syncCommentsForPost,
 } from '../services/socialSyncService';
 import {
   buildMonthWindows,
@@ -1672,7 +1673,9 @@ router.get('/inbox/conversations', authMiddleware, socialDmAccess, async (req: A
 
     let query = supabaseAdmin
       .from('social_conversations')
-      .select('*, client:clients(id, name, company)')
+      // account = the page/profile that received the DM, so the inbox can show it even when
+      // that page is not yet assigned to a CRM client.
+      .select('*, client:clients(id, name, company), account:client_social_accounts(id, account_name, username, nickname, avatar_url)')
       .order('last_message_at', { ascending: false, nullsFirst: false });
 
     if (clientId) query = query.eq('client_id', String(clientId));
@@ -1941,12 +1944,80 @@ router.post('/inbox/conversations/:id/messages/:messageId/react', authMiddleware
 
 // ── Comments Moderation ──────────────────────────────────────────────────
 
+const COMMENT_POST_FIELDS = 'outstand_post_id, post_id, caption, media_url, permalink, post_type, posted_at';
+
+/**
+ * Attach the post each comment was written on (caption, thumbnail, link) as `post`.
+ * Comments synced from Outstand carry its post ID; webhook comments on imported posts may only
+ * carry the network's post ID, which Facebook sends as "pageId_postId" while some stored posts
+ * keep only "postId", so both forms are matched.
+ */
+export async function attachPostsToComments(comments: any[]): Promise<any[]> {
+  if (comments.length === 0) return comments;
+  const byOutstandId = new Map<string, any>();
+  const byPlatformId = new Map<string, any>();
+  const suffixOf = (id: string) => (id.includes('_') ? id.split('_').pop() || id : id);
+
+  const outstandIds = [...new Set(comments.map((c) => c.outstand_post_id).filter(Boolean).map(String))];
+  if (outstandIds.length > 0) {
+    const { data, error } = await supabaseAdmin
+      .from('client_social_posts')
+      .select(COMMENT_POST_FIELDS)
+      .in('outstand_post_id', outstandIds);
+    if (error) console.warn('Comment posts lookup warning:', error.message);
+    for (const p of data || []) byOutstandId.set(String(p.outstand_post_id), p);
+  }
+
+  const unmatchedPlatformIds = [
+    ...new Set(
+      comments
+        .filter((c) => !(c.outstand_post_id && byOutstandId.has(String(c.outstand_post_id))))
+        .map((c) => String(c.platform_post_id || '').trim())
+        .filter(Boolean)
+    ),
+  ];
+  if (unmatchedPlatformIds.length > 0) {
+    const candidates = [...new Set(unmatchedPlatformIds.flatMap((id) => [id, suffixOf(id)]))];
+    const { data, error } = await supabaseAdmin
+      .from('client_social_posts')
+      .select(COMMENT_POST_FIELDS)
+      .in('post_id', candidates);
+    if (error) console.warn('Comment posts lookup warning:', error.message);
+    for (const p of data || []) {
+      byPlatformId.set(String(p.post_id), p);
+      byPlatformId.set(suffixOf(String(p.post_id)), p);
+    }
+  }
+
+  return comments.map((c) => {
+    const platformId = String(c.platform_post_id || '').trim();
+    const post =
+      (c.outstand_post_id && byOutstandId.get(String(c.outstand_post_id))) ||
+      (platformId && (byPlatformId.get(platformId) || byPlatformId.get(suffixOf(platformId)))) ||
+      null;
+    return {
+      ...c,
+      post: post
+        ? {
+            outstand_post_id: post.outstand_post_id || null,
+            caption: post.caption || null,
+            media_url: post.media_url || null,
+            permalink: post.permalink || null,
+            post_type: post.post_type || null,
+            posted_at: post.posted_at || null,
+          }
+        : null,
+    };
+  });
+}
+
 router.get('/inbox/comments', authMiddleware, socialCommentAccess, async (req: AuthRequest, res: Response): Promise<void> => {
-  const { clientId, accountId, network, status, isLive } = req.query;
+  const { clientId, accountId, network, status } = req.query;
   try {
     let query = supabaseAdmin
       .from('social_comments')
-      .select('*, client:clients(id, name, company)')
+      // account = the page the comment was written on
+      .select('*, client:clients(id, name, company), account:client_social_accounts(id, account_name, username, nickname)')
       .eq('is_deleted', false)
       .order('commented_at', { ascending: false });
 
@@ -1954,14 +2025,13 @@ router.get('/inbox/comments', authMiddleware, socialCommentAccess, async (req: A
     if (accountId) query = query.in('outstand_account_id', await expandAccountFilterIds(String(accountId)));
     if (network) query = query.eq('network', String(network).toLowerCase());
     if (status && status !== 'all') query = query.eq('status', String(status));
-    if (isLive === 'true') query = query.eq('is_live', true);
 
     const { data, error } = await query.limit(150);
     if (error) {
       res.status(500).json({ error: error.message });
       return;
     }
-    res.json({ comments: data || [] });
+    res.json({ comments: await attachPostsToComments(data || []) });
   } catch (err) {
     handleRouteError(res, err, 'Failed to list social comments');
   }
@@ -1983,47 +2053,8 @@ router.post('/inbox/posts/:outstandPostId/sync-comments', authMiddleware, social
       return;
     }
 
-    const repliesResp: any = await outstandClient.getPostReplies(String(outstandPostId), {
-      network: account.platform,
-      username: account.username || account.nickname || undefined,
-      include_replies: true,
-      resolve_author_names: account.platform === 'linkedin',
-    });
-
-    const flatList: any[] = [];
-    const collect = (items: any[], parentId: string | null = null) => {
-      for (const c of items || []) {
-        flatList.push({ ...c, _parentId: c.parentCommentId || c.parent_comment_id || parentId });
-        if (Array.isArray(c.replies) && c.replies.length > 0) {
-          collect(c.replies, String(c.id || c.commentId));
-        }
-      }
-    };
-    collect(repliesResp?.data || repliesResp?.replies || []);
-
-    for (const c of flatList) {
-      const commentId = String(c.id || c.commentId);
-      await supabaseAdmin.from('social_comments').upsert(
-        {
-          outstand_account_id: account.outstand_account_id,
-          social_account_uuid: account.id,
-          client_id: account.client_id,
-          network: account.platform,
-          outstand_post_id: String(outstandPostId),
-          platform_post_id: postRow?.post_id || String(c.platformPostId || ''),
-          comment_id: commentId,
-          parent_comment_id: c._parentId,
-          author_id: c.authorId || c.author_id || null,
-          author_username: c.authorUsername || c.author_username || null,
-          author_name: c.authorName || c.author_name || c.author || null,
-          text: c.text || c.content || '',
-          commented_at: c.createdAt || c.created_at || new Date().toISOString(),
-        },
-        { onConflict: 'outstand_account_id,comment_id' }
-      );
-    }
-
-    res.json({ syncedCount: flatList.length });
+    const syncedCount = await syncCommentsForPost(String(outstandPostId), account, postRow?.post_id);
+    res.json({ syncedCount });
   } catch (err) {
     handleRouteError(res, err, 'Failed to sync post comments');
   }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { socialApi, clientsApi, closedClientsApi } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
 import { ReplyWindowAge, ReplyWindowExpiredNotice } from '@/components/social/ReplyWindowAge';
@@ -15,7 +15,7 @@ import {
   Client,
 } from '@/types';
 import { SocialAvatar, PlatformBadge } from '@/components/social/SocialPlatformUi';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
@@ -53,7 +53,9 @@ import {
   Smile,
   ExternalLink,
   AlertCircle,
-  Radio,
+  Film,
+  Image as ImageIcon,
+  Play,
   Search,
   ArrowLeft,
   X,
@@ -100,6 +102,143 @@ function dayLabel(iso: string, isAr: boolean): string {
     day: 'numeric',
     ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' as const } : {}),
   });
+}
+
+/** Name of the connected page/profile that received a conversation. */
+function conversationPageName(conv: SocialConversation): string | null {
+  const name = conv.account?.nickname || conv.account?.username || conv.account?.account_name || '';
+  return name.trim() || null;
+}
+
+/**
+ * Where a DM came from: the page that received it, plus its CRM client when that adds
+ * something (not shown inside a single client's inbox, or when it repeats the page name).
+ */
+function conversationSource(
+  conv: SocialConversation,
+  showClient: boolean
+): { page: string | null; client: string | null } {
+  const page = conversationPageName(conv);
+  const clientName = showClient ? (conv.client?.company || conv.client?.name || '').trim() || null : null;
+  const repeatsPage = !!page && !!clientName && page.toLowerCase() === clientName.toLowerCase();
+  return { page, client: repeatsPage ? null : clientName };
+}
+
+/** Link to the post a comment was written on: the stored permalink, else Facebook's own post URL. */
+function commentPostUrl(c: SocialComment): string | null {
+  if (c.post?.permalink) return c.post.permalink;
+  const platformId = String(c.platform_post_id || '').trim();
+  if (c.network === 'facebook' && /^\d+_\d+$/.test(platformId)) return `https://www.facebook.com/${platformId}`;
+  return null;
+}
+
+function isVideoPostType(type?: string | null): boolean {
+  return type === 'reel' || type === 'video' || type === 'story';
+}
+
+/** Matches the `lg` breakpoint, where the inbox shows its list and detail panes side by side. */
+const WIDE_SCREEN_QUERY = '(min-width: 1024px)';
+function subscribeWideScreen(onChange: () => void): () => void {
+  const mq = window.matchMedia(WIDE_SCREEN_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+function isWideScreenNow(): boolean {
+  return window.matchMedia(WIDE_SCREEN_QUERY).matches;
+}
+
+/** One post in the Comments tab, with the loaded comments written on it (newest first). */
+interface CommentPostGroup {
+  key: string;
+  post: SocialComment['post'];
+  postUrl: string | null;
+  network: string;
+  pageName: string;
+  clientName: string;
+  comments: SocialComment[];
+  latestAt: string;
+  openCount: number;
+}
+
+/** Comments on the same post share this key, whether or not the post is stored in the CRM. */
+function commentPostKey(c: SocialComment): string {
+  const outstandId = c.post?.outstand_post_id || c.outstand_post_id;
+  if (outstandId) return `o:${outstandId}`;
+  return `p:${c.network}:${String(c.platform_post_id || '').trim()}`;
+}
+
+function groupCommentsByPost(comments: SocialComment[], showClient: boolean): CommentPostGroup[] {
+  const time = (iso?: string | null) => new Date(iso || 0).getTime() || 0;
+  const groups = new Map<string, CommentPostGroup>();
+  for (const c of comments) {
+    const key = commentPostKey(c);
+    let group = groups.get(key);
+    if (!group) {
+      const pageName = (c.account?.nickname || c.account?.username || c.account?.account_name || '').trim();
+      const clientName = showClient ? (c.client?.company || c.client?.name || '').trim() : '';
+      group = {
+        key,
+        post: c.post ?? null,
+        postUrl: commentPostUrl(c),
+        network: c.network,
+        pageName,
+        clientName: clientName.toLowerCase() === pageName.toLowerCase() ? '' : clientName,
+        comments: [],
+        latestAt: c.commented_at,
+        openCount: 0,
+      };
+      groups.set(key, group);
+    }
+    if (!group.post && c.post) group.post = c.post;
+    if (!group.postUrl) group.postUrl = commentPostUrl(c);
+    group.comments.push(c);
+    if (c.status === 'open') group.openCount += 1;
+    if (time(c.commented_at) > time(group.latestAt)) group.latestAt = c.commented_at;
+  }
+  const list = [...groups.values()];
+  for (const g of list) g.comments.sort((a, b) => time(b.commented_at) - time(a.commented_at));
+  return list.sort((a, b) => time(b.latestAt) - time(a.latestAt));
+}
+
+/** Post thumbnail. Stored media links from Meta expire, so fall back to an icon when one fails. */
+function PostThumbnail({
+  src,
+  type,
+  className = 'size-12',
+}: {
+  src?: string | null;
+  type?: string | null;
+  className?: string;
+}) {
+  // Remember which link failed, so a reused thumbnail (another post opened) tries its new link.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const video = isVideoPostType(type);
+  if (!src || failedSrc === src) {
+    const Icon = video ? Film : ImageIcon;
+    return (
+      <span className={`${className} flex shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground`}>
+        <Icon className="size-5" />
+      </span>
+    );
+  }
+  return (
+    <span className={`${className} relative shrink-0 overflow-hidden rounded-lg bg-muted`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailedSrc(src)}
+        className="size-full object-cover"
+      />
+      {video && (
+        <span className="absolute bottom-1 end-1 grid size-4 place-items-center rounded-full bg-black/60 text-white">
+          <Play className="size-2.5 fill-current" />
+        </span>
+      )}
+    </span>
+  );
 }
 
 interface OutstandInboxViewProps {
@@ -168,7 +307,8 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   const [comments, setComments] = useState<SocialComment[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentFilterStatus, setCommentFilterStatus] = useState<string>('all');
-  const [onlyLiveComments, setOnlyLiveComments] = useState<boolean>(false);
+  const [selectedPostKey, setSelectedPostKey] = useState<string | null>(null);
+  const commentThreadRef = useRef<HTMLDivElement>(null);
   const [replyingComment, setReplyingComment] = useState<SocialComment | null>(null);
   const [commentReplyMode, setCommentReplyMode] = useState<'public' | 'private_dm'>('public');
   const [commentReplyText, setCommentReplyText] = useState('');
@@ -259,7 +399,6 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
         clientId: effectiveClientId,
         network: filterNetwork !== 'all' ? filterNetwork : undefined,
         status: commentFilterStatus !== 'all' ? commentFilterStatus : undefined,
-        isLive: onlyLiveComments || undefined,
       });
       setComments(res.comments || []);
     } catch (err) {
@@ -267,7 +406,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
     } finally {
       setLoadingComments(false);
     }
-  }, [effectiveClientId, filterNetwork, commentFilterStatus, onlyLiveComments]);
+  }, [effectiveClientId, filterNetwork, commentFilterStatus]);
 
   // Posts published straight from Facebook, Instagram or TikTok must be imported before their comments can be answered.
   const importToday = useImportTodayPosts(() => {
@@ -568,8 +707,9 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
     return conversations.filter((c) => {
       const name = (c.participant_name || c.participant_username || '').toLowerCase();
       const clientLabel = (c.client?.company || c.client?.name || '').toLowerCase();
+      const pageLabel = (conversationPageName(c) || '').toLowerCase();
       const preview = (c.last_message_preview || '').toLowerCase();
-      return name.includes(q) || clientLabel.includes(q) || preview.includes(q);
+      return name.includes(q) || clientLabel.includes(q) || pageLabel.includes(q) || preview.includes(q);
     });
   }, [conversations, searchQuery]);
 
@@ -580,12 +720,35 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       const author = (c.author_name || c.author_username || '').toLowerCase();
       const text = (c.text || '').toLowerCase();
       const clientLabel = (c.client?.company || c.client?.name || '').toLowerCase();
-      return author.includes(q) || text.includes(q) || clientLabel.includes(q);
+      const pageLabel = (c.account?.nickname || c.account?.username || c.account?.account_name || '').toLowerCase();
+      const postCaption = (c.post?.caption || '').toLowerCase();
+      return (
+        author.includes(q) ||
+        text.includes(q) ||
+        clientLabel.includes(q) ||
+        pageLabel.includes(q) ||
+        postCaption.includes(q)
+      );
     });
   }, [comments, searchQuery]);
 
+  const commentPosts = useMemo(() => groupCommentsByPost(filteredComments, !clientId), [filteredComments, clientId]);
+  const isWideScreen = useSyncExternalStore(subscribeWideScreen, isWideScreenNow, () => false);
+  // On wide screens both panes show, so with nothing picked (or the picked post filtered out) the
+  // newest post opens rather than an empty pane. On phones the list stays in front until a post is picked.
+  const selectedPost = useMemo(
+    () => commentPosts.find((g) => g.key === selectedPostKey) ?? (isWideScreen ? (commentPosts[0] ?? null) : null),
+    [commentPosts, selectedPostKey, isWideScreen]
+  );
+  const selectedPostShownKey = selectedPost?.key ?? null;
+
+  useEffect(() => {
+    commentThreadRef.current?.scrollTo({ top: 0 });
+  }, [selectedPostShownKey]);
+
   const isAr = locale === 'ar';
   const tr = (en: string, ar: string) => (isAr ? ar : en);
+  const commentsCountLabel = (n: number) => tr(n === 1 ? '1 comment' : `${n} comments`, `${n} تعليق`);
 
   const tabs = [
     canViewDms && { key: 'dms' as const, label: t('social.dmsTab'), icon: Mail, count: unreadDmTotal },
@@ -644,7 +807,30 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   const resultCount =
     subTab === 'dms'
       ? tr(`${filteredConversations.length} conversations`, `${filteredConversations.length} محادثة`)
-      : tr(`${filteredComments.length} comments`, `${filteredComments.length} تعليق`);
+      : `${tr(commentPosts.length === 1 ? '1 post' : `${commentPosts.length} posts`, `${commentPosts.length} منشور`)} · ${commentsCountLabel(filteredComments.length)}`;
+
+  const postKindLabel = (type?: string | null) =>
+    type === 'reel'
+      ? tr('Reel', 'ريلز')
+      : type === 'story'
+        ? tr('Story', 'ستوري')
+        : type === 'video'
+          ? tr('Video', 'فيديو')
+          : tr('Post', 'منشور');
+
+  /** One line naming the post: its caption, else what kind of post it is. */
+  const postTitle = (g: CommentPostGroup) => {
+    const caption = (g.post?.caption || '').replace(/\s+/g, ' ').trim();
+    if (caption) return caption;
+    if (g.post) return tr(`${postKindLabel(g.post.post_type)} without a caption`, `${postKindLabel(g.post.post_type)} بدون نص`);
+    return tr('Post not in the CRM yet', 'منشور غير موجود في النظام بعد');
+  };
+
+  /** Comments with no words are a photo, sticker or GIF; the API sends no text for them. */
+  const noTextLabel = tr('No text (photo, sticker or GIF)', 'بدون نص (صورة أو ملصق أو GIF)');
+
+  const commentAuthor = (c: SocialComment) =>
+    c.author_name || (c.author_username ? `@${c.author_username}` : tr('User', 'مستخدم'));
   const listLoading = subTab === 'dms' ? loadingConvs || syncingRemote : loadingComments;
 
   return (
@@ -716,7 +902,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
 
       {/* Filters */}
       <div
-        className={`${subTab === 'dms' && selectedConv ? 'hidden lg:flex' : 'flex'} min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2`}
+        className={`${(subTab === 'dms' && selectedConv) || (subTab === 'comments' && selectedPost) ? 'hidden lg:flex' : 'flex'} min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2`}
       >
         {subTab === 'leaderboard' ? (
           <p className="text-xs text-muted-foreground">
@@ -766,21 +952,18 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
               toggleChip(unreadOnly, () => setUnreadOnly((v) => !v), Mail, tr('Unread only', 'غير المقروءة فقط'))}
 
             {subTab === 'comments' && (
-              <>
-                <Select value={commentFilterStatus} onValueChange={(v) => setCommentFilterStatus(v || 'all')} items={commentStatusItems}>
-                  <SelectTrigger className="h-8 w-36 bg-background text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {commentStatusItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {toggleChip(onlyLiveComments, () => setOnlyLiveComments((v) => !v), Radio, tr('IG Live only', 'لايف إنستجرام فقط'))}
-              </>
+              <Select value={commentFilterStatus} onValueChange={(v) => setCommentFilterStatus(v || 'all')} items={commentStatusItems}>
+                <SelectTrigger className="h-8 w-36 bg-background text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {commentStatusItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             <span className="ms-auto flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
@@ -822,6 +1005,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
                   const isSelected = selectedConv?.id === conv.id;
                   const unread = Number(conv.unread_count || 0);
                   const participantLabel = conv.participant_name || conv.participant_username || 'Unknown Contact';
+                  const source = conversationSource(conv, !clientId);
                   return (
                     <button
                       key={conv.id}
@@ -854,9 +1038,15 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
                         </div>
                         <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
                           <PlatformBadge platform={conv.network} />
-                          {!clientId && conv.client && (
-                            <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-                              {conv.client.company || conv.client.name}
+                          {(source.page || source.client) && (
+                            <span
+                              className="min-w-0 truncate text-[11px] text-muted-foreground"
+                              title={[source.page, source.client].filter(Boolean).join(' · ')}
+                            >
+                              {/* bdi: an Arabic name must not flip the order of the parts */}
+                              {source.page && <bdi className="font-medium text-foreground/80">{source.page}</bdi>}
+                              {source.page && source.client && ' · '}
+                              {source.client && <bdi>{source.client}</bdi>}
                             </span>
                           )}
                           <span className="ms-auto shrink-0">
@@ -904,9 +1094,21 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
                       <PlatformBadge platform={selectedConv.network} />
                     </div>
                     <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                      {!clientId && selectedConv.client && (
-                        <span className="min-w-0 truncate">{selectedConv.client.company || selectedConv.client.name}</span>
-                      )}
+                      {(() => {
+                        const source = conversationSource(selectedConv, !clientId);
+                        if (!source.page && !source.client) return null;
+                        return (
+                          <span className="min-w-0 truncate">
+                            {source.page && (
+                              <>
+                                {tr('via', 'عبر')} <bdi className="font-medium text-foreground/80">{source.page}</bdi>
+                              </>
+                            )}
+                            {source.page && source.client && ' · '}
+                            {source.client && <bdi>{source.client}</bdi>}
+                          </span>
+                        );
+                      })()}
                       <span className="shrink-0 sm:hidden">
                         <ReplyWindowAge network={selectedConv.network} lastInboundAt={selectedConv.last_inbound_at} />
                       </span>
@@ -1156,135 +1358,302 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
         </div>
       )}
 
-      {/* ── COMMENTS & IG LIVE ── */}
+      {/* ── COMMENTS, grouped by the post they were written on ── */}
       {subTab === 'comments' && (
         <div className="flex min-h-0 flex-1 flex-col">
           <ImportTodayStatus state={importToday.state} onClose={importToday.reset} variant="strip" />
           {renderCommentError('strip')}
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {filteredComments.length === 0 ? (
-              loadingComments ? (
-                renderSpinner()
-              ) : (
-                renderEmpty(
-                  onlyLiveComments ? Radio : MessageCircle,
-                  onlyLiveComments
-                    ? tr('No IG Live comments', 'لا توجد تعليقات لايف')
-                    : searchQuery || commentFilterStatus !== 'all'
+          {commentPosts.length === 0 ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {loadingComments
+                ? renderSpinner()
+                : renderEmpty(
+                    MessageCircle,
+                    searchQuery || commentFilterStatus !== 'all'
                       ? tr('No comments match these filters', 'لا توجد تعليقات تطابق هذه الفلاتر')
                       : tr('No comments yet', 'لا توجد تعليقات بعد'),
-                  onlyLiveComments
-                    ? tr('Comments on Instagram Live videos show here while the live is on.', 'تظهر هنا تعليقات بث إنستجرام المباشر أثناء البث.')
-                    : tr(
-                        'New comments arrive here on their own. For a post published straight from Facebook, Instagram or TikTok, click "Import today\'s posts" first.',
-                        'تصل التعليقات الجديدة هنا تلقائياً. للمنشورات المنشورة مباشرة من فيسبوك أو إنستجرام أو تيك توك، اضغط "استيراد منشورات اليوم" أولاً.'
-                      )
-                )
-              )
-            ) : (
-              <ul className="divide-y divide-border">
-                {filteredComments.map((c) => {
-                  const author = c.author_name || (c.author_username ? `@${c.author_username}` : 'User');
-                  return (
-                    <li key={c.id} className="flex gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30">
-                      <SocialAvatar name={author} />
+                    tr(
+                      'New comments arrive here on their own. For a post published straight from Facebook, Instagram or TikTok, click "Import today\'s posts" first.',
+                      'تصل التعليقات الجديدة هنا تلقائياً. للمنشورات المنشورة مباشرة من فيسبوك أو إنستجرام أو تيك توك، اضغط "استيراد منشورات اليوم" أولاً.'
+                    )
+                  )}
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1">
+              {/* Posts with comments (on phones, shown until one is opened) */}
+              <div
+                className={`${selectedPost ? 'hidden lg:flex' : 'flex'} min-h-0 w-full shrink-0 flex-col border-border lg:w-[340px] lg:border-e xl:w-[360px]`}
+              >
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  {commentPosts.map((g) => {
+                    const isSelected = selectedPost?.key === g.key;
+                    const latest = g.comments[0];
+                    return (
+                      <button
+                        key={g.key}
+                        type="button"
+                        onClick={() => setSelectedPostKey(g.key)}
+                        className={`relative flex w-full items-start gap-3 border-b border-border/60 px-3 py-3 text-start transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#1D61E7]/[0.07] before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:bg-[#1D61E7] dark:bg-primary/10'
+                            : 'hover:bg-muted/40'
+                        }`}
+                      >
+                        <PostThumbnail src={g.post?.media_url} type={g.post?.post_type} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline gap-2">
+                            <span
+                              dir="auto"
+                              className={`truncate text-sm text-foreground ${g.openCount > 0 ? 'font-bold' : 'font-medium'}`}
+                            >
+                              {postTitle(g)}
+                            </span>
+                            <span className="ms-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                              {formatListTime(g.latestAt, isAr)}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-2">
+                            <p
+                              dir="auto"
+                              className={`flex-1 truncate text-start text-xs ${g.openCount > 0 ? 'text-foreground' : 'text-muted-foreground'}`}
+                            >
+                              <span className="font-medium">{commentAuthor(latest)}:</span>{' '}
+                              {latest.text?.trim() || <span className="italic text-muted-foreground">{noTextLabel}</span>}
+                            </p>
+                            {countBadge(g.openCount)}
+                          </div>
+                          <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+                            <PlatformBadge platform={g.network} />
+                            {(g.pageName || g.clientName) && (
+                              <span
+                                className="min-w-0 truncate text-[11px] text-muted-foreground"
+                                title={[g.pageName, g.clientName].filter(Boolean).join(' · ')}
+                              >
+                                {/* bdi: an Arabic name must not flip the order of the parts */}
+                                {g.pageName && <bdi className="font-medium text-foreground/80">{g.pageName}</bdi>}
+                                {g.pageName && g.clientName && ' · '}
+                                {g.clientName && <bdi>{g.clientName}</bdi>}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* The open post and its comments */}
+              <div className={`${selectedPost ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
+                {!selectedPost ? (
+                  renderEmpty(
+                    MessageCircle,
+                    tr('No post open', 'لا يوجد منشور مفتوح'),
+                    tr('Pick a post on the left to read its comments and reply.', 'اختر منشوراً من القائمة لقراءة تعليقاته والرد عليها.')
+                  )
+                ) : (
+                  <>
+                    <div className="flex shrink-0 items-start gap-2 border-b border-border px-2 py-3 sm:gap-3 sm:px-4">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 shrink-0 lg:hidden"
+                        onClick={() => setSelectedPostKey(null)}
+                        aria-label={tr('Back to posts', 'العودة إلى المنشورات')}
+                      >
+                        <ArrowLeft className="size-4 rtl:rotate-180" />
+                      </Button>
+                      <PostThumbnail
+                        src={selectedPost.post?.media_url}
+                        type={selectedPost.post?.post_type}
+                        className="size-14 sm:size-16"
+                      />
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span dir="auto" className="text-sm font-semibold text-foreground">
-                            {author}
-                          </span>
-                          <PlatformBadge platform={c.network} />
-                          {c.is_live && (
-                            <span className="inline-flex h-5 items-center gap-1 rounded-md bg-rose-600 px-1.5 text-[10px] font-bold text-white">
-                              <Radio className="size-3" />
-                              LIVE
-                            </span>
-                          )}
-                          {c.status === 'replied' && (
-                            <span className="inline-flex h-5 items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                              <CheckCheck className="size-3" />
-                              {tr('Replied', 'تم الرد')}
-                            </span>
-                          )}
-                          {c.is_hidden && (
-                            <span className="inline-flex h-5 items-center gap-1 rounded-md bg-muted px-1.5 text-[10px] font-semibold text-muted-foreground">
-                              <EyeOff className="size-3" />
-                              {tr('Hidden', 'مخفي')}
-                            </span>
-                          )}
-                          {c.private_reply_sent && (
-                            <span className="inline-flex h-5 items-center gap-1 rounded-md bg-[#1D61E7]/10 px-1.5 text-[10px] font-semibold text-[#1D61E7] dark:text-primary">
-                              <Mail className="size-3" />
-                              {tr('DM sent', 'تم إرسال رسالة')}
-                            </span>
-                          )}
-                          <span className="ms-auto text-[11px] tabular-nums text-muted-foreground" title={new Date(c.commented_at).toLocaleString()}>
-                            {!clientId && c.client && `${c.client.company || c.client.name} · `}
-                            {formatListTime(c.commented_at, isAr)}
+                        <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                          <PlatformBadge platform={selectedPost.network} />
+                          <span className="min-w-0 truncate">
+                            {/* Parts joined with " · "; bdi keeps an Arabic name from flipping their order */}
+                            {[
+                              selectedPost.pageName && (
+                                <bdi key="page" className="font-medium text-foreground/80">
+                                  {selectedPost.pageName}
+                                </bdi>
+                              ),
+                              selectedPost.clientName && <bdi key="client">{selectedPost.clientName}</bdi>,
+                              selectedPost.post && <span key="kind">{postKindLabel(selectedPost.post.post_type)}</span>,
+                              selectedPost.post?.posted_at && (
+                                <span key="date" title={new Date(selectedPost.post.posted_at).toLocaleString()}>
+                                  {formatListTime(selectedPost.post.posted_at, isAr)}
+                                </span>
+                              ),
+                            ]
+                              .filter(Boolean)
+                              .flatMap((part, i) => (i === 0 ? [part] : [' · ', part]))}
                           </span>
                         </div>
-                        <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-start text-sm leading-relaxed text-foreground">
-                          {c.text}
+                        {selectedPost.post ? (
+                          <p
+                            dir="auto"
+                            className="mt-1 line-clamp-2 whitespace-pre-line text-start text-sm text-foreground"
+                            title={selectedPost.post.caption || undefined}
+                          >
+                            {selectedPost.post.caption?.trim() || postTitle(selectedPost)}
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {tr(
+                              "No preview: this post isn't imported into the CRM yet. Use Open post to see it.",
+                              'لا توجد معاينة: هذا المنشور غير مستورد في النظام بعد. اضغط "فتح المنشور" لرؤيته.'
+                            )}
+                          </p>
+                        )}
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {commentsCountLabel(selectedPost.comments.length)}
+                          {selectedPost.openCount > 0 && (
+                            <span className="font-medium text-[#1D61E7] dark:text-primary">
+                              {' · '}
+                              {tr(
+                                `${selectedPost.openCount} ${selectedPost.openCount === 1 ? 'needs' : 'need'} a reply`,
+                                `${selectedPost.openCount} بانتظار الرد`
+                              )}
+                            </span>
+                          )}
                         </p>
-                        <div className="-ms-2 mt-1.5 flex flex-wrap items-center gap-0.5">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 gap-1.5 text-xs text-[#1D61E7] hover:text-[#1553c7] dark:text-primary"
-                            onClick={() => {
-                              setReplyingComment(c);
-                              setCommentReplyMode('public');
-                              setCommentReplyText('');
-                              setCommentActionError(null);
-                            }}
-                          >
-                            <Reply className="size-3.5 rtl:-scale-x-100" />
-                            {t('social.replyComment')}
-                          </Button>
-                          {(c.network === 'instagram' || c.network === 'facebook' || c.network === 'x') && !c.private_reply_sent && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-                              onClick={() => {
-                                setReplyingComment(c);
-                                setCommentReplyMode('private_dm');
-                                setCommentReplyText('');
-                                setCommentActionError(null);
-                              }}
-                            >
-                              <Mail className="size-3.5" />
-                              {t('social.privateReplyDm')}
-                            </Button>
-                          )}
-                          {(c.network === 'instagram' || c.network === 'threads') && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-                              onClick={() => handleHideComment(c)}
-                            >
-                              {c.is_hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
-                              {c.is_hidden ? t('social.unhideComment') : t('social.hideComment')}
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-rose-600"
-                            onClick={() => handleDeleteComment(c)}
-                          >
-                            <Trash2 className="size-3.5" />
-                            {tr('Delete', 'حذف')}
-                          </Button>
-                        </div>
                       </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
+                      {selectedPost.postUrl && (
+                        <a
+                          href={selectedPost.postUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={tr('Open the post', 'فتح المنشور')}
+                          className={buttonVariants({ variant: 'outline', size: 'sm', className: 'h-8 shrink-0 gap-1.5 text-xs' })}
+                        >
+                          <ExternalLink className="size-3.5" />
+                          <span className="hidden sm:inline">{tr('Open post', 'فتح المنشور')}</span>
+                        </a>
+                      )}
+                    </div>
+                    <div ref={commentThreadRef} className="min-h-0 flex-1 overflow-y-auto">
+                      <ul className="divide-y divide-border">
+                        {selectedPost.comments.map((c) => {
+                          const author = commentAuthor(c);
+                          return (
+                            <li key={c.id} className="flex gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30">
+                              <SocialAvatar name={author} />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                  <span dir="auto" className="text-sm font-semibold text-foreground">
+                                    {author}
+                                  </span>
+                                  {c.status === 'open' && (
+                                    <span
+                                      className="size-1.5 rounded-full bg-[#1D61E7] dark:bg-primary"
+                                      title={tr('Needs a reply', 'بانتظار الرد')}
+                                    />
+                                  )}
+                                  {c.status === 'replied' && (
+                                    <span className="inline-flex h-5 items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                      <CheckCheck className="size-3" />
+                                      {tr('Replied', 'تم الرد')}
+                                    </span>
+                                  )}
+                                  {c.is_hidden && (
+                                    <span className="inline-flex h-5 items-center gap-1 rounded-md bg-muted px-1.5 text-[10px] font-semibold text-muted-foreground">
+                                      <EyeOff className="size-3" />
+                                      {tr('Hidden', 'مخفي')}
+                                    </span>
+                                  )}
+                                  {c.private_reply_sent && (
+                                    <span className="inline-flex h-5 items-center gap-1 rounded-md bg-[#1D61E7]/10 px-1.5 text-[10px] font-semibold text-[#1D61E7] dark:text-primary">
+                                      <Mail className="size-3" />
+                                      {tr('DM sent', 'تم إرسال رسالة')}
+                                    </span>
+                                  )}
+                                  <span className="ms-auto text-[11px] tabular-nums text-muted-foreground" title={new Date(c.commented_at).toLocaleString()}>
+                                    {formatListTime(c.commented_at, isAr)}
+                                  </span>
+                                </div>
+                                {c.text?.trim() ? (
+                                  <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-start text-sm leading-relaxed text-foreground">
+                                    {c.text}
+                                  </p>
+                                ) : (
+                                  <p className="mt-1 text-start text-sm italic text-muted-foreground">{noTextLabel}</p>
+                                )}
+                                <div className="-ms-2 mt-1.5 flex flex-wrap items-center gap-0.5">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 gap-1.5 text-xs text-[#1D61E7] hover:text-[#1553c7] dark:text-primary"
+                                    onClick={() => {
+                                      setReplyingComment(c);
+                                      setCommentReplyMode('public');
+                                      setCommentReplyText('');
+                                      setCommentActionError(null);
+                                    }}
+                                  >
+                                    <Reply className="size-3.5 rtl:-scale-x-100" />
+                                    {/* Short labels on phones, so the actions fit on one line */}
+                                    <span className="sm:hidden">{tr('Reply', 'رد')}</span>
+                                    <span className="hidden sm:inline">{t('social.replyComment')}</span>
+                                  </Button>
+                                  {(c.network === 'instagram' || c.network === 'facebook' || c.network === 'x') && !c.private_reply_sent && (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                                      onClick={() => {
+                                        setReplyingComment(c);
+                                        setCommentReplyMode('private_dm');
+                                        setCommentReplyText('');
+                                        setCommentActionError(null);
+                                      }}
+                                    >
+                                      <Mail className="size-3.5" />
+                                      <span className="sm:hidden">{tr('DM', 'رد خاص')}</span>
+                                      <span className="hidden sm:inline">{t('social.privateReplyDm')}</span>
+                                    </Button>
+                                  )}
+                                  {(c.network === 'instagram' || c.network === 'threads') && (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                                      onClick={() => handleHideComment(c)}
+                                      title={c.is_hidden ? t('social.unhideComment') : t('social.hideComment')}
+                                      aria-label={c.is_hidden ? t('social.unhideComment') : t('social.hideComment')}
+                                    >
+                                      {c.is_hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+                                      {/* Icon only on phones, so the actions fit on one line */}
+                                      <span className="hidden sm:inline">
+                                        {c.is_hidden ? t('social.unhideComment') : t('social.hideComment')}
+                                      </span>
+                                    </Button>
+                                  )}
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-rose-600"
+                                    onClick={() => handleDeleteComment(c)}
+                                    title={tr('Delete', 'حذف')}
+                                    aria-label={tr('Delete', 'حذف')}
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                    <span className="hidden sm:inline">{tr('Delete', 'حذف')}</span>
+                                  </Button>
+                                </div>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

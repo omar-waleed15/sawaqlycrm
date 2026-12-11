@@ -824,6 +824,15 @@ export interface SocialConversation {
   last_message_at?: string | null;
   last_inbound_at?: string | null;
   client?: { id: string; name: string; company?: string | null } | null;
+  social_account_uuid?: string | null;
+  /** The connected page/profile that received this conversation. */
+  account?: {
+    id: string;
+    account_name?: string | null;
+    username?: string | null;
+    nickname?: string | null;
+    avatar_url?: string | null;
+  } | null;
   replyWindow?: {
     requiresWindow: boolean;
     isWindowOpen: boolean;
@@ -872,6 +881,17 @@ export interface SocialComment {
   status: string;
   commented_at: string;
   client?: { id: string; name: string; company?: string | null } | null;
+  /** The page the comment was written on. */
+  account?: { id: string; account_name?: string | null; username?: string | null; nickname?: string | null } | null;
+  /** The post the comment was written on, when that post is stored in the CRM. */
+  post?: {
+    outstand_post_id?: string | null;
+    caption?: string | null;
+    media_url?: string | null;
+    permalink?: string | null;
+    post_type?: string | null;
+    posted_at?: string | null;
+  } | null;
 }
 
 export interface SocialReplyStat {

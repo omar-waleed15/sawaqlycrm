@@ -1172,14 +1172,12 @@ export const socialApi = {
     accountId?: string;
     network?: string;
     status?: string;
-    isLive?: boolean;
   }) => {
     const sp = new URLSearchParams();
     if (params?.clientId) sp.set('clientId', params.clientId);
     if (params?.accountId) sp.set('accountId', params.accountId);
     if (params?.network) sp.set('network', params.network);
     if (params?.status) sp.set('status', params.status);
-    if (params?.isLive) sp.set('isLive', 'true');
     const qs = sp.toString() ? `?${sp.toString()}` : '';
     return request<{ comments: import('@/types').SocialComment[] }>(`/social/inbox/comments${qs}`);
   },

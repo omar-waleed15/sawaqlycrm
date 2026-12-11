@@ -1815,7 +1815,7 @@ export const ar: Record<string, string> = {
   'social.analyticsStats': 'الإحصائيات والتحليلات',
   'social.webhookHealth': 'الويب هوك والحالة',
   'social.dmsTab': 'الرسائل الخاصة (DMs)',
-  'social.commentsTab': 'التعليقات والبث المباشر',
+  'social.commentsTab': 'التعليقات',
   'social.moderatorLeaderboard': 'إحصائيات الموديريتورز',
   'social.period.today': 'اليوم',
   'social.period.7d': '7 أيام',

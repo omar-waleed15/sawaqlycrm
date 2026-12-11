@@ -1,8 +1,14 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Font variables (previously set by next/font/google in layout.tsx) */
+:root {
+  --font-sans: 'Inter';
+  --font-arabic: 'Noto Sans Arabic';
+}
 
 /* =========================================
    DESIGN TOKENS

@@ -1815,7 +1815,7 @@ export const en: Record<string, string> = {
   'social.analyticsStats': 'Analytics & Stats',
   'social.webhookHealth': 'Webhooks & Health',
   'social.dmsTab': 'Direct Messages',
-  'social.commentsTab': 'Comments & Live',
+  'social.commentsTab': 'Comments',
   'social.moderatorLeaderboard': 'Moderator Activity',
   'social.period.today': 'Today',
   'social.period.7d': '7 Days',

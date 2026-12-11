@@ -7,11 +7,17 @@ import {
   syncRemoteConversationsAndMessages,
   syncRecentConversations,
   syncAccountMonthlyHistory,
+  syncRecentPostComments,
 } from '../services/socialSyncService';
 import { isWithinOutstandScheduleHorizon } from '../services/outstandClient';
 
 let quarterHourRunning = false;
 let sixHourRunning = false;
+
+/** Comment pulls run unless OUTSTAND_COMMENT_SYNC=false (webhooks alone then deliver comments). */
+function commentSyncEnabled(): boolean {
+  return Boolean(process.env.OUTSTAND_API_KEY) && process.env.OUTSTAND_COMMENT_SYNC !== 'false';
+}
 
 /** Every 15 minutes: promotes >30d queued posts into Outstand & snapshots Stories before 24h expiry. */
 export async function runQuarterHourSocialTick(): Promise<void> {
@@ -95,6 +101,13 @@ export async function runQuarterHourSocialTick(): Promise<void> {
     if (process.env.OUTSTAND_API_KEY) {
       await syncRemoteConversationsAndMessages({ maxPages: 2, includeMessages: true }).catch(() => {});
     }
+
+    // 5. Comments on the last 2 days of posts: catches any comment webhook that never arrived
+    if (commentSyncEnabled()) {
+      await syncRecentPostComments({ sinceDays: 2, maxPosts: 30 }).catch((err) =>
+        console.warn('Recent comment sync failed:', (err as Error).message)
+      );
+    }
   } catch (err) {
     console.error('Social quarter-hour cron error:', err);
   } finally {
@@ -145,6 +158,15 @@ export async function runSixHourSocialSync(): Promise<void> {
       } catch {
         // Post analytics best-effort
       }
+    }
+
+    // Comments on the last 30 days of posts that have any (comment counts come from the metrics above)
+    if (commentSyncEnabled()) {
+      const comments = await syncRecentPostComments({ sinceDays: 30, maxPosts: 200, onlyPostsWithComments: true });
+      console.log(
+        `Comment sync: ${comments.commentsSynced} comment(s) from ${comments.postsChecked} post(s)` +
+          (comments.errors.length ? `, ${comments.errors.length} failed` : '')
+      );
     }
   } catch (err) {
     console.error('Social 6-hour sync cron error:', err);
