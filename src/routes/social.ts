@@ -29,6 +29,7 @@ import {
   cacheExpiringAttachmentToStorage,
   syncMessagesForConversation,
   markConversationReadEverywhere,
+  countUnreadInboundMessages,
   syncRemoteConversationsAndMessages,
   syncRecentConversations,
   syncAccountMonthlyHistory,
@@ -2518,6 +2519,13 @@ async function processOutstandWebhookEvent(eventType: string, data: any) {
           : await supabaseAdmin.from('social_messages').insert(msgRow);
         if (msgWriteErr) {
           throw new Error(`Failed to save DM message: ${msgWriteErr.message}`);
+        }
+        // Recount from the stored messages, so a delivery Outstand repeats is not counted twice.
+        if (direction === 'inbound') {
+          const unread = await countUnreadInboundMessages(upsertedConv.id);
+          if (unread !== null) {
+            await supabaseAdmin.from('social_conversations').update({ unread_count: unread }).eq('id', upsertedConv.id);
+          }
         }
       }
 

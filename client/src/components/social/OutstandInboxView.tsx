@@ -232,9 +232,9 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
     }
   }, []);
 
-  const hasAutoSyncedDmsRef = useRef(false);
 
-  // Live refresh: webhooks only reach a public server, so poll while the DMs tab is on screen.
+  // Live refresh: Outstand's webhook saves new DMs on the server as they arrive, so re-read the
+  // CRM's own list while the DMs tab is on screen. This never calls Outstand.
   const selectedConvRef = useRef<SocialConversation | null>(null);
   const messagesRef = useRef<SocialMessage[]>([]);
   const pollingRef = useRef(false);
@@ -253,11 +253,9 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
         clientId: effectiveClientId,
         network: filterNetwork !== 'all' ? filterNetwork : undefined,
         unreadOnly,
-        sync: 'recent',
       });
       const list = keepOpenConversation(res.conversations || [], selectedConvRef.current, unreadOnly);
       setConversations(list);
-      setConvError(res.syncError ? `Live sync from Outstand failed: ${res.syncError}` : null);
 
       const open = selectedConvRef.current;
       if (!open) return;
@@ -271,7 +269,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       );
       if (!changed && !awaitingDelivery) return;
 
-      // The server already stored the new messages; read them from the database only.
+      // The webhook already stored the new messages; read them from the database only.
       const thread = await socialApi.listConversationMessages(open.id, false);
       if (selectedConvRef.current?.id !== open.id) return;
       setSelectedConv(thread.conversation);
@@ -299,12 +297,8 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   useEffect(() => {
     const timer = setTimeout(() => {
       if (subTab === 'dms') {
-        // Show the stored conversations right away; the first open also pulls from Outstand in the background.
+        // The webhook keeps the stored conversations current; "Pull Live DMs" still pulls from Outstand on demand.
         void loadConversations(false);
-        if (!hasAutoSyncedDmsRef.current) {
-          hasAutoSyncedDmsRef.current = true;
-          void loadConversations(true);
-        }
       } else if (subTab === 'comments') {
         void loadComments();
       } else {
@@ -320,7 +314,8 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
     setThreadError(null);
     setLoadingMsgs(true);
     try {
-      const res = await socialApi.listConversationMessages(conv.id, true);
+      // Stored messages only: the webhook saves new ones, so opening a chat needs no call to Outstand.
+      const res = await socialApi.listConversationMessages(conv.id, false);
       setSelectedConv(res.conversation);
       setMessages(res.messages || []);
       if (res.syncError) setThreadError(`Could not refresh messages from Outstand: ${res.syncError}`);
