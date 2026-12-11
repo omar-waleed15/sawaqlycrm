@@ -60,6 +60,21 @@ interface OutstandInboxViewProps {
   clientId?: string;
 }
 
+/**
+ * With "Unread only" on, opening a conversation marks it read, so the next refresh would drop it
+ * from the list while it is still open. Keep it listed until another one is opened.
+ */
+function keepOpenConversation(
+  list: SocialConversation[],
+  open: SocialConversation | null,
+  unreadOnly: boolean
+): SocialConversation[] {
+  if (!unreadOnly || !open || list.some((c) => c.id === open.id)) return list;
+  return [...list, open].sort((a, b) =>
+    String(b.last_message_at || '').localeCompare(String(a.last_message_at || ''))
+  );
+}
+
 export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) {
   const { t, locale } = useLanguage();
   const { hasFeature } = useFeatureAccess();
@@ -122,6 +137,36 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   }, [clientId]);
 
   const effectiveClientId = clientId || (filterClientId !== 'all' ? filterClientId : undefined);
+
+  // Labels for the filter dropdowns, so the selected one shows its name and not its value (a client ID).
+  const clientFilterItems = useMemo(
+    () => [
+      { value: 'all', label: `${t('common.all')} Clients` },
+      ...clientsList.map((cl) => ({ value: cl.id, label: cl.company || cl.name })),
+    ],
+    [clientsList, t]
+  );
+  const networkFilterItems = useMemo(
+    () => [
+      { value: 'all', label: `${t('common.all')} Networks` },
+      { value: 'instagram', label: 'Instagram' },
+      { value: 'facebook', label: 'Facebook' },
+      { value: 'x', label: 'X (Twitter)' },
+      { value: 'bluesky', label: 'Bluesky' },
+      { value: 'threads', label: 'Threads' },
+      { value: 'linkedin', label: 'LinkedIn' },
+    ],
+    [t]
+  );
+  const commentStatusItems = useMemo(
+    () => [
+      { value: 'all', label: `${t('common.all')} Comments` },
+      { value: 'open', label: 'Open' },
+      { value: 'replied', label: 'Replied' },
+      { value: 'hidden', label: 'Hidden' },
+    ],
+    [t]
+  );
 
   const loadConversations = useCallback(async (sync = false) => {
     if (sync) setSyncingRemote(true);
@@ -196,7 +241,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
         unreadOnly,
         sync: 'recent',
       });
-      const list = res.conversations || [];
+      const list = keepOpenConversation(res.conversations || [], selectedConvRef.current, unreadOnly);
       setConversations(list);
       setConvError(res.syncError ? `Live sync from Outstand failed: ${res.syncError}` : null);
 
@@ -265,11 +310,15 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       setSelectedConv(res.conversation);
       setMessages(res.messages || []);
       if (res.syncError) setThreadError(`Could not refresh messages from Outstand: ${res.syncError}`);
-      if (conv.unread_count > 0) {
+      const hasUnread =
+        conv.unread_count > 0 ||
+        (res.messages || []).some((m) => m.direction === 'inbound' && m.status === 'received');
+      if (hasUnread) {
         await socialApi.markConversationRead(conv.id).catch(() => {});
         setConversations((prev) =>
           prev.map((c) => (c.id === conv.id ? { ...c, unread_count: 0 } : c))
         );
+        setSelectedConv((prev) => (prev && prev.id === conv.id ? { ...prev, unread_count: 0 } : prev));
       }
     } catch (err) {
       console.error('Failed to load thread', err);
@@ -479,7 +528,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
             )}
 
             {!clientId && (
-              <Select value={filterClientId} onValueChange={(v) => setFilterClientId(v || 'all')}>
+              <Select value={filterClientId} onValueChange={(v) => setFilterClientId(v || 'all')} items={clientFilterItems}>
                 <SelectTrigger className="w-40 h-8 text-xs bg-background">
                   <SelectValue placeholder="Client" />
                 </SelectTrigger>
@@ -494,7 +543,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
               </Select>
             )}
 
-            <Select value={filterNetwork} onValueChange={(v) => setFilterNetwork(v || 'all')}>
+            <Select value={filterNetwork} onValueChange={(v) => setFilterNetwork(v || 'all')} items={networkFilterItems}>
               <SelectTrigger className="w-34 h-8 text-xs bg-background">
                 <SelectValue placeholder="Network" />
               </SelectTrigger>
@@ -872,7 +921,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
           <CardContent className="p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Select value={commentFilterStatus} onValueChange={(v) => setCommentFilterStatus(v || 'all')}>
+                <Select value={commentFilterStatus} onValueChange={(v) => setCommentFilterStatus(v || 'all')} items={commentStatusItems}>
                   <SelectTrigger className="w-36 h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>

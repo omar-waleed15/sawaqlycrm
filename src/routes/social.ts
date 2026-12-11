@@ -28,6 +28,7 @@ import {
   submitContentToOutstand,
   cacheExpiringAttachmentToStorage,
   syncMessagesForConversation,
+  markConversationReadEverywhere,
   syncRemoteConversationsAndMessages,
   syncRecentConversations,
   syncAccountMonthlyHistory,
@@ -1652,6 +1653,8 @@ router.post('/inbox/conversations/:id/reply', authMiddleware, socialDmAccess, as
       .select('*')
       .single();
 
+    // Replying means the customer's messages were read.
+    await markConversationReadEverywhere(conv);
     await Promise.all([
       supabaseAdmin
         .from('social_conversations')
@@ -1699,24 +1702,7 @@ router.post('/inbox/conversations/:id/read', authMiddleware, socialDmAccess, asy
       return;
     }
 
-    try {
-      await outstandClient.markConversationRead(conv.outstand_conversation_id);
-    } catch {
-      // Mark local read even if remote read receipt already clear
-    }
-
-    await Promise.all([
-      supabaseAdmin
-        .from('social_conversations')
-        .update({ unread_count: 0, updated_at: new Date().toISOString() })
-        .eq('id', conv.id),
-      supabaseAdmin
-        .from('social_messages')
-        .update({ status: 'read' })
-        .eq('conversation_uuid', conv.id)
-        .eq('direction', 'inbound')
-        .eq('status', 'received'),
-    ]);
+    await markConversationReadEverywhere(conv);
 
     res.json({ success: true });
   } catch (err) {

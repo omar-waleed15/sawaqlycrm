@@ -308,7 +308,8 @@ export function normalizeRemoteConversation(
     participant_name: participantName,
     participant_avatar_url: participantAvatarUrl,
     status: normalizedStatus,
-    unread_count: Number(remote?.unreadCount ?? remote?.unread_count ?? 0),
+    // No unread_count: Outstand reports 0 even for unread threads. The CRM counts unread
+    // inbound messages itself after each message sync (see syncMessagesForConversation).
     last_message_preview:
       remote?.lastMessagePreview ||
       remote?.last_message_preview ||
@@ -782,9 +783,9 @@ export function conversationRowChanged(existing: Record<string, any>, row: Recor
   return Object.keys(row).some((key) => !sameStoredValue(key, existing[key], row[key]));
 }
 
-/** True when Outstand reports a newer message or a different unread count than the stored conversation. */
+/** True when Outstand reports a newer message than the stored conversation. */
 export function conversationActivityChanged(existing: Record<string, any>, row: Record<string, any>): boolean {
-  return ['last_message_at', 'unread_count', 'last_message_preview'].some(
+  return ['last_message_at', 'last_message_preview'].some(
     (key) => !sameStoredValue(key, existing[key], row[key])
   );
 }

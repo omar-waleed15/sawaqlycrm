@@ -162,7 +162,8 @@ test('normalizeRemoteConversation maps Outstand /v1/conversations schema cleanly
   assert.equal(mapped.participant_name, 'Ahmed Customer');
   assert.equal(mapped.participant_avatar_url, 'https://cdn.example.com/ahmed.jpg');
   assert.equal(mapped.status, 'open');
-  assert.equal(mapped.unread_count, 3);
+  // Outstand's unreadCount is not trusted (it stays 0); the CRM counts unread messages itself.
+  assert.equal(mapped.unread_count, undefined);
   assert.equal(mapped.last_inbound_at, '2026-12-02T09:59:00.000Z');
 });
 
@@ -610,8 +611,9 @@ test('conversation change checks ignore timestamp format and catch real changes'
   assert.equal(conversationRowChanged(stored, newMessage), true);
   assert.equal(conversationActivityChanged(stored, newMessage), true);
 
+  // Outstand's unread count is ignored, so it alone is not new activity.
   const unread = { ...same, unread_count: 2 };
-  assert.equal(conversationActivityChanged(stored, unread), true);
+  assert.equal(conversationActivityChanged(stored, unread), false);
 
   // A renamed participant is saved, but does not need a message pull.
   const renamed = { ...same, participant_name: 'Mona A.' };

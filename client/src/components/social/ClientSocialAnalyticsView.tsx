@@ -483,6 +483,18 @@ export default function ClientSocialAnalyticsView({
     return allAccounts.filter((a) => (a.platform || '').toLowerCase() === selectedPlatform);
   }, [allAccounts, selectedPlatform]);
 
+  // Labels for the account dropdown, so the selected account shows its name and not its ID.
+  const accountFilterItems = useMemo(
+    () => [
+      { value: 'all', label: t('social.allAccountsOnScope') },
+      ...scopedDropdownAccounts.map((a) => ({
+        value: a.outstand_account_id || a.id,
+        label: `${a.account_name} (${a.platform})`,
+      })),
+    ],
+    [scopedDropdownAccounts, t]
+  );
+
   const accountNameById = useMemo(() => {
     const map = new Map<string, SocialAccount>();
     for (const acc of allAccounts) {
@@ -696,7 +708,7 @@ export default function ClientSocialAnalyticsView({
           </div>
 
           {/* Level 2: Account Filter within selected Platform */}
-          <Select value={selectedAccountId} onValueChange={(v) => setSelectedAccountId(v || 'all')}>
+          <Select value={selectedAccountId} onValueChange={(v) => setSelectedAccountId(v || 'all')} items={accountFilterItems}>
             <SelectTrigger className="w-56 h-8 text-xs bg-background">
               <SelectValue placeholder={t('social.allAccountsOnScope')} />
             </SelectTrigger>

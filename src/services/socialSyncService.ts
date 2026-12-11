@@ -882,6 +882,52 @@ const fullyBackfilledConversations = new Set<string>();
  * The first pull of a conversation pages through its whole history; later pulls stop at the
  * first page that contains a message already stored, so a check costs one request.
  */
+/**
+ * Unread messages in one conversation: inbound messages nobody has marked read yet.
+ * Outstand's own conversation unreadCount stays 0, so the CRM counts its stored messages instead.
+ * Returns null when the count could not be read, so callers keep the stored value.
+ */
+export async function countUnreadInboundMessages(conversationUuid: string): Promise<number | null> {
+  const { count, error } = await supabaseAdmin
+    .from('social_messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('conversation_uuid', conversationUuid)
+    .eq('direction', 'inbound')
+    .eq('status', 'received');
+  if (error) {
+    console.warn('Unread count warning:', error.message);
+    return null;
+  }
+  return count ?? 0;
+}
+
+/** Marks a conversation read in Outstand (best effort) and in the CRM: its inbound messages and unread count. */
+export async function markConversationReadEverywhere(conv: {
+  id: string;
+  outstand_conversation_id?: string | null;
+}): Promise<void> {
+  if (conv.outstand_conversation_id) {
+    try {
+      await outstandClient.markConversationRead(conv.outstand_conversation_id);
+    } catch (err) {
+      // The CRM keeps its own read state, so a failed Outstand call is not shown to the user.
+      console.warn('Outstand mark-read warning:', (err as Error).message);
+    }
+  }
+  await Promise.all([
+    supabaseAdmin
+      .from('social_messages')
+      .update({ status: 'read' })
+      .eq('conversation_uuid', conv.id)
+      .eq('direction', 'inbound')
+      .eq('status', 'received'),
+    supabaseAdmin
+      .from('social_conversations')
+      .update({ unread_count: 0, updated_at: new Date().toISOString() })
+      .eq('id', conv.id),
+  ]);
+}
+
 export async function syncMessagesForConversation(
   conversationUuid: string,
   outstandConversationId: string,
@@ -894,10 +940,16 @@ export async function syncMessagesForConversation(
 }> {
   const { data: storedRows } = await supabaseAdmin
     .from('social_messages')
-    .select('outstand_message_id')
+    .select('outstand_message_id, direction, status')
     .eq('conversation_uuid', conversationUuid)
     .not('outstand_message_id', 'is', null);
   const known = new Set((storedRows || []).map((r: any) => String(r.outstand_message_id)));
+  // Messages already read in the CRM stay read, even if marking them read in Outstand failed.
+  const readInCrm = new Set(
+    (storedRows || [])
+      .filter((r: any) => r.direction === 'inbound' && r.status === 'read')
+      .map((r: any) => String(r.outstand_message_id))
+  );
 
   const fetchAll =
     options.fullHistory || known.size === 0 || !fullyBackfilledConversations.has(outstandConversationId);
@@ -930,7 +982,11 @@ export async function syncMessagesForConversation(
   const byId = new Map<string, ReturnType<typeof normalizeRemoteMessage>>();
   for (const m of remoteMsgs) {
     const row = normalizeRemoteMessage(m, conversationUuid, outstandConversationId);
-    if (row.outstand_message_id) byId.set(row.outstand_message_id, row);
+    if (!row.outstand_message_id) continue;
+    if (row.direction === 'inbound' && row.status === 'received' && readInCrm.has(row.outstand_message_id)) {
+      row.status = 'read';
+    }
+    byId.set(row.outstand_message_id, row);
   }
   const normalized = [...byId.values()];
 
@@ -957,6 +1013,8 @@ export async function syncMessagesForConversation(
   if (latestPreview) convUpdates.last_message_preview = latestPreview;
   if (latest?.created_at) convUpdates.last_message_at = latest.created_at;
   if (latestInbound?.created_at) convUpdates.last_inbound_at = latestInbound.created_at;
+  const unreadCount = await countUnreadInboundMessages(conversationUuid);
+  if (unreadCount !== null) convUpdates.unread_count = unreadCount;
 
   await supabaseAdmin
     .from('social_conversations')
