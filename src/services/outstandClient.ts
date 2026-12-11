@@ -162,6 +162,53 @@ export function mapOutstandErrorForClient(
   return { status: 502, error: detail };
 }
 
+/** What the CRM was doing when Outstand refused, so the same status can be explained correctly. */
+export type OutstandActionContext = 'comment_reply' | 'private_reply' | 'dm_reply' | 'import' | 'comment_moderation';
+
+/**
+ * Turns an Outstand failure into a stable code the web app can explain, with a next step.
+ * Never returns 401: the web app treats 401 as "signed out of the CRM".
+ */
+export function classifyOutstandError(
+  outstandStatus: number,
+  details: any,
+  outstandMessage: string,
+  context?: OutstandActionContext
+): { status: number; code: string; error: string } {
+  const code = typeof details?.code === 'string' ? details.code : '';
+  const detail = outstandMessage || `Outstand request failed (${outstandStatus})`;
+
+  if (code === 'token_expired') {
+    return { status: 409, code: 'token_expired', error: `This page's connection has expired. Reconnect the account, then try again. (${detail})` };
+  }
+  if (code === 'rate_limited' || outstandStatus === 429) {
+    return { status: 429, code: 'rate_limited', error: `The network is limiting this account right now. Wait a few minutes, then try again. (${detail})` };
+  }
+  if (code === 'platform_unavailable' || outstandStatus === 503) {
+    return { status: 503, code: 'platform_unavailable', error: `The network did not respond. Try again in a minute. (${detail})` };
+  }
+  if (code === 'dm_messaging_disabled') {
+    return { status: 409, code: 'dm_messaging_disabled', error: `DM messaging is turned off in Outstand. An Outstand owner can turn it on under Settings > Security. (${detail})` };
+  }
+  if (outstandStatus === 501) {
+    return { status: 422, code: 'comments_not_supported', error: `This network does not allow replying to comments through Outstand. Reply in the app instead. (${detail})` };
+  }
+  if (code === 'post_not_found') {
+    return { status: 404, code: 'post_not_found', error: `This post was deleted or is no longer visible on the network. (${detail})` };
+  }
+  if (outstandStatus === 404 && context === 'comment_reply') {
+    return { status: 409, code: 'post_not_imported', error: `This post is not in the CRM yet. Import today's posts, then reply again. (${detail})` };
+  }
+  if (outstandStatus === 422 && context === 'dm_reply') {
+    return { status: 422, code: 'reply_window_closed', error: `More than 24 hours have passed since the customer's last message, so this chat can't be answered until they write again. (${detail})` };
+  }
+  if ((outstandStatus === 422 || outstandStatus === 409) && context === 'private_reply') {
+    return { status: 409, code: 'private_reply_used', error: `This comment already got its one private reply, or it is older than 7 days. (${detail})` };
+  }
+  const mapped = mapOutstandErrorForClient(outstandStatus, outstandMessage);
+  return { ...mapped, code: outstandStatus === 401 ? 'outstand_auth' : outstandStatus === 403 ? 'permission_denied' : 'outstand_error' };
+}
+
 /** Verify X-Outstand-Signature header against raw webhook bytes in constant time. */
 export function verifyOutstandSignature(
   rawBody: Buffer | string,

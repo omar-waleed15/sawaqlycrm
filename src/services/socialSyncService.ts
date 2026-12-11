@@ -280,8 +280,20 @@ export function syncAfterImport(accountRow: any, importId: string): ImportSync {
   const entry: ImportSync = { done: false, promise: Promise.resolve() };
   entry.promise = (async () => {
     try {
-      await syncAccountMetricsAndPosts(accountRow, undefined, undefined, { analyticsLimit: 1000 });
-      await syncAccountMonthlyHistory(accountRow, 6, true);
+      const { data: job } = await supabaseAdmin
+        .from('social_import_jobs')
+        .select('since')
+        .eq('outstand_import_id', importId)
+        .maybeSingle();
+      const sinceMs = Date.parse(job?.since || '');
+      // A short import ("Import today's posts") only needs its own new posts, not the whole history.
+      const shortImport = Number.isFinite(sinceMs) && Date.now() - sinceMs < 3 * 24 * 60 * 60 * 1000;
+      if (shortImport) {
+        await syncAccountMetricsAndPosts(accountRow, undefined, undefined, { analyticsLimit: 50 });
+      } else {
+        await syncAccountMetricsAndPosts(accountRow, undefined, undefined, { analyticsLimit: 1000 });
+        await syncAccountMonthlyHistory(accountRow, 6, true);
+      }
     } catch (err) {
       console.warn(`Post-import sync failed for ${importId}:`, (err as Error).message);
     } finally {

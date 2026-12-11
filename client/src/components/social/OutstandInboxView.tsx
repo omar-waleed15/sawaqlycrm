@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { socialApi, clientsApi, closedClientsApi } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
 import { ReplyWindowAge, ReplyWindowExpiredNotice } from '@/components/social/ReplyWindowAge';
+import { ImportTodayButton, ImportTodayStatus, useImportTodayPosts } from '@/components/social/ImportTodayPosts';
+import { describeSocialError, type SocialErrorHelp } from '@/lib/socialErrors';
 import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import {
   SocialConversation,
@@ -124,7 +126,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
   const [commentReplyMode, setCommentReplyMode] = useState<'public' | 'private_dm'>('public');
   const [commentReplyText, setCommentReplyText] = useState('');
   const [submittingCommentReply, setSubmittingCommentReply] = useState(false);
-  const [commentActionError, setCommentActionError] = useState<string | null>(null);
+  const [commentActionError, setCommentActionError] = useState<(SocialErrorHelp & { comment?: SocialComment }) | null>(null);
 
   // Moderator Leaderboard
   const [modStats, setModStats] = useState<SocialReplyStat[]>([]);
@@ -219,6 +221,59 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       setLoadingComments(false);
     }
   }, [effectiveClientId, filterNetwork, commentFilterStatus, onlyLiveComments]);
+
+  // Posts published straight from Facebook, Instagram or TikTok must be imported before their comments can be answered.
+  const importToday = useImportTodayPosts(() => {
+    setCommentActionError(null);
+    void loadComments();
+  });
+
+  /** A failed comment action, explained, with the button for the next step when there is one. */
+  const renderCommentError = () => {
+    if (!commentActionError) return null;
+    const failed = commentActionError.comment;
+    return (
+      <div
+        className="text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 flex flex-wrap items-center gap-2"
+        title={commentActionError.detail}
+      >
+        <AlertCircle className="size-3.5 shrink-0" />
+        <span className="flex-1 min-w-[12rem]">{commentActionError.message}</span>
+        {commentActionError.action === 'import_today' && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs gap-1 bg-background"
+            disabled={importToday.busy}
+            onClick={() =>
+              void importToday.start(
+                failed?.outstand_account_id ? { accountId: failed.outstand_account_id } : effectiveClientId ? { clientId: effectiveClientId } : {}
+              )
+            }
+          >
+            {importToday.busy ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+            {t('social.err.tryImportButton')}
+          </Button>
+        )}
+        {commentActionError.action === 'refresh' && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs gap-1 bg-background"
+            onClick={() => {
+              setCommentActionError(null);
+              void loadComments();
+            }}
+          >
+            <RefreshCw className="size-3" />
+            {t('social.err.refreshButton')}
+          </Button>
+        )}
+      </div>
+    );
+  };
 
   const loadModStats = useCallback(async () => {
     setLoadingModStats(true);
@@ -370,7 +425,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       setQuickRepliesText('');
       setShowQuickRepliesInput(false);
     } catch (err: unknown) {
-      setReplyError(err instanceof Error ? err.message : 'Failed to send reply');
+      setReplyError(describeSocialError(err, t, 'Failed to send reply').message);
     } finally {
       setSendingReply(false);
     }
@@ -406,7 +461,10 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       setCommentReplyText('');
       void loadComments();
     } catch (err: unknown) {
-      setCommentActionError(err instanceof Error ? err.message : 'Failed to send comment reply');
+      setCommentActionError({
+        ...describeSocialError(err, t, 'Failed to send comment reply'),
+        comment: replyingComment,
+      });
     } finally {
       setSubmittingCommentReply(false);
     }
@@ -417,7 +475,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       await socialApi.hideComment(c.id, !c.is_hidden);
       void loadComments();
     } catch (err: unknown) {
-      setCommentActionError(err instanceof Error ? err.message : 'Unable to hide/unhide on this platform');
+      setCommentActionError({ ...describeSocialError(err, t, 'Unable to hide/unhide on this platform'), comment: c });
     }
   };
 
@@ -427,7 +485,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
       await socialApi.deleteComment(c.id);
       setComments((prev) => prev.filter((item) => item.id !== c.id));
     } catch (err: unknown) {
-      setCommentActionError(err instanceof Error ? err.message : 'Unable to delete comment');
+      setCommentActionError({ ...describeSocialError(err, t, 'Unable to delete comment'), comment: c });
     }
   };
 
@@ -940,17 +998,21 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
                   IG Live Only
                 </Button>
               </div>
-              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={loadComments}>
-                <RefreshCw className={`size-3.5 ${loadingComments ? 'animate-spin' : ''}`} />
-                {t('common.refresh')}
-              </Button>
+              <div className="flex items-center gap-2">
+                <ImportTodayButton
+                  busy={importToday.busy}
+                  onClick={() => void importToday.start(effectiveClientId ? { clientId: effectiveClientId } : {})}
+                />
+                <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={loadComments}>
+                  <RefreshCw className={`size-3.5 ${loadingComments ? 'animate-spin' : ''}`} />
+                  {t('common.refresh')}
+                </Button>
+              </div>
             </div>
 
-            {commentActionError && (
-              <div className="text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2">
-                {commentActionError}
-              </div>
-            )}
+            <ImportTodayStatus state={importToday.state} onClose={importToday.reset} />
+
+            {renderCommentError()}
 
             {loadingComments ? (
               <div className="py-10 flex justify-center">
@@ -1152,9 +1214,8 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
                   : 'Write your public comment reply...'
               }
             />
-            {commentActionError && (
-              <p className="text-xs text-rose-600">{commentActionError}</p>
-            )}
+            {renderCommentError()}
+            <ImportTodayStatus state={importToday.state} onClose={importToday.reset} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setReplyingComment(null)}>
                 {t('common.cancel')}

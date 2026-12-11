@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { socialApi } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
+import { ImportTodayButton, ImportTodayStatus, useImportTodayPosts } from '@/components/social/ImportTodayPosts';
 import {
   SocialAccount,
   SocialAnalyticsOverview,
@@ -311,6 +312,9 @@ export default function ClientSocialAnalyticsView({
     return () => clearTimeout(timer);
   }, [loadOverview]);
 
+  // Posts published straight from Facebook, Instagram or TikTok reach the CRM only once imported.
+  const importToday = useImportTodayPosts(() => void loadOverview(true));
+
   const handleSyncHistory = async () => {
     setSyncingHistory(true);
     try {
@@ -561,6 +565,9 @@ export default function ClientSocialAnalyticsView({
                   {syncingHistory ? t('social.syncingHistory') : t('social.sync2Months')}
                 </Button>
               )}
+              {canManageAccounts && allAccounts.length > 0 && (
+                <ImportTodayButton busy={importToday.busy} onClick={() => void importToday.start({ clientId })} />
+              )}
               <Button
                 size="sm"
                 variant="outline"
@@ -583,6 +590,8 @@ export default function ClientSocialAnalyticsView({
               )}
             </div>
           </div>
+
+          <ImportTodayStatus state={importToday.state} onClose={importToday.reset} />
 
           {allAccounts.length === 0 ? (
             <div className="empty-state py-8 bg-muted/20 rounded-xl border border-dashed border-border">

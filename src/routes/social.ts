@@ -7,7 +7,8 @@ import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
 import {
   outstandClient,
   OutstandApiError,
-  mapOutstandErrorForClient,
+  classifyOutstandError,
+  type OutstandActionContext,
   configuredNetworkNames,
   resolveConfiguredNetwork,
   networkLabel,
@@ -62,18 +63,24 @@ const socialCommentAccess = requireAnyFeature(['social.inbox.comments', 'closed_
 const socialLeaderboardAccess = requireAnyFeature(['social.inbox.leaderboard', 'closed_clients.social.inbox']);
 const contentSchedulerAccess = requireAnyFeature(['content', 'closed_clients.content.hub', 'social']);
 
-function handleRouteError(res: Response, err: unknown, fallback: string): void {
+function handleRouteError(res: Response, err: unknown, fallback: string, context?: OutstandActionContext): void {
   if (err instanceof OutstandApiError) {
-    const mapped = mapOutstandErrorForClient(err.status, err.message);
+    const mapped = classifyOutstandError(err.status, err.details, err.message, context);
     res.status(mapped.status).json({
       error: mapped.error,
+      code: mapped.code,
       outstandStatus: err.status,
       details: err.details,
     });
     return;
   }
   const msg = err instanceof Error ? err.message : fallback;
-  res.status(500).json({ error: msg || fallback });
+  // fetch() failing before Outstand answered (DNS, timeout, connection reset).
+  const unreachable = err instanceof Error && (err.name === 'AbortError' || /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(err.message));
+  res.status(unreachable ? 503 : 500).json({
+    error: unreachable ? `Could not reach Outstand. Try again in a minute. (${msg})` : msg || fallback,
+    code: unreachable ? 'outstand_unreachable' : 'server_error',
+  });
 }
 
 /** Find a CRM account row by its UUID, its primary Outstand ID, or one of its alias Outstand IDs. */
@@ -1341,7 +1348,7 @@ router.post('/accounts/:id/import', authMiddleware, socialAccountManageAccess, a
     });
     res.status(202).json(result);
   } catch (err) {
-    handleRouteError(res, err, 'Failed to trigger historical post import');
+    handleRouteError(res, err, 'Failed to trigger historical post import', 'import');
   }
 });
 
@@ -1390,6 +1397,195 @@ router.get('/accounts/:id/imports', authMiddleware, socialClientAnalyticsAccess,
 
 // GET /api/social/accounts/:id/imports/:importId — One import's progress for the import dialog.
 // Once Outstand finishes, pulls the new posts into the CRM and reports this account's post totals.
+/**
+ * One import job's status: refreshed from Outstand while it is queued or running. Once it has
+ * finished, its posts are pulled into the CRM (once per import, shared with the import dialog).
+ */
+async function refreshImportJob(
+  account: any,
+  importId: string
+): Promise<{ job: any; sync: 'waiting' | 'running' | 'done' } | null> {
+  let { data: job } = await supabaseAdmin
+    .from('social_import_jobs')
+    .select('*')
+    .eq('outstand_import_id', importId)
+    .maybeSingle();
+
+  if (!job || ['queued', 'running'].includes(String(job.status))) {
+    const remoteResp: any = await outstandClient.listImportJobs(account.outstand_account_id);
+    const remoteJobs: any[] = remoteResp?.data || remoteResp?.jobs || (Array.isArray(remoteResp) ? remoteResp : []);
+    const rj = remoteJobs.find((j) => String(j.id) === importId);
+    if (rj) {
+      const { data: updated } = await supabaseAdmin
+        .from('social_import_jobs')
+        .update({
+          status: rj.status,
+          imported_count: Number(rj.imported ?? 0),
+          skipped_count: Number(rj.skipped ?? 0),
+          failed_count: Number(rj.failed ?? 0),
+          error: rj.error || null,
+          completed_at: rj.completedAt || null,
+        })
+        .eq('outstand_import_id', importId)
+        .select('*')
+        .maybeSingle();
+      job = updated || { ...(job || {}), status: rj.status, imported_count: rj.imported, skipped_count: rj.skipped, failed_count: rj.failed, error: rj.error };
+    }
+  }
+  if (!job) return null;
+  const finished = ['completed', 'partial', 'failed'].includes(String(job.status));
+  let sync: 'waiting' | 'running' | 'done' = 'waiting';
+  if (finished && job.status !== 'failed') {
+    sync = syncAfterImport(account, importId).done ? 'done' : 'running';
+  } else if (finished) {
+    sync = 'done';
+  }
+  return { job, sync };
+}
+
+// Anyone who answers comments, or manages a client's accounts, can pull in posts made in the apps.
+const socialImportTodayAccess = requireAnyFeature([
+  'social.inbox.comments',
+  'closed_clients.social.inbox',
+  'social.action.manage_accounts',
+  'closed_clients.social.analytics',
+]);
+
+async function inBatches<T>(items: T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
+  for (let i = 0; i < items.length; i += size) {
+    await Promise.all(items.slice(i, i + size).map(fn));
+  }
+}
+
+/**
+ * Imports the last 24 hours of posts from every linked page (or one client's pages), so posts
+ * published straight from Facebook, Instagram or TikTok show in the CRM and their comments can be
+ * answered. Each newly imported post counts as one Outstand post; posts already imported are skipped.
+ */
+router.post('/import-today', authMiddleware, socialImportTodayAccess, async (req: AuthRequest, res: Response): Promise<void> => {
+  const clientId = req.body?.clientId ? String(req.body.clientId) : null;
+  const accountId = req.body?.accountId ? String(req.body.accountId) : null;
+  try {
+    let candidates: any[] = [];
+    if (accountId) {
+      const acc = await resolveAccountByIdOrOutstandId(accountId);
+      if (acc) candidates = [acc];
+    } else {
+      let query = supabaseAdmin
+        .from('client_social_accounts')
+        .select('*')
+        .not('client_id', 'is', null)
+        .not('outstand_account_id', 'is', null);
+      if (clientId) query = query.eq('client_id', clientId);
+      const { data, error } = await query;
+      if (error) {
+        res.status(500).json({ error: error.message, code: 'server_error' });
+        return;
+      }
+      candidates = data || [];
+    }
+
+    const seen = new Set<string>();
+    const targets: any[] = [];
+    for (const acc of candidates) {
+      const network = String(acc.platform || '').toLowerCase();
+      if (!acc.outstand_account_id || network === 'x' || network === 'twitter') continue;
+      if (seen.has(acc.outstand_account_id)) continue;
+      seen.add(acc.outstand_account_id);
+      targets.push(acc);
+    }
+    if (targets.length === 0) {
+      res.status(404).json({ error: 'No connected pages to import posts from.', code: 'no_accounts' });
+      return;
+    }
+
+    // A second click within a few minutes follows the import already running instead of starting another.
+    const { data: runningJobs } = await supabaseAdmin
+      .from('social_import_jobs')
+      .select('outstand_import_id, outstand_account_id')
+      .in('outstand_account_id', targets.map((a) => a.outstand_account_id))
+      .in('status', ['queued', 'running'])
+      .gte('created_at', new Date(Date.now() - 10 * 60 * 1000).toISOString());
+    const runningByAccount = new Map<string, string>();
+    for (const j of runningJobs || []) runningByAccount.set(String(j.outstand_account_id), String(j.outstand_import_id));
+
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const jobs: Array<{ accountId: string; accountName: string; platform: string; importId: string }> = [];
+    const failures: Array<{ accountId: string; accountName: string; platform: string; error: string; code: string }> = [];
+
+    await inBatches(targets, 4, async (acc) => {
+      const base = {
+        accountId: String(acc.id),
+        accountName: String(acc.account_name || acc.username || acc.outstand_account_id),
+        platform: String(acc.platform || '').toLowerCase(),
+      };
+      if (acc.token_status === 'expired') {
+        failures.push({ ...base, code: 'token_expired', error: 'The connection has expired. Reconnect the account.' });
+        return;
+      }
+      const running = runningByAccount.get(String(acc.outstand_account_id));
+      if (running) {
+        jobs.push({ ...base, importId: running });
+        return;
+      }
+      try {
+        const result: any = await enqueueAccountImport(acc, { since, limit: 50, triggeredBy: req.user!.id });
+        const importId = result?.job?.outstand_import_id || result?.job?.id;
+        if (importId) jobs.push({ ...base, importId: String(importId) });
+        else failures.push({ ...base, code: 'not_supported', error: result?.skippedReason || 'Outstand did not start an import.' });
+      } catch (err) {
+        const mapped =
+          err instanceof OutstandApiError
+            ? classifyOutstandError(err.status, err.details, err.message, 'import')
+            : { code: 'server_error', error: (err as Error).message };
+        failures.push({ ...base, code: mapped.code, error: mapped.error });
+      }
+    });
+
+    res.status(202).json({ since, jobs, failures });
+  } catch (err) {
+    handleRouteError(res, err, "Failed to import today's posts", 'import');
+  }
+});
+
+/** Progress of the imports started by /import-today. Finished imports have their posts pulled into the CRM. */
+router.post('/import-today/status', authMiddleware, socialImportTodayAccess, async (req: AuthRequest, res: Response): Promise<void> => {
+  const requested: Array<{ accountId: string; importId: string }> = Array.isArray(req.body?.jobs)
+    ? req.body.jobs.slice(0, 60)
+    : [];
+  try {
+    const statuses: any[] = [];
+    await inBatches(requested, 5, async ({ accountId, importId }) => {
+      if (!accountId || !importId) return;
+      try {
+        const account = await resolveAccountByIdOrOutstandId(String(accountId));
+        const refreshed = account?.outstand_account_id ? await refreshImportJob(account, String(importId)) : null;
+        if (!refreshed) {
+          statuses.push({ accountId, importId, status: 'unknown', sync: 'done', imported: 0, skipped: 0, failed: 0, error: 'Import not found' });
+          return;
+        }
+        const { job, sync } = refreshed;
+        statuses.push({
+          accountId,
+          importId,
+          status: String(job.status),
+          sync,
+          imported: Number(job.imported_count ?? 0),
+          skipped: Number(job.skipped_count ?? 0),
+          failed: Number(job.failed_count ?? 0),
+          error: job.error || null,
+        });
+      } catch (err) {
+        // One page failing to report must not hide the others; it is asked again on the next check.
+        statuses.push({ accountId, importId, status: 'running', sync: 'waiting', imported: 0, skipped: 0, failed: 0, error: (err as Error).message });
+      }
+    });
+    res.json({ statuses });
+  } catch (err) {
+    handleRouteError(res, err, 'Failed to check imports', 'import');
+  }
+});
+
 router.get('/accounts/:id/imports/:importId', authMiddleware, socialClientAnalyticsAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const account = await resolveAccountByIdOrOutstandId(String(req.params.id));
@@ -1398,46 +1594,12 @@ router.get('/accounts/:id/imports/:importId', authMiddleware, socialClientAnalyt
       return;
     }
     const importId = String(req.params.importId);
-
-    let { data: job } = await supabaseAdmin
-      .from('social_import_jobs')
-      .select('*')
-      .eq('outstand_import_id', importId)
-      .maybeSingle();
-
-    if (!job || ['queued', 'running'].includes(String(job.status))) {
-      const remoteResp: any = await outstandClient.listImportJobs(account.outstand_account_id);
-      const remoteJobs: any[] = remoteResp?.data || remoteResp?.jobs || (Array.isArray(remoteResp) ? remoteResp : []);
-      const rj = remoteJobs.find((j) => String(j.id) === importId);
-      if (rj) {
-        const { data: updated } = await supabaseAdmin
-          .from('social_import_jobs')
-          .update({
-            status: rj.status,
-            imported_count: Number(rj.imported ?? 0),
-            skipped_count: Number(rj.skipped ?? 0),
-            failed_count: Number(rj.failed ?? 0),
-            error: rj.error || null,
-            completed_at: rj.completedAt || null,
-          })
-          .eq('outstand_import_id', importId)
-          .select('*')
-          .maybeSingle();
-        job = updated || { ...(job || {}), status: rj.status, imported_count: rj.imported, skipped_count: rj.skipped, failed_count: rj.failed, error: rj.error };
-      }
-    }
-    if (!job) {
+    const refreshed = await refreshImportJob(account, importId);
+    if (!refreshed) {
       res.status(404).json({ error: 'Import job not found' });
       return;
     }
-
-    const finished = ['completed', 'partial', 'failed'].includes(String(job.status));
-    let sync: 'waiting' | 'running' | 'done' = 'waiting';
-    if (finished && job.status !== 'failed') {
-      sync = syncAfterImport(account, importId).done ? 'done' : 'running';
-    } else if (finished) {
-      sync = 'done';
-    }
+    const { job, sync } = refreshed;
 
     let totals: { posts: number; hiddenReelCopies: number } | null = null;
     if (sync === 'done') {
@@ -1685,7 +1847,7 @@ router.post('/inbox/conversations/:id/reply', authMiddleware, socialDmAccess, as
       ...(saveErr ? { warning: `Reply was sent but could not be saved in the CRM: ${saveErr.message}` } : {}),
     });
   } catch (err) {
-    handleRouteError(res, err, 'Failed to send DM reply');
+    handleRouteError(res, err, 'Failed to send DM reply', 'dm_reply');
   }
 });
 
@@ -1867,6 +2029,43 @@ router.post('/inbox/posts/:outstandPostId/sync-comments', authMiddleware, social
   }
 });
 
+/**
+ * The Outstand post a comment belongs to. The comment webhook only carries Outstand's post ID for
+ * posts published through Outstand, so for imported posts look it up by the network's post ID.
+ * Facebook sends that ID as "pageId_postId" while some stored posts keep only "postId".
+ */
+async function resolveOutstandPostIdForComment(comment: any): Promise<string | null> {
+  if (comment.outstand_post_id) return String(comment.outstand_post_id);
+  const platformPostId = String(comment.platform_post_id || '').trim();
+  if (!platformPostId) return null;
+  const suffix = platformPostId.includes('_') ? platformPostId.split('_').pop() || platformPostId : platformPostId;
+  const matches = (postId: string) =>
+    postId === platformPostId || postId === suffix || postId.endsWith(`_${suffix}`);
+
+  let { data: rows } = await supabaseAdmin
+    .from('client_social_posts')
+    .select('outstand_post_id, post_id')
+    .in('post_id', [...new Set([platformPostId, suffix])])
+    .not('outstand_post_id', 'is', null)
+    .limit(5);
+  if (!rows?.length) {
+    ({ data: rows } = await supabaseAdmin
+      .from('client_social_posts')
+      .select('outstand_post_id, post_id')
+      .like('post_id', `%${suffix}`)
+      .not('outstand_post_id', 'is', null)
+      .limit(5));
+  }
+  const found = (rows || []).find((r: any) => r.outstand_post_id && matches(String(r.post_id)));
+  if (!found) return null;
+  // Remember it, so the next reply on this comment needs no lookup.
+  await supabaseAdmin
+    .from('social_comments')
+    .update({ outstand_post_id: found.outstand_post_id })
+    .eq('id', comment.id);
+  return String(found.outstand_post_id);
+}
+
 router.post('/inbox/comments/:id/reply', authMiddleware, socialCommentAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { content } = req.body;
   if (!content || !String(content).trim()) {
@@ -1887,7 +2086,18 @@ router.post('/inbox/comments/:id/reply', authMiddleware, socialCommentAccess, as
     }
 
     const account = await resolveAccountByIdOrOutstandId(comment.outstand_account_id);
-    const postKey = comment.outstand_post_id || comment.platform_post_id;
+    const postKey = await resolveOutstandPostIdForComment(comment);
+    if (!postKey) {
+      // Outstand only replies on posts it published or imported; a post made in the Facebook or
+      // Instagram app has to be imported first.
+      res.status(409).json({
+        error: "This post is not in the CRM yet. Import today's posts, then reply again.",
+        code: 'post_not_imported',
+        accountId: comment.outstand_account_id,
+        clientId: comment.client_id,
+      });
+      return;
+    }
     const replyResp: any = await outstandClient.createPostReply(postKey, {
       content: String(content).trim(),
       platform_post_id: comment.platform_post_id,
@@ -1916,7 +2126,7 @@ router.post('/inbox/comments/:id/reply', authMiddleware, socialCommentAccess, as
 
     res.status(201).json({ reply: replyResp });
   } catch (err) {
-    handleRouteError(res, err, 'Failed to reply to comment');
+    handleRouteError(res, err, 'Failed to reply to comment', 'comment_reply');
   }
 });
 
@@ -1991,7 +2201,7 @@ router.post('/inbox/comments/:id/private-reply', authMiddleware, socialCommentAc
 
     res.status(201).json({ result: startResp });
   } catch (err) {
-    handleRouteError(res, err, 'Failed to send Comment-to-DM private reply');
+    handleRouteError(res, err, 'Failed to send Comment-to-DM private reply', 'private_reply');
   }
 });
 
@@ -2022,7 +2232,10 @@ router.patch('/inbox/comments/:id/hide', authMiddleware, socialCommentAccess, as
     } else if (comment.network === 'threads') {
       await outstandClient.hideThreadsReply(postKey, comment.comment_id, selector);
     } else {
-      res.status(400).json({ error: `Hide/unhide comment is only supported for Instagram and Threads (got ${comment.network})` });
+      res.status(400).json({
+        error: `Hide/unhide comment is only supported for Instagram and Threads (got ${comment.network})`,
+        code: 'hide_not_supported',
+      });
       return;
     }
 
@@ -2044,7 +2257,7 @@ router.patch('/inbox/comments/:id/hide', authMiddleware, socialCommentAccess, as
 
     res.json({ success: true, hidden });
   } catch (err) {
-    handleRouteError(res, err, 'Failed to toggle comment visibility');
+    handleRouteError(res, err, 'Failed to toggle comment visibility', 'comment_moderation');
   }
 });
 
@@ -2082,7 +2295,7 @@ router.delete('/inbox/comments/:id', authMiddleware, socialCommentAccess, async 
 
     res.json({ success: true });
   } catch (err) {
-    handleRouteError(res, err, 'Failed to delete comment');
+    handleRouteError(res, err, 'Failed to delete comment', 'comment_moderation');
   }
 });
 

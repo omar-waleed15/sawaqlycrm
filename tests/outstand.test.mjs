@@ -22,6 +22,7 @@ import {
   isImportedOutstandPost,
   conversationRowChanged,
   conversationActivityChanged,
+  classifyOutstandError,
 } from '../dist/services/outstandClient.js';
 import {
   buildMonthWindows,
@@ -619,4 +620,32 @@ test('conversation change checks ignore timestamp format and catch real changes'
   const renamed = { ...same, participant_name: 'Mona A.' };
   assert.equal(conversationRowChanged(stored, renamed), true);
   assert.equal(conversationActivityChanged(stored, renamed), false);
+});
+
+test('Outstand errors become codes the web app can explain, never a 401', () => {
+  const notImported = classifyOutstandError(404, { success: false, error: 'Post not found' }, 'Post not found', 'comment_reply');
+  assert.equal(notImported.code, 'post_not_imported');
+  assert.equal(notImported.status, 409);
+
+  const deleted = classifyOutstandError(404, { code: 'post_not_found' }, 'gone', 'comment_reply');
+  assert.equal(deleted.code, 'post_not_found');
+
+  const expired = classifyOutstandError(401, { code: 'token_expired' }, 'Reconnect the account', 'comment_reply');
+  assert.equal(expired.code, 'token_expired');
+  assert.notEqual(expired.status, 401);
+
+  assert.equal(classifyOutstandError(429, {}, 'slow down').code, 'rate_limited');
+  assert.equal(classifyOutstandError(503, { code: 'platform_unavailable' }, 'down').code, 'platform_unavailable');
+  assert.equal(classifyOutstandError(501, {}, 'no comments API', 'comment_reply').code, 'comments_not_supported');
+  assert.equal(classifyOutstandError(422, {}, 'window', 'dm_reply').code, 'reply_window_closed');
+  assert.equal(classifyOutstandError(422, {}, 'used', 'private_reply').code, 'private_reply_used');
+  assert.equal(classifyOutstandError(403, { code: 'dm_messaging_disabled' }, 'off', 'dm_reply').code, 'dm_messaging_disabled');
+
+  // The CRM's own API key being refused stays a server problem (502), not "signed out" (401).
+  const badKey = classifyOutstandError(401, { error: 'Unauthorized' }, 'Unauthorized');
+  assert.equal(badKey.code, 'outstand_auth');
+  assert.equal(badKey.status, 502);
+
+  // A 404 outside a comment reply keeps its plain meaning.
+  assert.equal(classifyOutstandError(404, {}, 'Social account not found', 'import').code, 'outstand_error');
 });
