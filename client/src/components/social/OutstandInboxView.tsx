@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { socialApi, clientsApi, closedClientsApi } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
+import { ReplyWindowAge, ReplyWindowExpiredNotice } from '@/components/social/ReplyWindowAge';
 import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import {
   SocialConversation,
@@ -38,7 +39,6 @@ import {
   MessageCircle,
   Send,
   RefreshCw,
-  Clock,
   CheckCheck,
   Archive,
   EyeOff,
@@ -643,7 +643,6 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
               ) : (
                 filteredConversations.map((conv) => {
                   const isSelected = selectedConv?.id === conv.id;
-                  const win = conv.replyWindow;
                   const participantLabel = conv.participant_name || conv.participant_username || 'Unknown Contact';
                   return (
                     <button
@@ -673,16 +672,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
                               {conv.client.company || conv.client.name}
                             </span>
                           )}
-                          {win?.requiresWindow && (
-                            <span
-                              className={`text-[10px] font-medium flex items-center gap-0.5 ${
-                                win.isWindowOpen ? 'text-emerald-600' : 'text-amber-600'
-                              }`}
-                            >
-                              <Clock className="size-2.5" />
-                              {win.isWindowOpen ? `${win.hoursRemaining}h` : '24h exp'}
-                            </span>
-                          )}
+                          <ReplyWindowAge network={conv.network} lastInboundAt={conv.last_inbound_at} />
                         </div>
                         <p className="text-xs text-muted-foreground truncate mt-1.5">
                           {conv.last_message_preview || '—'}
@@ -725,13 +715,11 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
                         <PlatformBadge platform={selectedConv.network} />
                       </div>
                       <div className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
-                        {selectedConv.replyWindow?.requiresWindow && (
-                          <span className={selectedConv.replyWindow.isWindowOpen ? 'text-emerald-600 font-medium' : 'text-amber-600 font-medium'}>
-                            {selectedConv.replyWindow.isWindowOpen
-                              ? `${t('social.windowOpen')} (${selectedConv.replyWindow.hoursRemaining}h)`
-                              : t('social.windowExpired')}
-                          </span>
-                        )}
+                        <ReplyWindowAge
+                          network={selectedConv.network}
+                          lastInboundAt={selectedConv.last_inbound_at}
+                          variant="full"
+                        />
                       </div>
                     </div>
                   </div>
@@ -861,6 +849,7 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
 
                 {/* Reply Composer */}
                 <form onSubmit={handleSendDmReply} className="p-3.5 border-t border-border bg-card space-y-2 shrink-0">
+                  <ReplyWindowExpiredNotice network={selectedConv.network} lastInboundAt={selectedConv.last_inbound_at} />
                   {replyError && (
                     <div className="text-xs text-rose-600 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
                       <AlertCircle className="size-3.5 shrink-0" />
