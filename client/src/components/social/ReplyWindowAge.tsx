@@ -48,6 +48,18 @@ function formatAge(ms: number, isAr: boolean): string {
   return isAr ? `${hours} س ${minutes} د` : `${hours}h ${minutes}m`;
 }
 
+/** When the customer's last message arrived, e.g. "Dec 9, 2:32 PM" (the year only if it is not this year). */
+function formatSentAt(iso: string, isAr: boolean): string {
+  const date = new Date(iso);
+  return new Intl.DateTimeFormat(isAr ? 'ar-EG' : 'en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' as const } : {}),
+  }).format(date);
+}
+
 interface ReplyWindowAgeProps {
   network?: string | null;
   lastInboundAt?: string | null;
@@ -61,26 +73,28 @@ export function ReplyWindowAge({ network, lastInboundAt, variant = 'compact' }: 
   const elapsed = useElapsedSince(lastInboundAt);
   if (!hasReplyWindow(network) || elapsed === null) return null;
 
+  const isAr = locale === 'ar';
   const expired = elapsed >= REPLY_WINDOW_MS;
-  const age = formatAge(elapsed, locale === 'ar');
+  const age = formatAge(elapsed, isAr);
+  const sentAt = lastInboundAt ? formatSentAt(lastInboundAt, isAr) : '';
   const title = expired ? t('social.replyWindow.expiredTitle') : t('social.replyWindow.ageTitle');
 
   if (variant === 'full') {
     return (
       <span title={title} className={`font-medium flex items-center gap-1 ${expired ? 'text-rose-600' : 'text-emerald-600'}`}>
         <Clock className="size-3" />
-        {expired ? t('social.replyWindow.expiredLong') : t('social.replyWindow.ageLong', { time: age })}
+        {expired ? t('social.replyWindow.expiredLong', { date: sentAt }) : t('social.replyWindow.ageLong', { time: age })}
       </span>
     );
   }
 
   if (expired) {
     return (
-      <span
-        title={title}
-        className="text-[10px] font-semibold px-1.5 py-px rounded-md bg-rose-500/10 text-rose-600 border border-rose-500/20"
-      >
-        {t('social.replyWindow.expired')}
+      <span title={title} className="flex items-center gap-1">
+        <span className="text-[10px] font-semibold px-1.5 py-px rounded-md bg-rose-500/10 text-rose-600 border border-rose-500/20">
+          {t('social.replyWindow.expired')}
+        </span>
+        <span className="text-[10px] text-muted-foreground">{sentAt}</span>
       </span>
     );
   }

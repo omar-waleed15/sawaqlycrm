@@ -1849,7 +1849,7 @@ export const en: Record<string, string> = {
   'social.windowOpen': '24h reply window open',
   'social.windowExpired': '24h Meta window expired',
   'social.replyWindow.expired': 'Expired',
-  'social.replyWindow.expiredLong': 'Expired: more than 24h since the customer\'s last message',
+  'social.replyWindow.expiredLong': 'Expired · customer\'s last message was on {date}',
   'social.replyWindow.ageLong': 'Customer\'s last message {time} ago · reply window open',
   'social.replyWindow.ageTitle': 'Time since the customer\'s last message. Facebook and Instagram accept replies for 24 hours after it.',
   'social.replyWindow.expiredTitle': 'More than 24 hours since the customer\'s last message. Facebook and Instagram won\'t accept a reply until they write again.',

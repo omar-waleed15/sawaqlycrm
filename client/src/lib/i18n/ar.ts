@@ -1849,7 +1849,7 @@ export const ar: Record<string, string> = {
   'social.windowOpen': 'نافذة الرد (24 ساعة) متاحة',
   'social.windowExpired': 'انتهت نافذة الـ 24 ساعة',
   'social.replyWindow.expired': 'منتهية',
-  'social.replyWindow.expiredLong': 'منتهية: مرّ أكثر من 24 ساعة على آخر رسالة من العميل',
+  'social.replyWindow.expiredLong': 'منتهية · آخر رسالة من العميل كانت في {date}',
   'social.replyWindow.ageLong': 'آخر رسالة من العميل منذ {time} · يمكن الرد',
   'social.replyWindow.ageTitle': 'الوقت منذ آخر رسالة من العميل. يقبل فيسبوك وإنستجرام الرد خلال 24 ساعة منها.',
   'social.replyWindow.expiredTitle': 'مرّ أكثر من 24 ساعة على آخر رسالة من العميل. لن يقبل فيسبوك وإنستجرام الرد حتى يرسل العميل رسالة جديدة.',
