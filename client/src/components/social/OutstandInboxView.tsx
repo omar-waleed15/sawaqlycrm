@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { socialApi, clientsApi } from '@/lib/api';
+import { socialApi, clientsApi, closedClientsApi } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
 import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import {
@@ -132,7 +132,21 @@ export default function OutstandInboxView({ clientId }: OutstandInboxViewProps) 
 
   useEffect(() => {
     if (!clientId) {
-      clientsApi.list().then((res) => setClientsList(res.clients || [])).catch(() => {});
+      // Closed clients only (the Clients tab), not leads. If that list is not allowed for this
+      // user, fall back to the full list filtered to won clients, as the Social hub page does.
+      closedClientsApi
+        .list()
+        .catch(() =>
+          clientsApi.list().then((res) => ({
+            clients: (res.clients || []).filter((c) => c.pipeline_stage === 'won'),
+          }))
+        )
+        .then((res) => {
+          const list = [...(res.clients || [])];
+          list.sort((a, b) => (a.company || a.name || '').localeCompare(b.company || b.name || ''));
+          setClientsList(list);
+        })
+        .catch(() => {});
     }
   }, [clientId]);
 
