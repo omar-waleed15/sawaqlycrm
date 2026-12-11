@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { socialApi } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
+import { ImportTodayButton, ImportTodayStatus, useImportTodayPosts } from '@/components/social/ImportTodayPosts';
 import {
   SocialAccount,
   SocialAnalyticsOverview,
@@ -311,6 +312,9 @@ export default function ClientSocialAnalyticsView({
     return () => clearTimeout(timer);
   }, [loadOverview]);
 
+  // Posts published straight from Facebook, Instagram or TikTok reach the CRM only once imported.
+  const importToday = useImportTodayPosts(() => void loadOverview(true));
+
   const handleSyncHistory = async () => {
     setSyncingHistory(true);
     try {
@@ -483,6 +487,18 @@ export default function ClientSocialAnalyticsView({
     return allAccounts.filter((a) => (a.platform || '').toLowerCase() === selectedPlatform);
   }, [allAccounts, selectedPlatform]);
 
+  // Labels for the account dropdown, so the selected account shows its name and not its ID.
+  const accountFilterItems = useMemo(
+    () => [
+      { value: 'all', label: t('social.allAccountsOnScope') },
+      ...scopedDropdownAccounts.map((a) => ({
+        value: a.outstand_account_id || a.id,
+        label: `${a.account_name} (${a.platform})`,
+      })),
+    ],
+    [scopedDropdownAccounts, t]
+  );
+
   const accountNameById = useMemo(() => {
     const map = new Map<string, SocialAccount>();
     for (const acc of allAccounts) {
@@ -549,6 +565,9 @@ export default function ClientSocialAnalyticsView({
                   {syncingHistory ? t('social.syncingHistory') : t('social.sync2Months')}
                 </Button>
               )}
+              {canManageAccounts && allAccounts.length > 0 && (
+                <ImportTodayButton busy={importToday.busy} onClick={() => void importToday.start({ clientId })} />
+              )}
               <Button
                 size="sm"
                 variant="outline"
@@ -571,6 +590,8 @@ export default function ClientSocialAnalyticsView({
               )}
             </div>
           </div>
+
+          <ImportTodayStatus state={importToday.state} onClose={importToday.reset} />
 
           {allAccounts.length === 0 ? (
             <div className="empty-state py-8 bg-muted/20 rounded-xl border border-dashed border-border">
@@ -696,7 +717,7 @@ export default function ClientSocialAnalyticsView({
           </div>
 
           {/* Level 2: Account Filter within selected Platform */}
-          <Select value={selectedAccountId} onValueChange={(v) => setSelectedAccountId(v || 'all')}>
+          <Select value={selectedAccountId} onValueChange={(v) => setSelectedAccountId(v || 'all')} items={accountFilterItems}>
             <SelectTrigger className="w-56 h-8 text-xs bg-background">
               <SelectValue placeholder={t('social.allAccountsOnScope')} />
             </SelectTrigger>

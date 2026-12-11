@@ -166,10 +166,11 @@ export function startSocialSyncWorker(): { stop: () => void } {
     void runSixHourSocialSync();
   }, 6 * 60 * 60 * 1000);
 
-  // Outstand webhooks only reach a public HTTPS URL. Until one is configured, poll recent DMs
-  // so the database stays within a minute of Outstand even with no inbox open.
-  // OUTSTAND_DM_POLL_SECONDS=0 turns this off (for example once webhooks are delivering).
-  const dmPollSeconds = Number(process.env.OUTSTAND_DM_POLL_SECONDS ?? 60);
+  // New DMs arrive through Outstand's webhook. This slow check is only a safety net: it catches
+  // anything a webhook missed (deliveries were rejected for two days in December 2026 because of a
+  // secret mismatch). Reading conversations is free in Outstand. OUTSTAND_DM_POLL_SECONDS changes
+  // the interval; 0 turns it off.
+  const dmPollSeconds = Number(process.env.OUTSTAND_DM_POLL_SECONDS ?? 15 * 60);
   const dmPollTimer =
     process.env.OUTSTAND_API_KEY && dmPollSeconds > 0
       ? setInterval(() => {

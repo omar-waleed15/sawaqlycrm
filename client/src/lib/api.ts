@@ -54,6 +54,21 @@ async function attemptTokenRefresh(): Promise<boolean> {
   }
 }
 
+/** A failed API call. `code` is the server's stable error code (for example "post_not_imported"), when it sent one. */
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  data: Record<string, unknown>;
+
+  constructor(message: string, status: number, code?: string, data: Record<string, unknown> = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.data = data;
+  }
+}
+
 export async function request<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -138,13 +153,18 @@ export async function request<T>(
           }
         }
       }
-      throw new Error(data.error || `HTTP ${res.status}`);
+      throw new ApiError(
+        data.error || `HTTP ${res.status}`,
+        res.status,
+        typeof data.code === 'string' ? data.code : undefined,
+        data && typeof data === 'object' ? data : {}
+      );
     }
 
     return data as T;
   } catch (err: any) {
     if (err instanceof TypeError && err.message === 'Failed to fetch') {
-      throw new Error('Network error: Unable to reach backend API');
+      throw new ApiError('Network error: Unable to reach backend API', 0, 'network');
     }
     throw err;
   }
@@ -1071,6 +1091,26 @@ export const socialApi = {
       sync: 'waiting' | 'running' | 'done';
       totals: { posts: number; hiddenReelCopies: number } | null;
     }>(`/social/accounts/${encodeURIComponent(accountId)}/imports/${encodeURIComponent(importId)}`),
+  /** Import the last 24 hours of posts from every linked page, one client's pages, or one account. */
+  importTodayPosts: (scope: { clientId?: string; accountId?: string } = {}) =>
+    request<{
+      since: string;
+      jobs: Array<{ accountId: string; accountName: string; platform: string; importId: string }>;
+      failures: Array<{ accountId: string; accountName: string; platform: string; error: string; code: string }>;
+    }>('/social/import-today', { method: 'POST', body: JSON.stringify(scope) }),
+  importTodayStatus: (jobs: Array<{ accountId: string; importId: string }>) =>
+    request<{
+      statuses: Array<{
+        accountId: string;
+        importId: string;
+        status: string;
+        sync: 'waiting' | 'running' | 'done';
+        imported: number;
+        skipped: number;
+        failed: number;
+        error: string | null;
+      }>;
+    }>('/social/import-today/status', { method: 'POST', body: JSON.stringify({ jobs }) }),
   getUnreadInboxCount: () =>
     request<{ unreadDms: number; openComments: number; total: number }>('/social/inbox/unread-count'),
   listConversations: (params?: {
