@@ -572,6 +572,8 @@ export const closedClientsApi = {
 // Reminders API
 export const remindersApi = {
   list: () => request<{ reminders: import('@/types').Reminder[] }>('/reminders'),
+  /** At most one unread reminder sent to the signed-in user (for the sidebar dot). Older servers return the full list, which still works. */
+  listUnreadInbox: () => request<{ reminders: import('@/types').Reminder[] }>('/reminders?inbox_unread=1'),
   uploadAttachment: (formData: FormData) =>
     uploadFile('/reminders/upload', formData) as Promise<import('@/types').ReminderAttachment>,
   create: (data: { receiver_ids: string[]; content: string; attachments?: import('@/types').ReminderAttachment[]; review_link?: string }) =>

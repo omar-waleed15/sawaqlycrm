@@ -73,6 +73,23 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response): Promise
       return;
     }
 
+    // ?inbox_unread=1 — the sidebar only needs to know whether one unread reminder is waiting for this user.
+    if (req.query.inbox_unread === '1') {
+      const { data: unread, error: unreadErr } = await supabaseAdmin
+        .from('reminders')
+        .select('id, receiver_id, read_at, created_at')
+        .eq('receiver_id', userId)
+        .is('read_at', null)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (unreadErr) {
+        res.status(500).json({ error: unreadErr.message });
+        return;
+      }
+      res.json({ reminders: unread || [] });
+      return;
+    }
+
     const { data, error } = await supabaseAdmin
       .from('reminders')
       .select(`

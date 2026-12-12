@@ -158,6 +158,20 @@ router.get('/', authMiddleware, tasksReadAccess, async (req: AuthRequest, res: R
       if (priority) query = query.eq('priority', priority as string);
       if (client_id) query = query.eq('client_id', client_id as string);
 
+      // With an assignee filter, ask the database for that person's tasks only instead of loading every task
+      // (the sidebar asks this on each check). The in-memory filter below still applies, so the result is the same.
+      if (assignee_id) {
+        const { data: assigneeRows, error: assigneeErr } = await supabaseAdmin
+          .from('task_assignees')
+          .select('task_id')
+          .eq('user_id', assignee_id as string);
+        if (assigneeErr) { res.status(500).json({ error: assigneeErr.message }); return; }
+        const assigneeTaskIds = Array.from(new Set((assigneeRows || []).map((a: any) => a.task_id)));
+        if (assigneeTaskIds.length === 0) { res.json({ tasks: [] }); return; }
+        // Very long id lists would make the request URL too long; those fall back to the full load.
+        if (assigneeTaskIds.length <= 300) query = query.in('id', assigneeTaskIds);
+      }
+
       const { data, error } = await query;
 
       if (error) { res.status(500).json({ error: error.message }); return; }

@@ -11,7 +11,6 @@ import { cn } from '@/lib/utils';
 import { chatApi, remindersApi, tasksApi, clientChatApi, socialApi } from '@/lib/api';
 import { playNotificationSound } from '@/lib/notificationSound';
 import { createBackgroundTimer, sendDesktopNotification } from '@/lib/backgroundNotification';
-import { initRealtimeSubscriptions } from '@/lib/realtime';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -116,124 +115,200 @@ export default function Sidebar({ isOpen, onClose, onUnreadChange }: { isOpen?: 
       localStorage.setItem('last_read_tasks_time', new Date().toISOString());
       setHasNewTask(false);
     }
+    if (pathname.startsWith('/dashboard/social')) {
+      setHasNewSocialInbox(false);
+    }
   }, [pathname]);
 
-  // Unthrottled Web Worker background unread polling loop (runs every 3s even when tab is minimized/hidden)
+  // The current route, read by the unread checks without making them re-subscribe on every navigation.
+  const pathnameRef = useRef(pathname);
   useEffect(() => {
-    if (!user) return;
+    pathnameRef.current = pathname;
+  }, [pathname]);
+  const scheduleCheckRef = useRef<(delayMs?: number) => void>(() => {});
+  // Latest permissions and language, read by the checks so a change to them does not restart the realtime channel.
+  const userId = user?.id;
+  const featuresRef = useRef({ hasFeature, hasAnyFeature });
+  const localeRef = useRef(locale);
+  useEffect(() => {
+    featuresRef.current = { hasFeature, hasAnyFeature };
+    localeRef.current = locale;
+  }, [hasFeature, hasAnyFeature, locale]);
 
-    const checkUnreads = async () => {
-      if (!user) return;
-      try {
-        // 1. Check Reminders
-        if (hasFeature('reminders')) {
-          const remindersRes = await remindersApi.list().catch(() => ({ reminders: [] }));
-          const inboxReminders = (remindersRes.reminders || []).filter((r: any) => r.receiver_id === user.id);
-          const hasUnreadR = inboxReminders.some((r: any) => !r.read_at);
-          if (hasUnreadR && !prevUnreadRef.current.reminder) {
-            playNotificationSound('reminder');
-            sendDesktopNotification(locale === 'ar' ? '🔔 تذكير جديد' : '🔔 New Reminder Received', {
-              body: locale === 'ar' ? 'لديك تذكير جديد في صندوق الوارد.' : 'You have a new reminder waiting in your Inbox.',
-              tag: 'reminder-notification',
-            });
-          }
-          prevUnreadRef.current.reminder = hasUnreadR;
-          setHasNewReminder(pathname.startsWith('/dashboard/reminders') ? false : hasUnreadR);
-        } else {
-          setHasNewReminder(false);
-        }
+  // Unread checks: run once on load, then on realtime events (debounced) and a 2-minute background timer.
+  // They used to re-run on every page change, which re-sent five requests and re-joined the realtime channel each time.
+  useEffect(() => {
+    if (!userId) return;
+    let disposed = false;
+    let inFlight = false;
+    let pending = false;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-        // 2. Check Tasks
-        if (hasFeature('tasks')) {
-          const tasksRes = await tasksApi.list({ assignee_id: user.id }).catch(() => ({ tasks: [] }));
-          const userTasks = tasksRes.tasks || [];
-          const lastReadTasks = localStorage.getItem('last_read_tasks_time');
-          const hasUnreadT = userTasks.some((t: any) => {
-            if (t.status === 'completed' || t.is_archived) return false;
-            if (!lastReadTasks) return true;
-            return new Date(t.created_at) > new Date(lastReadTasks);
-          });
-          if (hasUnreadT && !prevUnreadRef.current.task) {
-            playNotificationSound('task');
-            sendDesktopNotification(locale === 'ar' ? '📋 مهمة جديدة مكلفة لك' : '📋 New Task Assigned', {
-              body: locale === 'ar' ? 'تم تكليفك بمهمة جديدة في النظام.' : 'A new task has been assigned to you.',
-              tag: 'task-notification',
-            });
-          }
-          prevUnreadRef.current.task = hasUnreadT;
-          setHasNewTask(pathname.startsWith('/dashboard/tasks') ? false : hasUnreadT);
-        } else {
-          setHasNewTask(false);
-        }
+    const checkReminders = async () => {
+      if (!featuresRef.current.hasFeature('reminders')) {
+        setHasNewReminder(false);
+        return;
+      }
+      const remindersRes = await remindersApi.listUnreadInbox().catch(() => ({ reminders: [] }));
+      if (disposed) return;
+      const inboxReminders = (remindersRes.reminders || []).filter((r: any) => r.receiver_id === userId);
+      const hasUnreadR = inboxReminders.some((r: any) => !r.read_at);
+      if (hasUnreadR && !prevUnreadRef.current.reminder) {
+        playNotificationSound('reminder');
+        sendDesktopNotification(localeRef.current === 'ar' ? '🔔 تذكير جديد' : '🔔 New Reminder Received', {
+          body: localeRef.current === 'ar' ? 'لديك تذكير جديد في صندوق الوارد.' : 'You have a new reminder waiting in your Inbox.',
+          tag: 'reminder-notification',
+        });
+      }
+      prevUnreadRef.current.reminder = hasUnreadR;
+      setHasNewReminder(pathnameRef.current.startsWith('/dashboard/reminders') ? false : hasUnreadR);
+    };
 
-        // 3. Check Global Chat
-        if (hasFeature('chat')) {
-          const chatRes = await chatApi.list().catch(() => ({ messages: [] }));
-          const messages = chatRes.messages || [];
-          if (messages.length > 0) {
-            const latestMessage = messages[messages.length - 1];
-            if (latestMessage.user_id !== user.id) {
-              const lastReadChat = localStorage.getItem('last_read_chat_time');
-              const isNewMsg = !lastReadChat || new Date(latestMessage.created_at) > new Date(lastReadChat);
-              if (isNewMsg && !prevUnreadRef.current.chat) {
-                playNotificationSound('message');
-                sendDesktopNotification(locale === 'ar' ? '💬 رسالة محادثة جديدة' : '💬 New Team Chat Message', {
-                  body: `${(latestMessage as any).user_name || (latestMessage as any).user?.name || 'Team member'}: ${latestMessage.content.slice(0, 50)}`,
-                  tag: 'chat-notification',
-                });
-              }
-              prevUnreadRef.current.chat = isNewMsg;
-              setHasNewMessage(pathname.startsWith('/dashboard/chat') ? false : isNewMsg);
-            }
-          }
-        } else {
-          setHasNewMessage(false);
-        }
+    const checkTasks = async () => {
+      if (!featuresRef.current.hasFeature('tasks')) {
+        setHasNewTask(false);
+        return;
+      }
+      const tasksRes = await tasksApi.list({ assignee_id: userId }).catch(() => ({ tasks: [] }));
+      if (disposed) return;
+      const userTasks = tasksRes.tasks || [];
+      const lastReadTasks = localStorage.getItem('last_read_tasks_time');
+      const hasUnreadT = userTasks.some((t: any) => {
+        if (t.status === 'completed' || t.is_archived) return false;
+        if (!lastReadTasks) return true;
+        return new Date(t.created_at) > new Date(lastReadTasks);
+      });
+      if (hasUnreadT && !prevUnreadRef.current.task) {
+        playNotificationSound('task');
+        sendDesktopNotification(localeRef.current === 'ar' ? '📋 مهمة جديدة مكلفة لك' : '📋 New Task Assigned', {
+          body: localeRef.current === 'ar' ? 'تم تكليفك بمهمة جديدة في النظام.' : 'A new task has been assigned to you.',
+          tag: 'task-notification',
+        });
+      }
+      prevUnreadRef.current.task = hasUnreadT;
+      setHasNewTask(pathnameRef.current.startsWith('/dashboard/tasks') ? false : hasUnreadT);
+    };
 
-        // 4. Check Client Chat
-        if (hasFeature('client_chat')) {
-          const clientChatRes = await clientChatApi.listRooms().catch(() => ({ rooms: [] }));
-          const rooms = clientChatRes.rooms || [];
-          const lastReadClientChat = localStorage.getItem('last_read_client_chat_time');
-          const hasUnreadCC = rooms.some((r: any) => {
-            if (r.unread_count > 0) return true;
-            if (!r.last_message) return false;
-            if (r.last_message.sender_type === 'user' && r.last_message.sender_id === user.id) return false;
-            if (!lastReadClientChat) return true;
-            return new Date(r.last_message.created_at) > new Date(lastReadClientChat);
-          });
-          if (hasUnreadCC && !prevUnreadRef.current.clientChat) {
+    const checkChat = async () => {
+      if (!featuresRef.current.hasFeature('chat')) {
+        setHasNewMessage(false);
+        return;
+      }
+      const chatRes = await chatApi.list().catch(() => ({ messages: [] }));
+      if (disposed) return;
+      const messages = chatRes.messages || [];
+      if (messages.length > 0) {
+        const latestMessage = messages[messages.length - 1];
+        if (latestMessage.user_id !== userId) {
+          const lastReadChat = localStorage.getItem('last_read_chat_time');
+          const isNewMsg = !lastReadChat || new Date(latestMessage.created_at) > new Date(lastReadChat);
+          if (isNewMsg && !prevUnreadRef.current.chat) {
             playNotificationSound('message');
-            sendDesktopNotification(locale === 'ar' ? '💬 رسالة عميل جديدة' : '💬 New Client Message', {
-              body: locale === 'ar' ? 'وصلت رسالة جديدة من أحد العملاء.' : 'A client sent a new chat message.',
-              tag: 'client-chat-notification',
+            sendDesktopNotification(localeRef.current === 'ar' ? '💬 رسالة محادثة جديدة' : '💬 New Team Chat Message', {
+              body: `${(latestMessage as any).user_name || (latestMessage as any).user?.name || 'Team member'}: ${latestMessage.content.slice(0, 50)}`,
+              tag: 'chat-notification',
             });
           }
-          prevUnreadRef.current.clientChat = hasUnreadCC;
-          setHasNewClientChatMessage(pathname.startsWith('/dashboard/client-chat') ? false : hasUnreadCC);
-        } else {
-          setHasNewClientChatMessage(false);
+          prevUnreadRef.current.chat = isNewMsg;
+          setHasNewMessage(pathnameRef.current.startsWith('/dashboard/chat') ? false : isNewMsg);
         }
-
-        // 5. Check Outstand Social Inbox Unread Count
-        if (hasAnyFeature(['social.tab.inbox', 'closed_clients.social.inbox'])) {
-          const socialUnread = await socialApi.getUnreadInboxCount().catch(() => ({ total: 0 }));
-          setHasNewSocialInbox(pathname.startsWith('/dashboard/social') ? false : (socialUnread.total || 0) > 0);
-        } else {
-          setHasNewSocialInbox(false);
-        }
-      } catch {
-        // Silently swallow errors during server restart
       }
     };
 
-    checkUnreads();
+    const checkClientChat = async () => {
+      if (!featuresRef.current.hasFeature('client_chat')) {
+        setHasNewClientChatMessage(false);
+        return;
+      }
+      const clientChatRes = await clientChatApi.listRooms().catch(() => ({ rooms: [] }));
+      if (disposed) return;
+      const rooms = clientChatRes.rooms || [];
+      const lastReadClientChat = localStorage.getItem('last_read_client_chat_time');
+      // The rooms endpoint returns the newest message as `lastMessage` ({ content, created_at, sender_id }).
+      const hasUnreadCC = rooms.some((r: any) => {
+        const last = r.lastMessage ?? r.last_message;
+        if (!last?.created_at) return false;
+        if (last.sender_id && last.sender_id === userId) return false;
+        if (!lastReadClientChat) return true;
+        return new Date(last.created_at) > new Date(lastReadClientChat);
+      });
+      if (hasUnreadCC && !prevUnreadRef.current.clientChat) {
+        playNotificationSound('message');
+        sendDesktopNotification(localeRef.current === 'ar' ? '💬 رسالة عميل جديدة' : '💬 New Client Message', {
+          body: localeRef.current === 'ar' ? 'وصلت رسالة جديدة من أحد العملاء.' : 'A client sent a new chat message.',
+          tag: 'client-chat-notification',
+        });
+      }
+      prevUnreadRef.current.clientChat = hasUnreadCC;
+      setHasNewClientChatMessage(pathnameRef.current.startsWith('/dashboard/client-chat') ? false : hasUnreadCC);
+    };
 
-    // Initialize Realtime WebSocket subscriptions
-    const cleanupRealtime = initRealtimeSubscriptions();
+    const checkSocialInbox = async () => {
+      if (!featuresRef.current.hasAnyFeature(['social.tab.inbox', 'closed_clients.social.inbox'])) {
+        setHasNewSocialInbox(false);
+        return;
+      }
+      const socialUnread = await socialApi.getUnreadInboxCount().catch(() => ({ total: 0 }));
+      if (disposed) return;
+      setHasNewSocialInbox(pathnameRef.current.startsWith('/dashboard/social') ? false : (socialUnread.total || 0) > 0);
+    };
+
+    // The five checks are independent, so they run side by side instead of one after another.
+    const checkUnreads = async () => {
+      if (disposed) return;
+      if (inFlight) {
+        pending = true;
+        return;
+      }
+      inFlight = true;
+      try {
+        await Promise.all([
+          checkReminders(),
+          checkTasks(),
+          checkChat(),
+          checkClientChat(),
+          checkSocialInbox(),
+        ].map((p) => p.catch(() => {
+          // Silently swallow errors during server restart
+        })));
+      } finally {
+        inFlight = false;
+        if (pending && !disposed) {
+          pending = false;
+          void checkUnreads();
+        }
+      }
+    };
+
+    // Several realtime events often arrive together (one per assignee, per message); answer them with one check.
+    const scheduleCheck = (delayMs = 800) => {
+      if (disposed) return;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        void checkUnreads();
+      }, delayMs);
+    };
+
+    scheduleCheckRef.current = scheduleCheck;
+
+    // Let the page load its own data first; the unread dots can follow a moment later.
+    scheduleCheck(1500);
+
+    // Initialize Realtime WebSocket subscriptions. The realtime library is loaded after the page shows,
+    // so it no longer slows down the first paint of every dashboard page.
+    let cleanupRealtime: () => void = () => {};
+    void import('@/lib/realtime')
+      .then(({ initRealtimeSubscriptions }) => {
+        if (disposed) return;
+        cleanupRealtime = initRealtimeSubscriptions();
+      })
+      .catch(() => {
+        // Realtime is optional: the 2-minute timer below still refreshes the unread dots.
+      });
 
     // Event listeners for instant updates when DB changes occur
-    const handleRealtimeUpdate = () => checkUnreads();
+    const handleRealtimeUpdate = () => scheduleCheck();
     window.addEventListener('app-reminder-changed', handleRealtimeUpdate);
     window.addEventListener('app-global-message', handleRealtimeUpdate);
     window.addEventListener('app-client-message', handleRealtimeUpdate);
@@ -241,9 +316,12 @@ export default function Sidebar({ isOpen, onClose, onUnreadChange }: { isOpen?: 
     window.addEventListener('app-task-updated', handleRealtimeUpdate);
 
     // Passive fallback timer (2 minutes instead of 3 seconds)
-    const cleanupWorker = createBackgroundTimer(checkUnreads, 120000);
+    const cleanupWorker = createBackgroundTimer(() => void checkUnreads(), 120000);
 
     return () => {
+      disposed = true;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      scheduleCheckRef.current = () => {};
       window.removeEventListener('app-reminder-changed', handleRealtimeUpdate);
       window.removeEventListener('app-global-message', handleRealtimeUpdate);
       window.removeEventListener('app-client-message', handleRealtimeUpdate);
@@ -252,7 +330,30 @@ export default function Sidebar({ isOpen, onClose, onUnreadChange }: { isOpen?: 
       cleanupWorker();
       cleanupRealtime();
     };
-  }, [pathname, user, locale, hasFeature, hasAnyFeature]);
+  }, [userId]);
+
+  // When permissions change, refresh the dots with the new permissions (first run is already covered above).
+  const firstFeaturesRef = useRef(true);
+  useEffect(() => {
+    if (firstFeaturesRef.current) {
+      firstFeaturesRef.current = false;
+      return;
+    }
+    scheduleCheckRef.current(300);
+  }, [hasFeature, hasAnyFeature]);
+
+  // Entering or leaving a section that shows an unread dot re-checks it, as before; other page changes send nothing.
+  const prevPathRef = useRef(pathname);
+  useEffect(() => {
+    const prev = prevPathRef.current;
+    prevPathRef.current = pathname;
+    if (prev === pathname) return;
+    const tracked = ['/dashboard/chat', '/dashboard/client-chat', '/dashboard/reminders', '/dashboard/tasks', '/dashboard/social'];
+    const inTracked = (p: string) => tracked.some((section) => p.startsWith(section));
+    if (inTracked(prev) || inTracked(pathname)) {
+      scheduleCheckRef.current(300);
+    }
+  }, [pathname]);
 
   const hasAnyUnread = hasNewMessage || hasNewClientChatMessage || hasNewReminder || hasNewTask || hasNewSocialInbox;
 

@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
@@ -8,8 +9,6 @@ import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { usersApi } from '@/lib/api';
 import { User, UserRole } from '@/types';
 import Modal from '@/components/Modal';
-import TeamModelsTab from '@/components/team/TeamModelsTab';
-import AccountManagersTab from '@/components/team/AccountManagersTab';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -41,6 +40,17 @@ import {
   XCircle,
   TrendingUp
 } from 'lucide-react';
+
+// Loaded only when shown, so the page itself opens faster.
+function SectionLoading() {
+  return (
+    <div className="loading-spinner" style={{ minHeight: 160 }}>
+      <div className="spinner" />
+    </div>
+  );
+}
+const TeamModelsTab = dynamic(() => import('@/components/team/TeamModelsTab'), { loading: SectionLoading });
+const AccountManagersTab = dynamic(() => import('@/components/team/AccountManagersTab'), { loading: SectionLoading });
 
 export default function TeamPage() {
   const { user } = useAuth();

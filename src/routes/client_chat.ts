@@ -25,7 +25,8 @@ router.get('/rooms', authMiddleware, staffClientChatAccess, async (req: AuthRequ
     const rooms = await Promise.all((clients || []).map(async (client: any) => {
       const { data: lastMsg, error: msgErr } = await supabaseAdmin
         .from('client_messages')
-        .select('content, created_at')
+        // sender_id lets the sidebar ignore the staff member's own messages when lighting the unread dot.
+        .select('content, created_at, sender_id')
         .eq('client_id', client.id)
         .order('created_at', { ascending: false })
         .limit(1)

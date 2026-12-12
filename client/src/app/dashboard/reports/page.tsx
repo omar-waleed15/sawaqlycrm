@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 import { useLanguage } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
@@ -11,8 +12,17 @@ import {
   ShieldAlert,
   Loader2,
 } from 'lucide-react';
-import DailyReportsView from '@/components/reports/DailyReportsView';
-import CustomReportBuilder from '@/components/reports/CustomReportBuilder';
+
+// Loaded only when shown, so the page itself opens faster.
+function SectionLoading() {
+  return (
+    <div className="loading-spinner" style={{ minHeight: 160 }}>
+      <div className="spinner" />
+    </div>
+  );
+}
+const DailyReportsView = dynamic(() => import('@/components/reports/DailyReportsView'), { loading: SectionLoading });
+const CustomReportBuilder = dynamic(() => import('@/components/reports/CustomReportBuilder'), { loading: SectionLoading });
 
 export default function ReportsHubPage() {
   const { t } = useLanguage();

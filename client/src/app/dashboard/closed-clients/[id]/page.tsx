@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter, useParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { useAuth } from '@/lib/auth';
 import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { closedClientsApi, clientsApi } from '@/lib/api';
@@ -21,15 +22,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import ClientOverviewTab from '@/components/closed-client/ClientOverviewTab';
-import ClosedClientFAQ from '@/components/closed-client/ClosedClientFAQ';
-import ClosedClientAccount from '@/components/closed-client/ClosedClientAccount';
-import ClosedClientContentHub from '@/components/closed-client/ClosedClientContentHub';
-import ClosedClientDeliverables from '@/components/closed-client/ClosedClientDeliverables';
-import ClosedClientCalendar from '@/components/closed-client/ClosedClientCalendar';
-import ClosedClientReport from '@/components/closed-client/ClosedClientReport';
-import ClosedClientTasks from '@/components/closed-client/ClosedClientTasks';
-import ClosedClientMeetings from '@/components/closed-client/ClosedClientMeetings';
-import ClosedClientSocialHub from '@/components/closed-client/ClosedClientSocialHub';
 import {
   ArrowLeft,
   Loader2,
@@ -50,6 +42,24 @@ import {
   FileText,
   AlertCircle,
 } from 'lucide-react';
+
+// Each tab's code is downloaded only when that tab is opened, so the client page opens faster.
+function TabLoading() {
+  return (
+    <div className="flex items-center justify-center py-16 text-muted-foreground">
+      <Loader2 className="size-5 animate-spin" />
+    </div>
+  );
+}
+const ClosedClientFAQ = dynamic(() => import('@/components/closed-client/ClosedClientFAQ'), { loading: TabLoading });
+const ClosedClientAccount = dynamic(() => import('@/components/closed-client/ClosedClientAccount'), { loading: TabLoading });
+const ClosedClientContentHub = dynamic(() => import('@/components/closed-client/ClosedClientContentHub'), { loading: TabLoading });
+const ClosedClientDeliverables = dynamic(() => import('@/components/closed-client/ClosedClientDeliverables'), { loading: TabLoading });
+const ClosedClientCalendar = dynamic(() => import('@/components/closed-client/ClosedClientCalendar'), { loading: TabLoading });
+const ClosedClientReport = dynamic(() => import('@/components/closed-client/ClosedClientReport'), { loading: TabLoading });
+const ClosedClientTasks = dynamic(() => import('@/components/closed-client/ClosedClientTasks'), { loading: TabLoading });
+const ClosedClientMeetings = dynamic(() => import('@/components/closed-client/ClosedClientMeetings'), { loading: TabLoading });
+const ClosedClientSocialHub = dynamic(() => import('@/components/closed-client/ClosedClientSocialHub'), { loading: TabLoading });
 
 type MainTab = 'overview' | 'content' | 'socialHub' | 'tasks' | 'meetings' | 'report' | 'faq';
 type ContentSubTab = 'hub' | 'calendar' | 'deliverables';
