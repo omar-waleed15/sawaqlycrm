@@ -11,6 +11,7 @@ import {
   isValidCycle,
   listOverdue,
   loadTemplates,
+  resyncDueDates,
   syncAutoSteps,
   WorkflowClient,
 } from '../lib/workflow';
@@ -135,7 +136,9 @@ router.put('/templates/:id', authMiddleware, async (req: AuthRequest, res: Respo
       .maybeSingle();
     if (upErr) throw upErr;
     if (!row) { res.status(404).json({ error: 'Step not found' }); return; }
-    res.json({ template: row });
+    // New timing applies to the steps already created too (except ones re-dated by hand).
+    const resynced = data!.due_day !== undefined ? await resyncDueDates([row.id]) : 0;
+    res.json({ template: row, resynced });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to save the step' });
   }
@@ -223,12 +226,13 @@ router.get('/overdue', authMiddleware, amAccess, async (_req: AuthRequest, res: 
   }
 });
 
-// PUT /api/workflow/steps/:id { action: 'done' | 'undo' | 'skip', scheduled_date?, notes? }
+// PUT /api/workflow/steps/:id { action: 'done' | 'undo' | 'skip' | 'reschedule', scheduled_date?, due_date?, notes? }
 router.put('/steps/:id', authMiddleware, clientAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const role = req.user!.role;
   if (!EDIT_ROLES.includes(role)) { res.status(403).json({ error: 'Not allowed to update steps' }); return; }
-  const { action, scheduled_date, notes } = req.body || {};
-  if (!['done', 'undo', 'skip'].includes(action)) { res.status(400).json({ error: "action must be 'done', 'undo' or 'skip'" }); return; }
+  const { action, scheduled_date, due_date, notes } = req.body || {};
+  if (!['done', 'undo', 'skip', 'reschedule'].includes(action)) { res.status(400).json({ error: "action must be 'done', 'undo', 'skip' or 'reschedule'" }); return; }
+  if (action === 'reschedule' && !isDate(due_date)) { res.status(400).json({ error: 'Enter a valid date' }); return; }
   if (scheduled_date != null && scheduled_date !== '' && !isDate(scheduled_date)) { res.status(400).json({ error: 'Invalid date' }); return; }
   if (notes != null && (typeof notes !== 'string' || notes.length > 1000)) { res.status(400).json({ error: 'Notes are too long' }); return; }
 
@@ -252,7 +256,10 @@ router.put('/steps/:id', authMiddleware, clientAccess, async (req: AuthRequest, 
 
     const nowIso = new Date().toISOString();
     const updates: Record<string, any> = { updated_at: nowIso };
-    if (action === 'undo') Object.assign(updates, { status: 'pending', done_at: null, done_by: null, auto_done: false });
+    if (action === 'reschedule') {
+      // This one client's date, set by hand: it no longer follows the template, and can be reminded again.
+      Object.assign(updates, { due_date, reminded_at: null });
+    } else if (action === 'undo') Object.assign(updates, { status: 'pending', done_at: null, done_by: null, auto_done: false });
     else Object.assign(updates, { status: action === 'done' ? 'done' : 'skipped', done_at: nowIso, done_by: req.user!.id, auto_done: false });
     if (scheduled_date !== undefined) updates.scheduled_date = scheduled_date || null;
     if (notes !== undefined) updates.notes = notes ? String(notes).trim() || null : null;

@@ -1361,12 +1361,12 @@ export const workflowApi = {
   addTemplate: (data: Partial<import('@/types').WorkflowTemplate>) =>
     request<{ template: import('@/types').WorkflowTemplate }>('/workflow/templates', { method: 'POST', body: JSON.stringify(data) }),
   updateTemplate: (id: string, data: Partial<import('@/types').WorkflowTemplate>) =>
-    request<{ template: import('@/types').WorkflowTemplate }>(`/workflow/templates/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+    request<{ template: import('@/types').WorkflowTemplate; resynced?: number }>(`/workflow/templates/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   client: (clientId: string, cycle?: string) =>
     request<import('@/types').ClientWorkflowResponse>(`/workflow/clients/${clientId}${cycle ? `?cycle=${encodeURIComponent(cycle)}` : ''}`),
   summary: () => request<{ clients: Record<string, import('@/types').WorkflowClientSummary> }>('/workflow/summary'),
   overdue: () => request<{ steps: import('@/types').WorkflowOverdueStep[] }>('/workflow/overdue'),
-  updateStep: (stepId: string, data: { action: 'done' | 'undo' | 'skip'; scheduled_date?: string | null; notes?: string | null }) =>
+  updateStep: (stepId: string, data: { action: 'done' | 'undo' | 'skip' | 'reschedule'; scheduled_date?: string | null; due_date?: string; notes?: string | null }) =>
     request<{ step: import('@/types').WorkflowStep }>(`/workflow/steps/${stepId}`, { method: 'PUT', body: JSON.stringify(data) }),
 };
 

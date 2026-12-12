@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { CheckCircle2, ChevronLeft, ChevronRight, Circle, ListChecks, Loader2, MinusCircle, Undo2, Zap } from 'lucide-react';
+import { CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Circle, ListChecks, Loader2, MinusCircle, Undo2, X, Zap } from 'lucide-react';
 
 function shiftMonth(m: string, delta: number): string {
   const [y, mo] = m.split('-').map(Number);
@@ -31,6 +31,8 @@ export default function ClientWorkflowCard({ clientId }: { clientId: string }) {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [dates, setDates] = useState<Record<string, string>>({});
+  // The step whose due date is being changed, and the new date.
+  const [editDue, setEditDue] = useState<{ id: string; date: string } | null>(null);
 
   const load = useCallback(async (c?: string) => {
     try {
@@ -64,6 +66,21 @@ export default function ClientWorkflowCard({ clientId }: { clientId: string }) {
       if (step.needs_date && action === 'done') body.scheduled_date = dates[step.id] || step.scheduled_date || null;
       const res = await workflowApi.updateStep(step.id, body);
       setData((prev) => (prev ? { ...prev, steps: prev.steps.map((s) => (s.id === step.id ? res.step : s)) } : prev));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : L('تعذر الحفظ', 'Could not save'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const reschedule = async (step: WorkflowStep, date: string) => {
+    if (!date) return;
+    setBusyId(step.id);
+    setError('');
+    try {
+      const res = await workflowApi.updateStep(step.id, { action: 'reschedule', due_date: date });
+      setData((prev) => (prev ? { ...prev, steps: prev.steps.map((s) => (s.id === step.id ? res.step : s)) } : prev));
+      setEditDue(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : L('تعذر الحفظ', 'Could not save'));
     } finally {
@@ -151,7 +168,39 @@ export default function ClientWorkflowCard({ clientId }: { clientId: string }) {
                           {isAr ? s.title_ar : s.title_en || s.title_ar}
                         </div>
                         <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-2">
-                          <span>{L('الميعاد', 'Due')}: {fmt(s.due_date)}</span>
+                          {editDue?.id === s.id ? (
+                            <span className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                              <Input
+                                type="date"
+                                className="h-7 w-36 text-xs"
+                                value={editDue.date}
+                                autoFocus
+                                onChange={(e) => setEditDue({ id: s.id, date: e.target.value })}
+                                aria-label={L('الميعاد الجديد', 'New due date')}
+                              />
+                              <Button size="sm" className="h-7 px-2 text-xs" disabled={busy || !editDue.date || editDue.date === s.due_date} onClick={() => void reschedule(s, editDue.date)}>
+                                {busy ? <Loader2 className="size-3 animate-spin" /> : L('حفظ', 'Save')}
+                              </Button>
+                              <Button size="icon" variant="ghost" className="size-7" onClick={() => setEditDue(null)} aria-label={L('إلغاء', 'Cancel')}>
+                                <X className="size-3.5" />
+                              </Button>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1">
+                              {L('الميعاد', 'Due')}: {fmt(s.due_date)}
+                              {data?.canEdit && s.status === 'pending' && (
+                                <button
+                                  type="button"
+                                  className="inline-flex items-center gap-0.5 rounded px-1 text-[#1D61E7] hover:bg-[#1D61E7]/10"
+                                  onClick={() => setEditDue({ id: s.id, date: s.due_date })}
+                                  title={L('غيّر ميعاد الخطوة دي للعميل ده', 'Change this step\'s date for this client')}
+                                >
+                                  <CalendarClock className="size-3" />
+                                  {L('غيّر', 'Change')}
+                                </button>
+                              )}
+                            </span>
+                          )}
                           {s.overdue && <span className="text-red-600 font-semibold">{L(`متأخرة ${s.days_late} يوم`, `${s.days_late} days late`)}</span>}
                           {s.scheduled_date && <span>{L('التاريخ المحدد', 'Date set')}: {fmt(s.scheduled_date)}</span>}
                           {done && s.auto_done && (
