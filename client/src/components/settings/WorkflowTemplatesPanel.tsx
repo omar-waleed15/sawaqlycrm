@@ -44,6 +44,15 @@ export default function WorkflowTemplatesPanel() {
     return () => { alive = false; };
   }, []);
 
+  // Plain words for the number: "on the 3rd", "4th of next month", "3 days after start".
+  const dayHint = (phase: WorkflowPhase, n: number) => {
+    if (!Number.isFinite(n)) return '';
+    if (phase === 'onboarding') return n === 0 ? L('نفس يوم البداية', 'on the start day') : L(`يوم بعد البداية`, 'days after the start');
+    if (n >= 1 && n <= 31) return L(`= يوم ${n} في الشهر`, `= day ${n} of the month`);
+    if (n > 31) return L(`= حوالي يوم ${n - 31} في الشهر اللي بعده`, `= around day ${n - 31} of the next month`);
+    return L(`= ${1 - n} يوم قبل أول الشهر`, `= ${1 - n} days before the month starts`);
+  };
+
   const draftOf = (t: WorkflowTemplate): Draft => drafts[t.id] ?? { title_ar: t.title_ar, title_en: t.title_en || '', due_day: String(t.due_day) };
   const dirty = (t: WorkflowTemplate) => {
     const d = drafts[t.id];
@@ -111,8 +120,8 @@ export default function WorkflowTemplatesPanel() {
       <div className="flex flex-col gap-2">
         <div className="text-xs font-semibold text-muted-foreground">
           {phase === 'onboarding'
-            ? L('خطوات البداية (مرة واحدة لكل عميل جديد) — الأيام من يوم بداية العميل', 'Getting-started steps (once per new client) — days from the client start')
-            : L('الخطوات الشهرية (كل شهر للحسابات الأساسية، ومرة واحدة للمشاريع) — الأيام من أول الشهر', 'Monthly steps (every month for main accounts, once for projects) — days from the 1st of the month')}
+            ? L('خطوات البداية (مرة واحدة لكل عميل جديد) — الرقم = بعد كام يوم من بداية العميل', 'Getting-started steps (once per new client) — the number = days after the client starts')
+            : L('الخطوات الشهرية (كل شهر للحسابات الأساسية، ومرة واحدة للمشاريع) — الرقم = يوم كام في الشهر (أكبر من 31 = الشهر اللي بعده، وبالسالب = قبل أول الشهر)', 'Monthly steps (every month for main accounts, once for projects) — the number = day of the month (above 31 = next month, negative = before the month starts)')}
         </div>
         {list.map((t, i) => {
           const d = draftOf(t);
@@ -145,7 +154,7 @@ export default function WorkflowTemplatesPanel() {
                   onChange={(e) => setDrafts((p) => ({ ...p, [t.id]: { ...d, due_day: e.target.value } }))}
                   aria-label={L('بعد كام يوم', 'Days')}
                 />
-                {L('يوم', 'days')}
+                {dayHint(t.phase, Number(d.due_day))}
               </div>
               {t.auto_rule && (
                 <span className="inline-flex items-center gap-1 text-[11px] text-[#1D61E7]" title={L('بتتعلّم لوحدها', 'Ticks itself')}>
@@ -194,8 +203,8 @@ export default function WorkflowTemplatesPanel() {
         </CardTitle>
         <p className="text-xs text-muted-foreground">
           {L(
-            'دي الخطوات اللي السيستم بيتابعها مع كل عميل. لو خطوة اتأخرت عن ميعادها، الأكونت مانجر بيجيله تذكير، وبتظهر في صفحة الأكونت مانجرز، وبتأثر على الـ Score. التعديل بيطبق على الخطوات الجديدة، والخطوة اللي بتقفلها مش بتتمسح.',
-            'The steps the system follows up for every client. When a step is late, the account manager gets a reminder, it shows on the Account Managers page, and it counts in the score. Changes apply to new steps; a step you turn off is not deleted.'
+            'دي الخطوات اللي السيستم بيتابعها مع كل عميل. لو خطوة اتأخرت عن ميعادها، الأكونت مانجر بيجيله تذكير، وبتظهر في صفحة الأكونت مانجرز، وبتأثر على الـ Score. لما تغيّر ميعاد هنا بيتطبق على طول على الخطوات المفتوحة عند كل العملاء، ما عدا العميل اللي ميعاده اتغيّر بإيده من صفحته. والخطوة اللي بتقفلها مش بتتمسح.',
+            'The steps the system follows up for every client. When a step is late, the account manager gets a reminder, it shows on the Account Managers page, and it counts in the score. A new date applies right away to the open steps of every client, except where a client\'s date was changed by hand on their page. A step you turn off is not deleted.'
           )}
         </p>
       </CardHeader>
@@ -232,7 +241,7 @@ export default function WorkflowTemplatesPanel() {
                     onChange={(e) => setNewStep((p) => ({ ...p, due_day: e.target.value }))}
                     aria-label={L('بعد كام يوم', 'Days')}
                   />
-                  {L('يوم', 'days')}
+                  {dayHint(newStep.phase, Number(newStep.due_day))}
                 </div>
                 <Button size="sm" className="h-8" disabled={busyId === 'new' || !newStep.title_ar.trim()} onClick={() => void add()}>
                   {busyId === 'new' ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}

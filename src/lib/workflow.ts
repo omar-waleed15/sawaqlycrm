@@ -10,6 +10,13 @@ import { supabaseAdmin } from './supabase';
  * Rows are created lazily for the current cycle only (no backfill of past months), and
  * a new row is never due sooner than two days after it is created, so turning this on
  * does not make every existing client overdue at once.
+ *
+ * due_day: for a monthly step it is the day of the month (3 = the 3rd; 35 = the 4th of the
+ * next month; 0 or less = before the month starts). For an onboarding step it is the number
+ * of days after the client starts.
+ *
+ * A step's date follows its template (resyncDueDates) until someone changes that one
+ * client's date by hand, which marks the row as touched (updated_at moves past created_at).
  */
 
 export type WorkflowPhase = 'onboarding' | 'monthly';
@@ -134,18 +141,57 @@ function templatesForCycle(templates: WorkflowTemplate[], cycle: string): Workfl
   return templates.filter((t) => t.phase === 'monthly');
 }
 
-function dueDateFor(t: WorkflowTemplate, cycle: string, c: WorkflowClient, today: string): string {
-  const earliest = addDays(today, MIN_LEAD_DAYS);
+/** A step's date. `createdDate` is the day its row was created: never due before that (plus a little lead time). */
+function dueDateFor(t: Pick<WorkflowTemplate, 'due_day'>, cycle: string, c: WorkflowClient, createdDate: string): string {
+  const earliest = addDays(createdDate, MIN_LEAD_DAYS);
   if (cycle === 'onboarding') {
-    // Counted from the client's start, but never from before today.
-    const base = laterOf(clientStart(c), today);
-    return laterOf(addDays(base, t.due_day), t.due_day === 0 ? today : earliest);
+    // Counted from the client's start, but never from before the row existed.
+    const base = laterOf(clientStart(c), createdDate);
+    return laterOf(addDays(base, t.due_day), t.due_day === 0 ? createdDate : earliest);
   }
   if (cycle === 'project') {
-    const base = laterOf(clientStart(c), today);
+    const base = laterOf(clientStart(c), createdDate);
     return laterOf(addDays(base, PROJECT_PRODUCTION_OFFSET_DAYS + t.due_day), earliest);
   }
-  return laterOf(addDays(`${cycle}-01`, t.due_day), earliest);
+  // Monthly: due_day is the day of the month.
+  return laterOf(addDays(`${cycle}-01`, t.due_day - 1), earliest);
+}
+
+/**
+ * Re-dates pending steps after a template's timing changed. Steps someone re-dated by hand
+ * for one client (updated_at past created_at) keep their date. A step moved to a later
+ * date can be reminded again.
+ */
+export async function resyncDueDates(templateIds?: string[]): Promise<number> {
+  const templates = await loadTemplates(true);
+  const dueDayOf = new Map(templates.map((t) => [t.id, t.due_day]));
+  const ids = templateIds ?? templates.map((t) => t.id);
+  if (ids.length === 0) return 0;
+
+  const rows = await fetchAll<any>((f, t) =>
+    supabaseAdmin
+      .from('client_workflow_steps')
+      .select('id, template_id, cycle, due_date, created_at, updated_at, reminded_at, client:clients(id, start_date, created_at)')
+      .eq('status', 'pending')
+      .in('template_id', ids)
+      .range(f, t)
+  );
+  const today = cairoToday();
+  let changed = 0;
+  for (const r of rows) {
+    if (!r.client || dueDayOf.get(r.template_id) == null) continue;
+    // Touched by hand: more than a few seconds between creation and the last update.
+    if (Date.parse(r.updated_at) - Date.parse(r.created_at) > 5000) continue;
+    const next = dueDateFor({ due_day: dueDayOf.get(r.template_id)! }, r.cycle, r.client, cairoDate(r.created_at));
+    if (next === r.due_date) continue;
+    const update: Record<string, any> = { due_date: next };
+    if (r.reminded_at && next >= today) update.reminded_at = null;
+    // updated_at is left alone on purpose: this is not a change by hand.
+    const { error } = await supabaseAdmin.from('client_workflow_steps').update(update).eq('id', r.id).eq('status', 'pending');
+    if (error) throw error;
+    changed += 1;
+  }
+  return changed;
 }
 
 /** Creates any missing step rows for the given clients' current cycles. Existing rows are left as they are. */
@@ -356,6 +402,7 @@ export async function runWorkflowFollowUp(): Promise<{ reminded: number }> {
   );
   const templates = await loadTemplates(true);
   await ensureSteps(clients, templates.filter((t) => t.active));
+  await resyncDueDates();
   await syncAutoSteps(clients.map((c) => c.id), templates);
 
   const toRemind = (await listOverdue()).filter((s) => !s.reminded_at && s.account_manager_id);
