@@ -357,14 +357,16 @@ export default function FinanceDashboardPage() {
   });
 
   const loadExpensesAndSalaries = async (monthStr: string) => {
-    try {
+    // Expenses and salaries do not depend on each other, so they load side by side.
+    const loadExpenses = async () => {
       if (canViewOperatingExpenses || canViewOverview) {
         const expRes = await expensesApi.list({ month: monthStr }).catch(() => ({ expenses: [] }));
         setExpenses(expRes.expenses || []);
       } else {
         setExpenses([]);
       }
-
+    };
+    const loadSalaries = async () => {
       if (canViewSalaries) {
         try {
           const salRes = await salariesApi.list({ month: monthStr });
@@ -375,10 +377,14 @@ export default function FinanceDashboardPage() {
       } else {
         setSalaries([]);
       }
+    };
+    try {
+      await Promise.all([loadExpenses(), loadSalaries()]);
     } catch (err) {
       console.warn('Failed to load expenses/salaries:', err);
     }
   };
+
 
   const loadAnalytics = async () => {
     if (!canViewAnalytics) return;
@@ -397,21 +403,24 @@ export default function FinanceDashboardPage() {
   const loadData = async (silent = false) => {
     try {
       if (!silent) setLoading(true);
-      const usersRes = await usersApi.list().catch(() => ({ users: [] }));
-      setUsersList(usersRes.users || []);
+      // Everything below is independent, so it is requested at once instead of one batch after another.
+      const usersPromise = usersApi.list().catch(() => ({ users: [] }));
+      const expensesPromise = loadExpensesAndSalaries(expenseMonthFilter);
 
-      const [statsRes, clientsRes, projectsRes, contractsRes] = await Promise.all([
+      const [usersRes, statsRes, clientsRes, projectsRes, contractsRes] = await Promise.all([
+        usersPromise,
         canViewOverview ? contractsApi.stats().catch(() => ({ stats: null })) : Promise.resolve({ stats: null }),
         (canViewOverview || canViewContracts) ? clientsApi.list().catch(() => ({ clients: [] })) : Promise.resolve({ clients: [] }),
         (canViewOverview || canViewContracts) ? projectsApi.list().catch(() => ({ projects: [] })) : Promise.resolve({ projects: [] }),
         (canViewOverview || canViewContracts) ? contractsApi.list().catch(() => ({ contracts: [] })) : Promise.resolve({ contracts: [] }),
       ]);
+      setUsersList(usersRes.users || []);
       if (statsRes.stats) setStats(statsRes.stats);
       setClients(clientsRes.clients || []);
       setProjects(projectsRes.projects || []);
       setContracts(contractsRes.contracts || []);
 
-      await loadExpensesAndSalaries(expenseMonthFilter);
+      await expensesPromise;
 
       if (activeTab === 'analytics' && canViewAnalytics) {
         await loadAnalytics();
@@ -466,7 +475,12 @@ export default function FinanceDashboardPage() {
   }, [activeTab, canViewAnalytics]);
 
   useEffect(() => {
-    if (user && hasAnyFeature(['finance', 'finance.tab.overview', 'finance.tab.contracts', 'finance.tab.analytics', 'finance.tab.expenses', 'finance.tab.report'])) {
+    // One load per change (a second effect used to load the same data again for owner, team leader and sales).
+    if (
+      user &&
+      (hasAnyFeature(['finance', 'finance.tab.overview', 'finance.tab.contracts', 'finance.tab.analytics', 'finance.tab.expenses', 'finance.tab.report']) ||
+        user.role === 'owner' || user.role === 'team_leader' || user.role === 'sales')
+    ) {
       loadData();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1023,12 +1037,6 @@ export default function FinanceDashboardPage() {
       </div>
     );
   };
-
-  useEffect(() => {
-    if (user?.role === 'owner' || user?.role === 'team_leader' || user?.role === 'sales') {
-      loadData();
-    }
-  }, [user]);
 
   if (user?.role !== 'owner' && user?.role !== 'team_leader' && user?.role !== 'sales') return null;
 

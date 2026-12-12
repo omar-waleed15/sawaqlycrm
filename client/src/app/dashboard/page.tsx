@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
@@ -8,7 +9,6 @@ import { useFeatureAccess } from '@/lib/featureAccess';
 import { tasksApi, contractsApi } from '@/lib/api';
 import { DashboardStats, Task, FinanceStats } from '@/types';
 import TaskCard from '@/components/TaskCard';
-import SalesDashboard from '@/components/SalesDashboard';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -29,6 +29,16 @@ import {
   Clock,
   TrendingDown,
 } from 'lucide-react';
+
+// Loaded only when shown, so the page itself opens faster.
+function SectionLoading() {
+  return (
+    <div className="loading-spinner" style={{ minHeight: 160 }}>
+      <div className="spinner" />
+    </div>
+  );
+}
+const SalesDashboard = dynamic(() => import('@/components/SalesDashboard'), { loading: SectionLoading });
 
 function formatCurrency(amount: number, locale: string): string {
   const formatted = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', {

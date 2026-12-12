@@ -223,7 +223,12 @@ export default function ClientsDashboardPage() {
   };
 
   useEffect(() => {
-    if (user && hasAnyFeature(['clients', 'clients.tab.clients', 'clients.tab.reports'])) {
+    // One load per user change (a second effect used to load the same three lists again).
+    if (
+      user &&
+      (hasAnyFeature(['clients', 'clients.tab.clients', 'clients.tab.reports']) ||
+        ['owner', 'team_leader', 'account_manager'].includes(user.role))
+    ) {
       loadData();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -728,12 +733,6 @@ export default function ClientsDashboardPage() {
       </div>
     );
   };
-
-  useEffect(() => {
-    if (user && ['owner', 'team_leader', 'account_manager'].includes(user.role)) {
-      loadData();
-    }
-  }, [user]);
 
   if (!user || !['owner', 'team_leader', 'account_manager'].includes(user.role)) {
     return null;

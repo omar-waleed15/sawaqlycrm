@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { Fragment, useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -8,7 +9,6 @@ import { useLanguage } from '@/lib/i18n';
 import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { socialApi, clientsApi } from '@/lib/api';
 import { SocialAccount, Client } from '@/types';
-import OutstandInboxView from '@/components/social/OutstandInboxView';
 import { SocialAvatar, PlatformBadge, CounterPill } from '@/components/social/SocialPlatformUi';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -52,6 +52,16 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useConnectNetworkOptions } from '@/components/social/useConnectNetworkOptions';
+
+// Loaded only when shown, so the page itself opens faster.
+function SectionLoading() {
+  return (
+    <div className="loading-spinner" style={{ minHeight: 160 }}>
+      <div className="spinner" />
+    </div>
+  );
+}
+const OutstandInboxView = dynamic(() => import('@/components/social/OutstandInboxView'), { loading: SectionLoading });
 
 type SocialTabKey = 'inbox' | 'accounts' | 'overview' | 'webhooks';
 

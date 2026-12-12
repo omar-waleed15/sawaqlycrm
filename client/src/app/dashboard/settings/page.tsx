@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
@@ -20,8 +21,17 @@ import { usersApi } from '@/lib/api';
 import { User } from '@/types';
 import Modal from '@/components/Modal';
 import { SocialCredentialsAccessPanel } from '@/components/onboarding/SocialCredentialsAccessControl';
-import GlobalBriefTemplatePanel from '@/components/onboarding/GlobalBriefTemplatePanel';
-import FeatureAccessControlPanel from '@/components/settings/FeatureAccessControlPanel';
+
+// Loaded only when shown, so the page itself opens faster.
+function SectionLoading() {
+  return (
+    <div className="loading-spinner" style={{ minHeight: 160 }}>
+      <div className="spinner" />
+    </div>
+  );
+}
+const GlobalBriefTemplatePanel = dynamic(() => import('@/components/onboarding/GlobalBriefTemplatePanel'), { loading: SectionLoading });
+const FeatureAccessControlPanel = dynamic(() => import('@/components/settings/FeatureAccessControlPanel'), { loading: SectionLoading });
 
 export default function SettingsPage() {
   const { user, setUser } = useAuth();
