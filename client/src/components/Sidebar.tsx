@@ -224,12 +224,13 @@ export default function Sidebar({ isOpen, onClose, onUnreadChange }: { isOpen?: 
       if (disposed) return;
       const rooms = clientChatRes.rooms || [];
       const lastReadClientChat = localStorage.getItem('last_read_client_chat_time');
+      // The rooms endpoint returns the newest message as `lastMessage` ({ content, created_at, sender_id }).
       const hasUnreadCC = rooms.some((r: any) => {
-        if (r.unread_count > 0) return true;
-        if (!r.last_message) return false;
-        if (r.last_message.sender_type === 'user' && r.last_message.sender_id === userId) return false;
+        const last = r.lastMessage ?? r.last_message;
+        if (!last?.created_at) return false;
+        if (last.sender_id && last.sender_id === userId) return false;
         if (!lastReadClientChat) return true;
-        return new Date(r.last_message.created_at) > new Date(lastReadClientChat);
+        return new Date(last.created_at) > new Date(lastReadClientChat);
       });
       if (hasUnreadCC && !prevUnreadRef.current.clientChat) {
         playNotificationSound('message');
