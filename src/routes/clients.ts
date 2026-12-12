@@ -4,6 +4,9 @@ import { authMiddleware, AuthRequest } from '../middleware/auth';
 import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
 import { populateDynamicDeliverables } from '../lib/deliverables';
 
+/** A won client is either a main (retainer) account or a one-off project. */
+const ENGAGEMENT_TYPES = ['account', 'project'];
+
 const router = Router();
 const clientsReadAccess = requireAnyFeature(['clients', 'dashboard.sales_panel', 'calendar', 'sales_calendar', 'closed_clients', 'closed_clients.onboarding']);
 const clientsWriteAccess = requireAnyFeature(['clients', 'dashboard.sales_panel', 'closed_clients']);
@@ -149,10 +152,14 @@ router.get('/', authMiddleware, clientsReadAccess, async (_req: AuthRequest, res
 
 // POST /api/clients — Create a new client
 router.post('/', authMiddleware, clientsWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
-  const { name, company, email, phone, status, pipeline_stage, start_date, address, content_plan_link, num_posts, num_reels, num_stories, num_photos, other_deliverables, done_posts, done_reels, done_stories, done_photos, done_other, deliverables_schedule, user_id, sales_rep_id } = req.body;
+  const { name, company, email, phone, status, pipeline_stage, start_date, address, content_plan_link, num_posts, num_reels, num_stories, num_photos, other_deliverables, done_posts, done_reels, done_stories, done_photos, done_other, deliverables_schedule, user_id, sales_rep_id, engagement_type } = req.body;
 
   if (!name) {
     res.status(400).json({ error: 'Client name is required' });
+    return;
+  }
+  if (engagement_type !== undefined && !ENGAGEMENT_TYPES.includes(engagement_type)) {
+    res.status(400).json({ error: "engagement_type must be 'account' or 'project'" });
     return;
   }
 
@@ -182,6 +189,7 @@ router.post('/', authMiddleware, clientsWriteAccess, async (req: AuthRequest, re
         deliverables_schedule: deliverables_schedule || { posts: [], reels: [], stories: [], photos: [] },
         user_id: user_id || null,
         sales_rep_id: sales_rep_id || null,
+        ...(engagement_type ? { engagement_type } : {}),
       })
       .select()
       .single();
@@ -200,10 +208,16 @@ router.post('/', authMiddleware, clientsWriteAccess, async (req: AuthRequest, re
 // PUT /api/clients/:id — Update a client
 router.put('/:id', authMiddleware, clientsWriteAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   const { id } = req.params;
-  const { name, company, email, phone, status, pipeline_stage, start_date, address, content_plan_link, num_posts, num_reels, num_stories, num_photos, other_deliverables, done_posts, done_reels, done_stories, done_photos, done_other, deliverables_schedule, user_id, sales_rep_id } = req.body;
+  const { name, company, email, phone, status, pipeline_stage, start_date, address, content_plan_link, num_posts, num_reels, num_stories, num_photos, other_deliverables, done_posts, done_reels, done_stories, done_photos, done_other, deliverables_schedule, user_id, sales_rep_id, engagement_type } = req.body;
+
+  if (engagement_type !== undefined && !ENGAGEMENT_TYPES.includes(engagement_type)) {
+    res.status(400).json({ error: "engagement_type must be 'account' or 'project'" });
+    return;
+  }
 
   try {
     const updates: Record<string, any> = {};
+    if (engagement_type !== undefined) updates.engagement_type = engagement_type;
     if (name !== undefined) updates.name = name;
     if (company !== undefined) updates.company = company;
     if (email !== undefined) updates.email = email;

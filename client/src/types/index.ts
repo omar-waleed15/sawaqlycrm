@@ -114,9 +114,13 @@ export interface AuthResponse {
   user: User;
 }
 
+/** A won client is a main (retainer) account or a one-off project. */
+export type EngagementType = 'account' | 'project';
+
 export interface Client {
   id: string;
   name: string;
+  engagement_type?: EngagementType;
   company?: string;
   email?: string;
   phone?: string;
@@ -1447,6 +1451,8 @@ export interface AmPerformanceRecord {
   summary: AmSummary;
   previous: AmSummary;
   clients: AmClientKpi[];
+  /** One-off projects of this manager: listed apart, not in the score. */
+  projects?: Array<{ id: string; name: string; company: string | null; logo_url: string | null; status: string }>;
 }
 
 export interface AmPerformanceResponse {
@@ -1457,6 +1463,6 @@ export interface AmPerformanceResponse {
 }
 
 export interface AmAssignmentsResponse {
-  clients: Array<{ id: string; name: string; company: string | null; logo_url: string | null; status: string; account_manager_id: string | null }>;
+  clients: Array<{ id: string; name: string; company: string | null; logo_url: string | null; status: string; account_manager_id: string | null; engagement_type?: EngagementType }>;
   managers: Array<{ id: string; name: string; avatar_url?: string | null }>;
 }

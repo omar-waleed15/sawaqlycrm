@@ -531,6 +531,8 @@ router.post('/leads/:leadId/close-won', authMiddleware, salesFeatureAccess, asyn
         pipeline_stage: 'won',
         status: 'active',
         sales_rep_id: lead.sales_rep_id || salesRepId,
+        // A one-time payment means a one-off project; a recurring one a main account. Unchanged if not chosen.
+        ...(typeof is_recurring === 'boolean' ? { engagement_type: is_recurring ? 'account' : 'project' } : {}),
       })
       .eq('id', leadId);
 
