@@ -1421,6 +1421,7 @@ export interface AmClientKpi {
   renewalsThisMonth: number;
   /** The month's KPI targets set by the Admin, and the share reached (0–100); null when none are set. */
   kpiTargets: { targets: KpiTargetNumbers; achievement: number | null } | null;
+  workflow?: { due: number; onTime: number; rate: number | null };
   health: 'good' | 'warning' | 'risk' | 'unknown';
   score: number | null;
 }
@@ -1443,6 +1444,7 @@ export interface AmSummary {
   missingReports: number;
   targetsRate: number | null;
   clientsWithTargets: number;
+  workflow?: { due: number; onTime: number; rate: number | null };
   score: number | null;
 }
 
@@ -1457,7 +1459,7 @@ export interface AmPerformanceRecord {
 
 export interface AmPerformanceResponse {
   month: string;
-  weights: { delivery: number; onTime: number; response: number; growth: number; targets: number };
+  weights: { delivery: number; onTime: number; response: number; growth: number; targets: number; workflow?: number };
   managers: AmPerformanceRecord[];
   team: AmSummary;
 }
@@ -1465,4 +1467,70 @@ export interface AmPerformanceResponse {
 export interface AmAssignmentsResponse {
   clients: Array<{ id: string; name: string; company: string | null; logo_url: string | null; status: string; account_manager_id: string | null; engagement_type?: EngagementType }>;
   managers: Array<{ id: string; name: string; avatar_url?: string | null }>;
+}
+
+// ── Account manager workflow (step-by-step follow-up per client) ──
+export type WorkflowPhase = 'onboarding' | 'monthly';
+export type WorkflowAutoRule = 'agreement' | 'kickoff_meeting' | 'brief' | 'content_plan' | 'posts_scheduled' | 'report';
+
+export interface WorkflowTemplate {
+  id: string;
+  phase: WorkflowPhase;
+  title_ar: string;
+  title_en: string | null;
+  position: number;
+  due_day: number;
+  auto_rule: WorkflowAutoRule | null;
+  needs_date: boolean;
+  active: boolean;
+}
+
+export interface WorkflowStep {
+  id: string;
+  client_id: string;
+  cycle: string;
+  title_ar: string;
+  title_en: string | null;
+  position: number;
+  phase: WorkflowPhase;
+  auto_rule: WorkflowAutoRule | null;
+  needs_date: boolean;
+  due_date: string;
+  status: 'pending' | 'done' | 'skipped';
+  done_at: string | null;
+  done_by_name: string | null;
+  auto_done: boolean;
+  scheduled_date: string | null;
+  notes: string | null;
+  overdue: boolean;
+  days_late: number;
+}
+
+export interface ClientWorkflowResponse {
+  cycle: string;
+  engagement_type: EngagementType;
+  current_cycles: string[];
+  months: string[];
+  steps: WorkflowStep[];
+  canEdit: boolean;
+}
+
+export interface WorkflowClientSummary {
+  total: number;
+  done: number;
+  overdue: number;
+  next: { title_ar: string; title_en: string | null; due_date: string; overdue: boolean; days_late: number } | null;
+}
+
+export interface WorkflowOverdueStep {
+  id: string;
+  client_id: string;
+  client_name: string;
+  account_manager_id: string | null;
+  account_manager_name: string | null;
+  title_ar: string;
+  title_en: string | null;
+  cycle: string;
+  due_date: string;
+  days_late: number;
 }

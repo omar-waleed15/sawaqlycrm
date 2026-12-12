@@ -4,6 +4,7 @@ import { authMiddleware, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/featureAccess';
 import { calculateMonthlyDeliverables } from '../lib/report_deliverables';
 import { KPI_TARGET_COLUMNS, KpiNumbers, actualsFromReport, targetsAchievement, targetsFromRow } from '../lib/kpiTargets';
+import { workflowOnTimeByClient } from '../lib/workflow';
 
 /**
  * Account Manager performance: one AM owns each won client (clients.account_manager_id),
@@ -15,7 +16,8 @@ const amAccess = requireFeature('team.tab.account_managers');
 // Weights of the overall score. A component with no data in the month is left out
 // and the remaining weights are scaled up so the score is still out of 100.
 // `targets` is the share of the client's monthly KPI targets reached (client_kpi_targets, set by the Admin).
-const SCORE_WEIGHTS = { delivery: 30, onTime: 20, response: 15, growth: 15, targets: 20 } as const;
+// `workflow` is the share of the client's workflow steps due this month that were done on time.
+const SCORE_WEIGHTS = { delivery: 25, onTime: 15, response: 15, growth: 15, targets: 15, workflow: 15 } as const;
 
 // DM / client-chat reply time: at or under 1h scores 100, 24h or more scores 0.
 const RESPONSE_FULL_MIN = 60;
@@ -148,6 +150,7 @@ interface ClientKpi {
   mrr: number;
   renewalsThisMonth: number;
   kpiTargets: { targets: KpiNumbers; achievement: number | null } | null;
+  workflow: { due: number; onTime: number; rate: number | null };
   health: 'good' | 'warning' | 'risk' | 'unknown';
   score: number | null;
 }
@@ -234,6 +237,14 @@ async function computeMonth(month: string, managerIds: string[]) {
     console.warn('KPI targets unavailable, scoring without them:', (err as any)?.message || err);
   }
 
+  // Workflow steps done on time. If the tables are not there yet, the score is computed without them.
+  let workflowByClient = new Map<string, { due: number; onTime: number }>();
+  try {
+    workflowByClient = await workflowOnTimeByClient(clientIds, month);
+  } catch (err) {
+    console.warn('Workflow steps unavailable, scoring without them:', (err as any)?.message || err);
+  }
+
   // Task completion time: when the last assignee submitted, else the task's last update.
   const taskIds = tasks.map((t: any) => t.id);
   const assignees = await fetchAllIn(taskIds, (ids, f, t) =>
@@ -313,12 +324,15 @@ async function computeMonth(month: string, managerIds: string[]) {
     const targetRow = kpiTargetRows.find((r: any) => r.client_id === c.id);
     const kpiTargets = targetRow ? targetsFromRow(targetRow) : null;
     const targetsRate = kpiTargets ? targetsAchievement(kpiTargets, actualsFromReport(cur)) : null;
+    const wf = workflowByClient.get(c.id) || { due: 0, onTime: 0 };
+    const workflowRate = pct(wf.onTime, wf.due);
     const score = weightedScore({
       delivery: deliveryRate,
       onTime: onTimeRate,
       response: responseScore(avg(allReplies)),
       growth: growthScore(reachGrowth),
       targets: targetsRate,
+      workflow: workflowRate,
     });
 
     return {
@@ -345,6 +359,7 @@ async function computeMonth(month: string, managerIds: string[]) {
       mrr: Math.round(mrr),
       renewalsThisMonth: renewals,
       kpiTargets: kpiTargets ? { targets: kpiTargets, achievement: targetsRate } : null,
+      workflow: { due: wf.due, onTime: wf.onTime, rate: workflowRate },
       health: score == null ? 'unknown' : score >= 75 ? 'good' : score >= 50 ? 'warning' : 'risk',
       score,
       _manager: c.account_manager_id,
@@ -374,6 +389,9 @@ function summarize(clients: Awaited<ReturnType<typeof computeMonth>>) {
   const avgReply = avg(replies);
   const achievements = clients.map((c) => c.kpiTargets?.achievement).filter((v): v is number => v != null);
   const targetsRate = achievements.length ? round1(achievements.reduce((s, v) => s + v, 0) / achievements.length) : null;
+  const wfDue = clients.reduce((s, c) => s + c.workflow.due, 0);
+  const wfOnTime = clients.reduce((s, c) => s + c.workflow.onTime, 0);
+  const workflowRate = pct(wfOnTime, wfDue);
 
   return {
     clientsCount: clients.length,
@@ -393,12 +411,14 @@ function summarize(clients: Awaited<ReturnType<typeof computeMonth>>) {
     missingReports: active.filter((c) => !c.results.hasReport).length,
     targetsRate,
     clientsWithTargets: clients.filter((c) => c.kpiTargets).length,
+    workflow: { due: wfDue, onTime: wfOnTime, rate: workflowRate },
     score: weightedScore({
       delivery: deliveryRate,
       onTime: onTimeRate,
       response: responseScore(avgReply),
       growth: growthScore(reachGrowth),
       targets: targetsRate,
+      workflow: workflowRate,
     }),
   };
 }

@@ -31,6 +31,7 @@ function SectionLoading() {
   );
 }
 const GlobalBriefTemplatePanel = dynamic(() => import('@/components/onboarding/GlobalBriefTemplatePanel'), { loading: SectionLoading });
+const WorkflowTemplatesPanel = dynamic(() => import('@/components/settings/WorkflowTemplatesPanel'), { loading: SectionLoading });
 const FeatureAccessControlPanel = dynamic(() => import('@/components/settings/FeatureAccessControlPanel'), { loading: SectionLoading });
 
 export default function SettingsPage() {
@@ -931,6 +932,10 @@ export default function SettingsPage() {
 
             {canViewAgencyTab && (
               <GlobalBriefTemplatePanel />
+            )}
+
+            {canViewAgencyTab && (
+              <WorkflowTemplatesPanel />
             )}
           </div>
 

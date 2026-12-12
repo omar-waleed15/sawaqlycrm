@@ -1356,6 +1356,20 @@ export const accountManagersApi = {
     }),
 };
 
+export const workflowApi = {
+  templates: () => request<{ templates: import('@/types').WorkflowTemplate[] }>('/workflow/templates'),
+  addTemplate: (data: Partial<import('@/types').WorkflowTemplate>) =>
+    request<{ template: import('@/types').WorkflowTemplate }>('/workflow/templates', { method: 'POST', body: JSON.stringify(data) }),
+  updateTemplate: (id: string, data: Partial<import('@/types').WorkflowTemplate>) =>
+    request<{ template: import('@/types').WorkflowTemplate }>(`/workflow/templates/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  client: (clientId: string, cycle?: string) =>
+    request<import('@/types').ClientWorkflowResponse>(`/workflow/clients/${clientId}${cycle ? `?cycle=${encodeURIComponent(cycle)}` : ''}`),
+  summary: () => request<{ clients: Record<string, import('@/types').WorkflowClientSummary> }>('/workflow/summary'),
+  overdue: () => request<{ steps: import('@/types').WorkflowOverdueStep[] }>('/workflow/overdue'),
+  updateStep: (stepId: string, data: { action: 'done' | 'undo' | 'skip'; scheduled_date?: string | null; notes?: string | null }) =>
+    request<{ step: import('@/types').WorkflowStep }>(`/workflow/steps/${stepId}`, { method: 'PUT', body: JSON.stringify(data) }),
+};
+
 // ── Team Models Directory API ──────────────────────────────────────────────
 export const modelsApi = {
   list: () =>

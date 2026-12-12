@@ -3,8 +3,8 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
-import { closedClientsApi, clientsApi } from '@/lib/api';
-import { Client, EngagementType } from '@/types';
+import { closedClientsApi, clientsApi, workflowApi } from '@/lib/api';
+import { Client, EngagementType, WorkflowClientSummary } from '@/types';
 import EngagementTypeBadge, { engagementTypeOf } from '@/components/closed-client/EngagementTypeBadge';
 import { useLanguage } from '@/lib/i18n';
 import { Button } from '@/components/ui/button';
@@ -52,6 +52,7 @@ import {
   List,
   ExternalLink,
   ArrowLeftRight,
+  ListChecks,
 } from 'lucide-react';
 
 function getCairoDateParts() {
@@ -101,6 +102,8 @@ export default function ClosedClientsPage() {
 
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<Client[]>([]);
+  // Current workflow step per client (shown on each card); empty if it fails to load.
+  const [workflow, setWorkflow] = useState<Record<string, WorkflowClientSummary>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   // Main (retainer) accounts and one-off projects share this list; this splits them.
@@ -143,8 +146,12 @@ export default function ClosedClientsPage() {
   const loadClients = useCallback(async () => {
     try {
       setLoading(true);
-      const closedRes = await closedClientsApi.list().catch(() => ({ clients: [] }));
+      const [closedRes, workflowRes] = await Promise.all([
+        closedClientsApi.list().catch(() => ({ clients: [] })),
+        workflowApi.summary().catch(() => ({ clients: {} })),
+      ]);
       setClients(closedRes.clients || []);
+      setWorkflow(workflowRes.clients || {});
     } catch (err) {
       console.error('Failed to load clients', err);
     } finally {
@@ -317,6 +324,33 @@ export default function ClosedClientsPage() {
   };
 
   const canEditClient = ['owner', 'team_leader', 'account_manager', 'content_creator'].includes(user?.role || '');
+
+  // The client's next workflow step, red when it is late.
+  const renderWorkflowStep = (client: Client) => {
+    const wf = workflow[client.id];
+    if (!wf) return null;
+    const isAr = locale === 'ar';
+    if (!wf.next) {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+          {isAr ? `كل الخطوات خلصت (${wf.done}/${wf.total})` : `All steps done (${wf.done}/${wf.total})`}
+        </span>
+      );
+    }
+    const title = isAr ? wf.next.title_ar : wf.next.title_en || wf.next.title_ar;
+    return (
+      <span
+        className={`inline-flex flex-wrap items-center gap-x-1.5 text-[11px] ${wf.next.overdue ? 'text-red-600 font-semibold' : 'text-muted-foreground'}`}
+        title={isAr ? 'الخطوة الجاية في خطوات الشغل' : 'Next workflow step'}
+      >
+        <ListChecks className="size-3 shrink-0" />
+        <span>{isAr ? 'الخطوة الجاية:' : 'Next:'}</span>
+        <span className="text-foreground font-medium">{title}</span>
+        <span className="tabular-nums">({wf.done}/{wf.total})</span>
+        {wf.next.overdue && <span>{isAr ? `متأخرة ${wf.next.days_late} يوم` : `${wf.next.days_late}d late`}</span>}
+      </span>
+    );
+  };
 
   const renderActionsMenu = (client: Client) => {
     if (!canEditClient) return null;
@@ -520,6 +554,7 @@ export default function ClosedClientsPage() {
                           {client.company && (
                             <p className="text-xs text-muted-foreground truncate">{client.company}</p>
                           )}
+                          {renderWorkflowStep(client)}
                         </div>
                       </div>
                     </TableCell>
@@ -644,6 +679,8 @@ export default function ClosedClientsPage() {
                       </span>
                     )}
                   </div>
+
+                  {workflow[client.id] && <div className="-mt-1">{renderWorkflowStep(client)}</div>}
 
                   {/* Single Unified Deliverable Progress Strip */}
                   <div className="pt-2.5 border-t border-border/60 space-y-1.5">
