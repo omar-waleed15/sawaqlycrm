@@ -255,8 +255,21 @@ router.get('/:clientId', authMiddleware, onboardingAccess, async (req: AuthReque
         createErr = retryCreate.error;
       }
 
-      if (createErr) {
-        res.status(500).json({ error: createErr.message });
+      // A new client's page fires several onboarding requests at once (onboarding page,
+      // meetings tab), so another request may have created the row first. Use that row.
+      if (createErr && createErr.code === '23505') {
+        const existing = await supabaseAdmin
+          .from('client_onboarding')
+          .select('*')
+          .eq('client_id', clientId)
+          .maybeSingle();
+        newOnboarding = existing.data;
+        createErr = existing.error;
+        resolvedNewDefaults = undefined;
+      }
+
+      if (createErr || !newOnboarding) {
+        res.status(500).json({ error: createErr?.message || 'Failed to create onboarding record' });
         return;
       }
       onboarding = newOnboarding;
