@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
 import { requireAnyFeature, requireFeature } from '../middleware/featureAccess';
+import { KPI_TARGET_COLUMNS, actualsFromReport, isValidMonth, parseTargetsBody, targetsAchievement, targetsFromRow } from '../lib/kpiTargets';
 import multer from 'multer';
 import { populateDynamicDeliverables } from '../lib/deliverables';
 import { calculateMonthlyDeliverables } from '../lib/report_deliverables';
@@ -362,6 +363,80 @@ router.get('/:id/reports/monthly-counts', authMiddleware, clientReportsAccess, a
     res.json({ month, counts });
   } catch (err) {
     res.status(500).json({ error: 'Failed to calculate monthly content counts' });
+  }
+});
+
+// ── Monthly KPI targets ─────────────────────────────────────────────────────
+// GET  /api/closed-clients/:id/kpi-targets?month=YYYY-MM — targets, the month's report numbers and % reached
+// PUT  /api/closed-clients/:id/kpi-targets              — set the month's targets (Owner only)
+router.get('/:id/kpi-targets', authMiddleware, closedClientDetailAccess, async (req: AuthRequest, res: Response): Promise<void> => {
+  const clientId = String(req.params.id);
+  const month = req.query.month;
+  if (!isValidMonth(month)) { res.status(400).json({ error: 'month must be YYYY-MM' }); return; }
+  try {
+    const [targetRes, reportRes] = await Promise.all([
+      supabaseAdmin
+        .from('client_kpi_targets')
+        .select(`${KPI_TARGET_COLUMNS}, notes, updated_at`)
+        .eq('client_id', clientId)
+        .eq('month', month)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('client_reports')
+        .select('reach, follower_growth, interactions, views, messages')
+        .eq('client_id', clientId)
+        .eq('report_month', `${month}-01`)
+        .maybeSingle(),
+    ]);
+    if (targetRes.error) { res.status(500).json({ error: targetRes.error.message }); return; }
+    if (reportRes.error) { res.status(500).json({ error: reportRes.error.message }); return; }
+
+    const targets = targetsFromRow(targetRes.data);
+    const actuals = actualsFromReport(reportRes.data);
+    res.json({
+      month,
+      targets,
+      actuals,
+      hasReport: !!reportRes.data,
+      achievement: targetsAchievement(targets, actuals),
+      notes: (targetRes.data as any)?.notes ?? null,
+      updated_at: (targetRes.data as any)?.updated_at ?? null,
+      canEdit: req.user!.role === 'owner',
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load KPI targets' });
+  }
+});
+
+router.put('/:id/kpi-targets', authMiddleware, closedClientDetailAccess, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (req.user!.role !== 'owner') { res.status(403).json({ error: 'Only the Admin can set KPI targets.' }); return; }
+  const clientId = String(req.params.id);
+  const month = req.body?.month;
+  if (!isValidMonth(month)) { res.status(400).json({ error: 'month must be YYYY-MM' }); return; }
+  const parsed = parseTargetsBody(req.body);
+  if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return; }
+  try {
+    const { data: client, error: clientErr } = await supabaseAdmin.from('clients').select('id').eq('id', clientId).maybeSingle();
+    if (clientErr) { res.status(500).json({ error: clientErr.message }); return; }
+    if (!client) { res.status(404).json({ error: 'Client not found' }); return; }
+
+    const { error } = await supabaseAdmin
+      .from('client_kpi_targets')
+      .upsert(
+        {
+          client_id: clientId,
+          month,
+          ...parsed.values,
+          notes: parsed.notes,
+          updated_by: req.user!.id,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'client_id,month' }
+      );
+    if (error) { res.status(500).json({ error: error.message }); return; }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to save KPI targets' });
   }
 });
 

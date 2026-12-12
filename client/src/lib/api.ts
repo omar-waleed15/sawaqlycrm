@@ -556,6 +556,14 @@ export const closedClientsApi = {
   uploadIdeaAttachment: (clientId: string, formData: FormData) =>
     uploadFile(`/closed-clients/${clientId}/ideas/upload`, formData) as Promise<{ public_url: string; filename: string }>,
 
+  // Monthly KPI targets (the Admin sets them; everyone with access to the client can see them)
+  getKpiTargets: (clientId: string, month: string) =>
+    request<import('@/types').ClientKpiTargetsResponse>(`/closed-clients/${clientId}/kpi-targets?month=${month}`),
+  saveKpiTargets: (
+    clientId: string,
+    data: { month: string; notes?: string | null } & Partial<Record<import('@/types').KpiTargetMetric, number | null>>
+  ) => request<{ ok: boolean }>(`/closed-clients/${clientId}/kpi-targets`, { method: 'PUT', body: JSON.stringify(data) }),
+
   // Reports
   listReports: (clientId: string) =>
     request<{ reports: import('@/types').ClientReport[] }>(`/closed-clients/${clientId}/reports`),

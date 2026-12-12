@@ -1385,6 +1385,21 @@ export interface TeamModel {
 }
 
 
+// ── Client KPI targets ──────────────────────────────────────────────────────
+export type KpiTargetMetric = 'reach' | 'followerGrowth' | 'interactions' | 'views' | 'messages';
+export type KpiTargetNumbers = Record<KpiTargetMetric, number | null>;
+
+export interface ClientKpiTargetsResponse {
+  month: string;
+  targets: KpiTargetNumbers;
+  actuals: KpiTargetNumbers;
+  hasReport: boolean;
+  achievement: number | null;
+  notes: string | null;
+  updated_at: string | null;
+  canEdit: boolean;
+}
+
 // ── Account Manager KPIs ────────────────────────────────────────────────────
 export interface AmClientKpi {
   id: string;
@@ -1400,6 +1415,8 @@ export interface AmClientKpi {
   meetings: number;
   mrr: number;
   renewalsThisMonth: number;
+  /** The month's KPI targets set by the Admin, and the share reached (0–100); null when none are set. */
+  kpiTargets: { targets: KpiTargetNumbers; achievement: number | null } | null;
   health: 'good' | 'warning' | 'risk' | 'unknown';
   score: number | null;
 }
@@ -1420,6 +1437,8 @@ export interface AmSummary {
   renewalsThisMonth: number;
   atRiskClients: number;
   missingReports: number;
+  targetsRate: number | null;
+  clientsWithTargets: number;
   score: number | null;
 }
 
@@ -1432,7 +1451,7 @@ export interface AmPerformanceRecord {
 
 export interface AmPerformanceResponse {
   month: string;
-  weights: { delivery: number; onTime: number; response: number; growth: number };
+  weights: { delivery: number; onTime: number; response: number; growth: number; targets: number };
   managers: AmPerformanceRecord[];
   team: AmSummary;
 }
