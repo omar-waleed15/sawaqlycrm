@@ -15,6 +15,7 @@ import {
 } from '@/types';
 import { SocialAvatar, PlatformBadge, DeltaBadge } from '@/components/social/SocialPlatformUi';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import ClientKpiTargetsCard from '@/components/closed-client/ClientKpiTargetsCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -402,6 +403,9 @@ export default function ClientOverviewTab({
           </CardContent>
         </Card>
       </div>
+
+      {/* Monthly KPI targets (set by the Admin) vs the month's report */}
+      <ClientKpiTargetsCard clientId={client.id} />
 
       {/* Band 2: Basic Key Info & Activity Snapshots */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

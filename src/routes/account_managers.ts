@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../lib/supabase';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/featureAccess';
 import { calculateMonthlyDeliverables } from '../lib/report_deliverables';
+import { KPI_TARGET_COLUMNS, KpiNumbers, actualsFromReport, targetsAchievement, targetsFromRow } from '../lib/kpiTargets';
 
 /**
  * Account Manager performance: one AM owns each won client (clients.account_manager_id),
@@ -13,7 +14,8 @@ const amAccess = requireFeature('team.tab.account_managers');
 
 // Weights of the overall score. A component with no data in the month is left out
 // and the remaining weights are scaled up so the score is still out of 100.
-const SCORE_WEIGHTS = { delivery: 35, onTime: 25, response: 20, growth: 20 } as const;
+// `targets` is the share of the client's monthly KPI targets reached (client_kpi_targets, set by the Admin).
+const SCORE_WEIGHTS = { delivery: 30, onTime: 20, response: 15, growth: 15, targets: 20 } as const;
 
 // DM / client-chat reply time: at or under 1h scores 100, 24h or more scores 0.
 const RESPONSE_FULL_MIN = 60;
@@ -145,6 +147,7 @@ interface ClientKpi {
   meetings: number;
   mrr: number;
   renewalsThisMonth: number;
+  kpiTargets: { targets: KpiNumbers; achievement: number | null } | null;
   health: 'good' | 'warning' | 'risk' | 'unknown';
   score: number | null;
 }
@@ -213,6 +216,21 @@ async function computeMonth(month: string, managerIds: string[]) {
     ),
     Promise.all(clients.map((c) => calculateMonthlyDeliverables(c.id, month))),
   ]);
+
+  // Monthly KPI targets. If the table is not there yet, the score is computed without them.
+  let kpiTargetRows: any[] = [];
+  try {
+    kpiTargetRows = await fetchAllIn(clientIds, (ids, f, t) =>
+      supabaseAdmin
+        .from('client_kpi_targets')
+        .select(`client_id, ${KPI_TARGET_COLUMNS}`)
+        .in('client_id', ids)
+        .eq('month', month)
+        .range(f, t)
+    );
+  } catch (err) {
+    console.warn('KPI targets unavailable, scoring without them:', (err as any)?.message || err);
+  }
 
   // Task completion time: when the last assignee submitted, else the task's last update.
   const taskIds = tasks.map((t: any) => t.id);
@@ -290,11 +308,15 @@ async function computeMonth(month: string, managerIds: string[]) {
     const onTimeRate = pct(onTime, dueCount);
     const reachGrowth = cur && prev && prevReach > 0 ? round1(((reach - prevReach) / prevReach) * 100) : null;
     const allReplies = [...dm.minutes, ...chat.minutes];
+    const targetRow = kpiTargetRows.find((r: any) => r.client_id === c.id);
+    const kpiTargets = targetRow ? targetsFromRow(targetRow) : null;
+    const targetsRate = kpiTargets ? targetsAchievement(kpiTargets, actualsFromReport(cur)) : null;
     const score = weightedScore({
       delivery: deliveryRate,
       onTime: onTimeRate,
       response: responseScore(avg(allReplies)),
       growth: growthScore(reachGrowth),
+      targets: targetsRate,
     });
 
     return {
@@ -320,6 +342,7 @@ async function computeMonth(month: string, managerIds: string[]) {
       meetings: meetings.filter((m: any) => m.client_id === c.id && m.status !== 'cancelled').length,
       mrr: Math.round(mrr),
       renewalsThisMonth: renewals,
+      kpiTargets: kpiTargets ? { targets: kpiTargets, achievement: targetsRate } : null,
       health: score == null ? 'unknown' : score >= 75 ? 'good' : score >= 50 ? 'warning' : 'risk',
       score,
       _manager: c.account_manager_id,
@@ -347,6 +370,8 @@ function summarize(clients: Awaited<ReturnType<typeof computeMonth>>) {
   const deliveryRate = pct(delivered, target);
   const onTimeRate = pct(onTime, onTime + late + overdue);
   const avgReply = avg(replies);
+  const achievements = clients.map((c) => c.kpiTargets?.achievement).filter((v): v is number => v != null);
+  const targetsRate = achievements.length ? round1(achievements.reduce((s, v) => s + v, 0) / achievements.length) : null;
 
   return {
     clientsCount: clients.length,
@@ -364,11 +389,14 @@ function summarize(clients: Awaited<ReturnType<typeof computeMonth>>) {
     renewalsThisMonth: clients.reduce((s, c) => s + c.renewalsThisMonth, 0),
     atRiskClients: clients.filter((c) => c.health === 'risk').length,
     missingReports: active.filter((c) => !c.results.hasReport).length,
+    targetsRate,
+    clientsWithTargets: clients.filter((c) => c.kpiTargets).length,
     score: weightedScore({
       delivery: deliveryRate,
       onTime: onTimeRate,
       response: responseScore(avgReply),
       growth: growthScore(reachGrowth),
+      targets: targetsRate,
     }),
   };
 }

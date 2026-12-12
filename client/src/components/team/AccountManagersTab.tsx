@@ -19,6 +19,7 @@ import {
   Gauge,
   Loader2,
   PackageCheck,
+  Target,
   Timer,
   UserPlus,
 } from 'lucide-react';
@@ -220,11 +221,12 @@ export default function AccountManagersTab() {
           <>
             {/* Team totals */}
             {team && (
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 <StatCard label={L('متوسط Score الفريق', 'Team score')} value={team.score == null ? '—' : String(team.score)} sub={L('من 100', 'out of 100')} icon={Gauge} className={tone(team.score)} />
                 <StatCard label={L('نسبة التسليمات', 'Deliverables done')} value={fmtPct(team.deliverables.rate)} sub={`${nf.format(team.deliverables.delivered)} / ${nf.format(team.deliverables.target)}`} icon={PackageCheck} className={tone(team.deliverables.rate)} />
                 <StatCard label={L('التسليم في الميعاد', 'On-time tasks')} value={fmtPct(team.tasks.onTimeRate)} sub={L(`${team.tasks.overdue} متأخر لسه مفتوح`, `${team.tasks.overdue} overdue still open`)} icon={Timer} className={tone(team.tasks.onTimeRate)} />
                 <StatCard label={L('متوسط وقت الرد', 'Avg reply time')} value={fmtMin(team.avgReplyMinutes)} sub={L(`${team.unansweredThreads} محادثة مستنية رد`, `${team.unansweredThreads} threads awaiting reply`)} icon={Clock} className={replyTone(team.avgReplyMinutes)} />
+                <StatCard label={L('تحقيق أهداف الـ KPI', 'KPI targets reached')} value={fmtPct(team.targetsRate)} sub={L(`${team.clientsWithTargets} عميل ليه أهداف الشهر ده`, `${team.clientsWithTargets} clients with targets this month`)} icon={Target} className={tone(team.targetsRate)} />
               </div>
             )}
 
@@ -319,6 +321,7 @@ export default function AccountManagersTab() {
                                         <th className="text-center font-semibold py-2">{L('تاسكات في الميعاد', 'Tasks on time')}</th>
                                         <th className="text-center font-semibold py-2">{L('متأخر مفتوح', 'Overdue')}</th>
                                         <th className="text-center font-semibold py-2">Reach</th>
+                                        <th className="text-center font-semibold py-2">{L('أهداف الـ KPI', 'KPI targets')}</th>
                                         <th className="text-center font-semibold py-2">{L('رد الـ DM', 'DM reply')}</th>
                                         <th className="text-center font-semibold py-2">{L('رد شات العميل', 'Client chat reply')}</th>
                                         <th className="text-center font-semibold py-2">{L('اجتماعات', 'Meetings')}</th>
@@ -353,6 +356,15 @@ export default function AccountManagersTab() {
                                             )}
                                           </td>
                                           <td className="text-center tabular-nums">
+                                            {!c.kpiTargets ? (
+                                              <span className="text-muted-foreground">{L('مفيش أهداف', 'No targets')}</span>
+                                            ) : c.kpiTargets.achievement == null ? (
+                                              <span className="text-muted-foreground">{L('مستني التقرير', 'Awaiting report')}</span>
+                                            ) : (
+                                              <span className={`font-semibold ${tone(c.kpiTargets.achievement)}`}>{fmtPct(c.kpiTargets.achievement)}</span>
+                                            )}
+                                          </td>
+                                          <td className="text-center tabular-nums">
                                             <span className={replyTone(c.dmResponse.avgMinutes)}>{fmtMin(c.dmResponse.avgMinutes)}</span>
                                             {c.dmResponse.unanswered > 0 && <span className="text-red-600 ms-1">({c.dmResponse.unanswered} {L('مستني', 'waiting')})</span>}
                                           </td>
@@ -381,8 +393,8 @@ export default function AccountManagersTab() {
             {/* How the score works */}
             <div className="text-[11px] text-muted-foreground leading-relaxed">
               {L(
-                `الـ Score من 100 = التسليمات ${data.weights.delivery}% + التسليم في الميعاد ${data.weights.onTime}% + سرعة الرد ${data.weights.response}% + نمو الـ Reach ${data.weights.growth}%. أي محور مالوش بيانات في الشهر بيتشال ويتوزع وزنه على الباقي. الرد في ساعة أو أقل = 100، و24 ساعة أو أكتر = 0. نمو صفر = 50، و+50% أو أكتر = 100. الأسهم بتقارن بالشهر اللي قبله. المقارنة بتحسب العملاء على مدير الحساب الحالي بتاعهم.`,
-                `Score out of 100 = deliverables ${data.weights.delivery}% + on-time tasks ${data.weights.onTime}% + reply speed ${data.weights.response}% + reach growth ${data.weights.growth}%. A part with no data that month is dropped and its weight spread over the rest. Replies within 1h score 100, 24h or more score 0. Zero growth scores 50, +50% or more scores 100. Arrows compare with the previous month. Clients count toward their current account manager.`
+                `الـ Score من 100 = التسليمات ${data.weights.delivery}% + التسليم في الميعاد ${data.weights.onTime}% + سرعة الرد ${data.weights.response}% + نمو الـ Reach ${data.weights.growth}% + تحقيق أهداف الـ KPI ${data.weights.targets ?? 0}%. أي محور مالوش بيانات في الشهر بيتشال ويتوزع وزنه على الباقي. الرد في ساعة أو أقل = 100، و24 ساعة أو أكتر = 0. نمو صفر = 50، و+50% أو أكتر = 100. تحقيق الأهداف = متوسط نسبة كل رقم من هدفه (أقصاها 100%)، والأهداف بيحطها الأدمن من صفحة العميل. الأسهم بتقارن بالشهر اللي قبله. المقارنة بتحسب العملاء على مدير الحساب الحالي بتاعهم.`,
+                `Score out of 100 = deliverables ${data.weights.delivery}% + on-time tasks ${data.weights.onTime}% + reply speed ${data.weights.response}% + reach growth ${data.weights.growth}% + KPI targets reached ${data.weights.targets ?? 0}%. A part with no data that month is dropped and its weight spread over the rest. Replies within 1h score 100, 24h or more score 0. Zero growth scores 50, +50% or more scores 100. KPI targets reached = the average share of each target hit (capped at 100%); the Admin sets targets on the client page. Arrows compare with the previous month. Clients count toward their current account manager.`
               )}
             </div>
           </>
