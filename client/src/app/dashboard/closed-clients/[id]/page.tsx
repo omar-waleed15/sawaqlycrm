@@ -6,7 +6,8 @@ import dynamic from 'next/dynamic';
 import { useAuth } from '@/lib/auth';
 import { useFeatureAccess, useEnsureAllowedTab } from '@/lib/featureAccess';
 import { closedClientsApi, clientsApi } from '@/lib/api';
-import { Client, ClientFAQ, ClientContentPlan, ClientReport } from '@/types';
+import { Client, ClientFAQ, ClientContentPlan, ClientReport, EngagementType } from '@/types';
+import EngagementTypeBadge, { engagementTypeOf } from '@/components/closed-client/EngagementTypeBadge';
 import { useLanguage } from '@/lib/i18n';
 import Modal from '@/components/Modal';
 import { Button } from '@/components/ui/button';
@@ -136,6 +137,7 @@ export default function ClosedClientDetailPage() {
     address: '',
     start_date: '',
     status: 'active' as Client['status'],
+    engagement_type: 'account' as EngagementType,
   });
 
   // Initialize tab/sub-tab from URL query params cleanly on client mount
@@ -306,6 +308,7 @@ export default function ClosedClientDetailPage() {
       address: client.address || '',
       start_date: client.start_date ? client.start_date.split('T')[0] : '',
       status: client.status || 'active',
+      engagement_type: engagementTypeOf(client),
     });
     setEditError('');
     setEditOpen(true);
@@ -387,6 +390,7 @@ export default function ClosedClientDetailPage() {
                     <h1 className="text-lg sm:text-xl font-bold text-foreground tracking-tight truncate">
                       {client.name}
                     </h1>
+                    <EngagementTypeBadge type={engagementTypeOf(client)} className="text-[11px]" />
                     <Badge
                       variant="outline"
                       className={`text-[11px] font-semibold ${client.status === 'active'
@@ -659,6 +663,21 @@ export default function ClosedClientDetailPage() {
                 <SelectContent>
                   <SelectItem value="active">{t('closedClients.activeStatus')}</SelectItem>
                   <SelectItem value="inactive">{t('closedClients.inactiveStatus')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="cp_type">{isAr ? 'النوع' : 'Type'}</Label>
+              <Select
+                value={editForm.engagement_type}
+                onValueChange={(v) => setEditForm({ ...editForm, engagement_type: v as EngagementType })}
+              >
+                <SelectTrigger id="cp_type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="account">{isAr ? 'حساب أساسي' : 'Main account'}</SelectItem>
+                  <SelectItem value="project">{isAr ? 'مشروع' : 'Project'}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

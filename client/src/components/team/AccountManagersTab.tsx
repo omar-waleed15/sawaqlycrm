@@ -4,7 +4,8 @@ import type React from 'react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/lib/i18n';
 import { accountManagersApi } from '@/lib/api';
-import type { AmAssignmentsResponse, AmPerformanceResponse, AmSummary, AmClientKpi } from '@/types';
+import type { AmAssignmentsResponse, AmPerformanceResponse, AmSummary, AmClientKpi, EngagementType } from '@/types';
+import EngagementTypeBadge, { engagementTypeOf } from '@/components/closed-client/EngagementTypeBadge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -107,6 +108,7 @@ export default function AccountManagersTab() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [unassignedOnly, setUnassignedOnly] = useState(false);
+  const [assignType, setAssignType] = useState<'all' | EngagementType>('all');
 
   const nf = useMemo(() => new Intl.NumberFormat(isAr ? 'ar-EG' : 'en-US'), [isAr]);
   const fmtPct = (v: number | null) => (v == null ? '—' : `${v}%`);
@@ -275,7 +277,12 @@ export default function AccountManagersTab() {
                               <span className={`text-base font-bold tabular-nums ${tone(s.score)}`}>{s.score ?? '—'}</span>
                               <Delta now={s.score} prev={p.score} />
                             </td>
-                            <td className="px-2 py-3 text-center tabular-nums">{s.activeClients}{s.clientsCount > s.activeClients && <span className="text-muted-foreground text-xs"> / {s.clientsCount}</span>}</td>
+                            <td className="px-2 py-3 text-center tabular-nums">
+                              {s.activeClients}{s.clientsCount > s.activeClients && <span className="text-muted-foreground text-xs"> / {s.clientsCount}</span>}
+                              {(r.projects?.length ?? 0) > 0 && (
+                                <div className="text-[10px] text-violet-600 dark:text-violet-300">+{r.projects!.length} {L('مشروع', 'projects')}</div>
+                              )}
+                            </td>
                             <td className="px-2 py-3 text-center tabular-nums">{nf.format(s.mrr)}</td>
                             <td className="px-2 py-3 text-center">
                               <span className={`font-semibold tabular-nums ${tone(s.deliverables.rate)}`}>{fmtPct(s.deliverables.rate)}</span>
@@ -379,6 +386,28 @@ export default function AccountManagersTab() {
                                     </tbody>
                                   </table>
                                 )}
+                                {(r.projects?.length ?? 0) > 0 && (
+                                  <div className="mt-4">
+                                    <div className="text-xs font-semibold mb-2 flex items-center gap-2">
+                                      {L('المشاريع', 'Projects')}
+                                      <span className="font-normal text-muted-foreground">{L('(مش داخلة في الـ Score)', '(not counted in the score)')}</span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                      {r.projects!.map((pr) => (
+                                        <a
+                                          key={pr.id}
+                                          href={`/dashboard/closed-clients/${pr.id}`}
+                                          onClick={(e) => e.stopPropagation()}
+                                          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-xs hover:underline"
+                                        >
+                                          <EngagementTypeBadge type="project" />
+                                          <span className="font-medium">{pr.name}</span>
+                                          {pr.status !== 'active' && <span className="text-muted-foreground">({L('غير نشط', 'Inactive')})</span>}
+                                        </a>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
                               </td>
                             </tr>
                           )}
@@ -393,8 +422,8 @@ export default function AccountManagersTab() {
             {/* How the score works */}
             <div className="text-[11px] text-muted-foreground leading-relaxed">
               {L(
-                `الـ Score من 100 = التسليمات ${data.weights.delivery}% + التسليم في الميعاد ${data.weights.onTime}% + سرعة الرد ${data.weights.response}% + نمو الـ Reach ${data.weights.growth}% + تحقيق أهداف الـ KPI ${data.weights.targets ?? 0}%. أي محور مالوش بيانات في الشهر بيتشال ويتوزع وزنه على الباقي. الرد في ساعة أو أقل = 100، و24 ساعة أو أكتر = 0. نمو صفر = 50، و+50% أو أكتر = 100. تحقيق الأهداف = متوسط نسبة كل رقم من هدفه (أقصاها 100%)، والأهداف بيحطها الأدمن من صفحة العميل. الأسهم بتقارن بالشهر اللي قبله. المقارنة بتحسب العملاء على مدير الحساب الحالي بتاعهم.`,
-                `Score out of 100 = deliverables ${data.weights.delivery}% + on-time tasks ${data.weights.onTime}% + reply speed ${data.weights.response}% + reach growth ${data.weights.growth}% + KPI targets reached ${data.weights.targets ?? 0}%. A part with no data that month is dropped and its weight spread over the rest. Replies within 1h score 100, 24h or more score 0. Zero growth scores 50, +50% or more scores 100. KPI targets reached = the average share of each target hit (capped at 100%); the Admin sets targets on the client page. Arrows compare with the previous month. Clients count toward their current account manager.`
+                `الـ Score من 100 = التسليمات ${data.weights.delivery}% + التسليم في الميعاد ${data.weights.onTime}% + سرعة الرد ${data.weights.response}% + نمو الـ Reach ${data.weights.growth}% + تحقيق أهداف الـ KPI ${data.weights.targets ?? 0}%. أي محور مالوش بيانات في الشهر بيتشال ويتوزع وزنه على الباقي. الرد في ساعة أو أقل = 100، و24 ساعة أو أكتر = 0. نمو صفر = 50، و+50% أو أكتر = 100. تحقيق الأهداف = متوسط نسبة كل رقم من هدفه (أقصاها 100%)، والأهداف بيحطها الأدمن من صفحة العميل. الأسهم بتقارن بالشهر اللي قبله. المقارنة بتحسب العملاء على مدير الحساب الحالي بتاعهم. المشاريع بتظهر لوحدها ومش داخلة في الـ Score.`,
+                `Score out of 100 = deliverables ${data.weights.delivery}% + on-time tasks ${data.weights.onTime}% + reply speed ${data.weights.response}% + reach growth ${data.weights.growth}% + KPI targets reached ${data.weights.targets ?? 0}%. A part with no data that month is dropped and its weight spread over the rest. Replies within 1h score 100, 24h or more score 0. Zero growth scores 50, +50% or more scores 100. KPI targets reached = the average share of each target hit (capped at 100%); the Admin sets targets on the client page. Arrows compare with the previous month. Clients count toward their current account manager. Projects are listed apart and are not in the score.`
               )}
             </div>
           </>
@@ -408,10 +437,22 @@ export default function AccountManagersTab() {
                 <UserPlus className="size-4 text-[#1D61E7]" />
                 {L('مدير الحساب لكل عميل', 'Account manager per client')}
               </div>
-              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                <input type="checkbox" checked={unassignedOnly} onChange={(e) => setUnassignedOnly(e.target.checked)} />
-                {L('اللي من غير مدير حساب بس', 'Unassigned only')}
-              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                <select
+                  value={assignType}
+                  onChange={(e) => setAssignType(e.target.value as 'all' | EngagementType)}
+                  className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                  aria-label={L('النوع', 'Type')}
+                >
+                  <option value="all">{L('الحسابات والمشاريع', 'Accounts and projects')}</option>
+                  <option value="account">{L('الحسابات الأساسية بس', 'Main accounts only')}</option>
+                  <option value="project">{L('المشاريع بس', 'Projects only')}</option>
+                </select>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                  <input type="checkbox" checked={unassignedOnly} onChange={(e) => setUnassignedOnly(e.target.checked)} />
+                  {L('اللي من غير مدير حساب بس', 'Unassigned only')}
+                </label>
+              </div>
             </div>
             {!assign ? (
               <div className="flex justify-center py-12"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
@@ -424,11 +465,13 @@ export default function AccountManagersTab() {
                 <tbody>
                   {assign.clients
                     .filter((c) => !unassignedOnly || !c.account_manager_id)
+                    .filter((c) => assignType === 'all' || engagementTypeOf(c) === assignType)
                     .map((c) => (
                       <tr key={c.id} className="border-b border-border last:border-0">
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2">
                             <span className="font-medium">{c.name}</span>
+                            <EngagementTypeBadge type={engagementTypeOf(c)} />
                             {c.company && <span className="text-xs text-muted-foreground">{c.company}</span>}
                             {c.status !== 'active' && <Badge variant="outline" className="text-[10px]">{L('غير نشط', 'Inactive')}</Badge>}
                           </div>

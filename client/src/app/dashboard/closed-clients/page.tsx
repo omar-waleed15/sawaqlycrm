@@ -4,7 +4,8 @@ import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { closedClientsApi, clientsApi } from '@/lib/api';
-import { Client } from '@/types';
+import { Client, EngagementType } from '@/types';
+import EngagementTypeBadge, { engagementTypeOf } from '@/components/closed-client/EngagementTypeBadge';
 import { useLanguage } from '@/lib/i18n';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,6 +51,7 @@ import {
   LayoutGrid,
   List,
   ExternalLink,
+  ArrowLeftRight,
 } from 'lucide-react';
 
 function getCairoDateParts() {
@@ -101,6 +103,8 @@ export default function ClosedClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  // Main (retainer) accounts and one-off projects share this list; this splits them.
+  const [typeFilter, setTypeFilter] = useState<'all' | EngagementType>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   // Modals States
@@ -133,6 +137,7 @@ export default function ClosedClientsPage() {
       photos: [] as string[],
     },
     user_id: '',
+    engagement_type: 'account' as EngagementType,
   });
 
   const loadClients = useCallback(async () => {
@@ -180,6 +185,7 @@ export default function ClosedClientsPage() {
           photos: client.deliverables_schedule?.photos || [],
         },
         user_id: client.user_id || '',
+        engagement_type: engagementTypeOf(client),
       });
       setSelectedClient(client);
       setModalMode('edit');
@@ -208,6 +214,7 @@ export default function ClosedClientsPage() {
           photos: [],
         },
         user_id: '',
+        engagement_type: 'account',
       });
       setSelectedClient(null);
       setModalMode('create');
@@ -245,6 +252,17 @@ export default function ClosedClientsPage() {
     }
   };
 
+  // Switches a client between main account and project (no data is removed).
+  const handleSwitchType = async (client: Client) => {
+    const next: EngagementType = engagementTypeOf(client) === 'project' ? 'account' : 'project';
+    try {
+      await clientsApi.update(client.id, { engagement_type: next });
+      setClients((prev) => prev.map((c) => (c.id === client.id ? { ...c, engagement_type: next } : c)));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : (locale === 'ar' ? 'تعذر تغيير النوع' : 'Could not change the type'));
+    }
+  };
+
   const handleDeleteClient = async (id: string, name: string) => {
     if (!confirm(t('clients.deleteClientConfirm').replace('{name}', name))) return;
     try {
@@ -265,9 +283,20 @@ export default function ClosedClientsPage() {
     return { all: clients.length, active, inactive };
   }, [clients]);
 
+  const typeCounts = useMemo(() => {
+    let account = 0;
+    let project = 0;
+    for (const c of clients) {
+      if (engagementTypeOf(c) === 'project') project += 1;
+      else account += 1;
+    }
+    return { all: clients.length, account, project };
+  }, [clients]);
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return clients.filter((c) => {
+      if (typeFilter !== 'all' && engagementTypeOf(c) !== typeFilter) return false;
       if (statusFilter === 'active' && c.status !== 'active') return false;
       if (statusFilter === 'inactive' && c.status === 'active') return false;
       if (!q) return true;
@@ -278,7 +307,7 @@ export default function ClosedClientsPage() {
         (c.email && c.email.toLowerCase().includes(q))
       );
     });
-  }, [clients, searchQuery, statusFilter]);
+  }, [clients, searchQuery, statusFilter, typeFilter]);
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return '';
@@ -316,6 +345,12 @@ export default function ClosedClientsPage() {
           <DropdownMenuItem onClick={() => resetClientForm(client)}>
             <Pencil className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0 text-muted-foreground" />
             {t('common.edit')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void handleSwitchType(client)}>
+            <ArrowLeftRight className="size-3.5 mr-2 rtl:ml-2 rtl:mr-0 text-violet-600" />
+            {engagementTypeOf(client) === 'project'
+              ? (locale === 'ar' ? 'خلّيه حساب أساسي' : 'Make it a main account')
+              : (locale === 'ar' ? 'خلّيه مشروع' : 'Make it a project')}
           </DropdownMenuItem>
           <DropdownMenuItem
             className="text-rose-600 focus:text-rose-600 focus:bg-rose-50 dark:focus:bg-rose-950/20"
@@ -371,6 +406,27 @@ export default function ClosedClientsPage() {
                 type="button"
                 onClick={() => setStatusFilter(item.key)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${statusFilter === item.key
+                  ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
+                  : 'text-muted-foreground hover:text-foreground'
+                  }`}
+              >
+                <span>{item.label}</span>
+                <span className="text-[10px] opacity-80 tabular-nums">({item.count})</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex items-center gap-1 rounded-[10px] border border-border bg-muted/50 p-1">
+            {([
+              { key: 'all', label: locale === 'ar' ? 'كل الأنواع' : 'All types', count: typeCounts.all },
+              { key: 'account', label: locale === 'ar' ? 'الحسابات الأساسية' : 'Main accounts', count: typeCounts.account },
+              { key: 'project', label: locale === 'ar' ? 'المشاريع' : 'Projects', count: typeCounts.project },
+            ] as const).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setTypeFilter(item.key)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${typeFilter === item.key
                   ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
                   : 'text-muted-foreground hover:text-foreground'
                   }`}
@@ -454,6 +510,7 @@ export default function ClosedClientsPage() {
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 font-semibold text-sm text-foreground">
                             <span className="truncate">{client.name}</span>
+                            <EngagementTypeBadge type={engagementTypeOf(client)} />
                             {incomplete && (
                               <span title={t('closedClients.incompleteSetupDesc')}>
                                 <AlertCircle className="size-3.5 text-amber-500 shrink-0" />
@@ -532,6 +589,7 @@ export default function ClosedClientsPage() {
                       <div className="text-start min-w-0">
                         <h3 className="text-sm font-bold text-foreground leading-snug flex items-center gap-1.5" title={client.name}>
                           <span className="truncate">{client.name}</span>
+                          <EngagementTypeBadge type={engagementTypeOf(client)} />
                           {incomplete && (
                             <button
                               type="button"
@@ -665,6 +723,27 @@ export default function ClosedClientsPage() {
                 value={clientForm.company}
                 onChange={e => setClientForm({ ...clientForm, company: e.target.value })}
               />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>{locale === 'ar' ? 'النوع' : 'Type'}</Label>
+            <div className="inline-flex w-fit items-center gap-1 rounded-[10px] border border-border bg-muted/50 p-1">
+              {(['account', 'project'] as const).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setClientForm({ ...clientForm, engagement_type: type })}
+                  className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${clientForm.engagement_type === type
+                    ? 'bg-[#0F172A] text-white dark:bg-[#1D61E7]'
+                    : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                  {type === 'project'
+                    ? (locale === 'ar' ? 'مشروع' : 'Project')
+                    : (locale === 'ar' ? 'حساب أساسي' : 'Main account')}
+                </button>
+              ))}
             </div>
           </div>
 

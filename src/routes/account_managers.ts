@@ -161,6 +161,8 @@ async function computeMonth(month: string, managerIds: string[]) {
     .from('clients')
     .select('id, name, company, logo_url, status, user_id, account_manager_id, num_posts, num_reels, num_stories, num_photos')
     .eq('pipeline_stage', 'won')
+    // One-off projects are listed apart and stay out of the score and comparison.
+    .eq('engagement_type', 'account')
     .in('account_manager_id', managerIds.length ? managerIds : ['00000000-0000-0000-0000-000000000000']);
   if (clientsErr) throw clientsErr;
 
@@ -421,10 +423,19 @@ router.get('/performance', authMiddleware, amAccess, async (req: AuthRequest, re
     if (error) throw error;
 
     const ids = (managers || []).map((m) => m.id);
-    const [current, previous] = await Promise.all([
+    const [current, previous, projectsRes] = await Promise.all([
       computeMonth(month, ids),
       computeMonth(shiftMonth(month, -1), ids),
+      supabaseAdmin
+        .from('clients')
+        .select('id, name, company, logo_url, status, account_manager_id')
+        .eq('pipeline_stage', 'won')
+        .eq('engagement_type', 'project')
+        .in('account_manager_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000'])
+        .order('name', { ascending: true }),
     ]);
+    if (projectsRes.error) throw projectsRes.error;
+    const projects = projectsRes.data || [];
 
     const result = (managers || []).map((m) => {
       const mine = current.filter((c) => c._manager === m.id);
@@ -434,6 +445,9 @@ router.get('/performance', authMiddleware, amAccess, async (req: AuthRequest, re
         summary: summarize(mine),
         previous: summarize(minePrev),
         clients: mine.map(stripInternal).sort((a, b) => (a.score ?? 101) - (b.score ?? 101)),
+        projects: projects
+          .filter((p) => p.account_manager_id === m.id)
+          .map(({ account_manager_id: _am, ...p }) => p),
       };
     });
 
@@ -455,7 +469,7 @@ router.get('/assignments', authMiddleware, amAccess, async (_req: AuthRequest, r
     const [{ data: clients, error: cErr }, { data: managers, error: mErr }] = await Promise.all([
       supabaseAdmin
         .from('clients')
-        .select('id, name, company, logo_url, status, account_manager_id')
+        .select('id, name, company, logo_url, status, account_manager_id, engagement_type')
         .eq('pipeline_stage', 'won')
         .order('name', { ascending: true }),
       supabaseAdmin
