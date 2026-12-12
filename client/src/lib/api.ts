@@ -1333,6 +1333,19 @@ export const featureAccessApi = {
     }),
 };
 
+// ── Account Manager KPIs API ───────────────────────────────────────────────
+export const accountManagersApi = {
+  performance: (month: string) =>
+    request<import('@/types').AmPerformanceResponse>(`/account-managers/performance?month=${encodeURIComponent(month)}`),
+  assignments: () =>
+    request<import('@/types').AmAssignmentsResponse>('/account-managers/assignments'),
+  assign: (clientId: string, accountManagerId: string | null) =>
+    request<{ client: { id: string; account_manager_id: string | null } }>(`/account-managers/assignments/${clientId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ account_manager_id: accountManagerId }),
+    }),
+};
+
 // ── Team Models Directory API ──────────────────────────────────────────────
 export const modelsApi = {
   list: () =>

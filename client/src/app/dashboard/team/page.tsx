@@ -9,6 +9,7 @@ import { usersApi } from '@/lib/api';
 import { User, UserRole } from '@/types';
 import Modal from '@/components/Modal';
 import TeamModelsTab from '@/components/team/TeamModelsTab';
+import AccountManagersTab from '@/components/team/AccountManagersTab';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -50,6 +51,7 @@ export default function TeamPage() {
   const canViewDirectoryTab = hasFeature('team.tab.directory');
   const canViewPerformanceTab = hasFeature('team.tab.performance');
   const canViewModelsTab = hasFeature('team.tab.models');
+  const canViewAmTab = hasFeature('team.tab.account_managers');
   const canManageModels = hasFeature('team.tab.models.manage');
 
   const [users, setUsers] = useState<User[]>([]);
@@ -58,14 +60,15 @@ export default function TeamPage() {
   const [modelCreateSignal, setModelCreateSignal] = useState(0);
 
   // Tab control
-  const [activeTab, setActiveTab] = useState<'directory' | 'performance' | 'models'>('directory');
+  const [activeTab, setActiveTab] = useState<'directory' | 'performance' | 'account_managers' | 'models'>('directory');
   const allowedTeamTabs = useMemo(() => {
-    const list: Array<'directory' | 'performance' | 'models'> = [];
+    const list: Array<'directory' | 'performance' | 'account_managers' | 'models'> = [];
     if (canViewDirectoryTab) list.push('directory');
     if (canViewPerformanceTab) list.push('performance');
+    if (canViewAmTab) list.push('account_managers');
     if (canViewModelsTab) list.push('models');
     return list;
-  }, [canViewDirectoryTab, canViewPerformanceTab, canViewModelsTab]);
+  }, [canViewDirectoryTab, canViewPerformanceTab, canViewAmTab, canViewModelsTab]);
   useEnsureAllowedTab(allowedTeamTabs, activeTab, setActiveTab);
 
   // Performance data & filter states
@@ -700,6 +703,18 @@ export default function TeamPage() {
               {t('team.performance')}
             </button>
           )}
+          {canViewAmTab && (
+            <button
+              onClick={() => setActiveTab('account_managers')}
+              className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+                activeTab === 'account_managers'
+                  ? 'border-[#1D61E7] text-[#1D61E7] dark:text-[#60a5fa]'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {locale === 'ar' ? 'أداء مديري الحسابات' : 'Account Managers'}
+            </button>
+          )}
           {canViewModelsTab && (
             <button
               onClick={() => setActiveTab('models')}
@@ -925,6 +940,8 @@ export default function TeamPage() {
         </>
       ) : activeTab === 'performance' ? (
         renderPerformanceView()
+      ) : activeTab === 'account_managers' ? (
+        <AccountManagersTab />
       ) : (
         <TeamModelsTab canManage={canManageModels} createSignal={modelCreateSignal} />
       )}

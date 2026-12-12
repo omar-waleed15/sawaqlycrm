@@ -37,6 +37,7 @@ import reportsRoutes from './routes/reports';
 import socialRoutes, { outstandWebhookHandler } from './routes/social';
 import featureAccessRoutes from './routes/feature_access';
 import modelsRoutes from './routes/models';
+import accountManagerRoutes from './routes/account_managers';
 import { startSocialSyncWorker } from './lib/socialSyncCron';
 
 dotenv.config();
@@ -91,6 +92,7 @@ app.use('/api/reports', reportsRoutes);
 app.use('/api/social', socialRoutes);
 app.use('/api/feature-access', featureAccessRoutes);
 app.use('/api/models', modelsRoutes);
+app.use('/api/account-managers', accountManagerRoutes);
 
 // 404 handler
 app.use((_req, res) => {

@@ -471,6 +471,17 @@ export const FEATURE_CATALOG: readonly FeatureCatalogItem[] = [
     defaultRoles: [],
   },
   {
+    key: 'team.tab.account_managers',
+    parentKey: 'team',
+    level: 'sub',
+    module: 'team',
+    labelEn: 'Account Managers KPIs Tab',
+    labelAr: 'تبويب أداء مديري الحسابات',
+    descriptionEn: 'Monthly KPI comparison of account managers and assigning an account manager to each client',
+    descriptionAr: 'مقارنة شهرية لمؤشرات أداء مديري الحسابات وتعيين مدير حساب لكل عميل',
+    defaultRoles: ['team_leader'],
+  },
+  {
     key: 'team.tab.models',
     parentKey: 'team',
     level: 'sub',
