@@ -38,6 +38,8 @@ import socialRoutes, { outstandWebhookHandler } from './routes/social';
 import featureAccessRoutes from './routes/feature_access';
 import modelsRoutes from './routes/models';
 import accountManagerRoutes from './routes/account_managers';
+import workflowRoutes from './routes/workflow';
+import { startWorkflowWorker } from './lib/workflow';
 import { startSocialSyncWorker } from './lib/socialSyncCron';
 
 dotenv.config();
@@ -93,6 +95,7 @@ app.use('/api/social', socialRoutes);
 app.use('/api/feature-access', featureAccessRoutes);
 app.use('/api/models', modelsRoutes);
 app.use('/api/account-managers', accountManagerRoutes);
+app.use('/api/workflow', workflowRoutes);
 
 // 404 handler
 app.use((_req, res) => {
@@ -109,6 +112,10 @@ app.listen(PORT, () => {
   console.log(`🚀 Sawaqly CRM Server running on http://localhost:${PORT}`);
   if (process.env.ENABLE_SOCIAL_CRON !== 'false') {
     startSocialSyncWorker();
+  }
+  // Hourly follow-up of the account manager steps (creates the month's steps, sends overdue reminders).
+  if (process.env.ENABLE_WORKFLOW_CRON !== 'false') {
+    startWorkflowWorker();
   }
 });
 

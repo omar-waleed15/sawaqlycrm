@@ -3,8 +3,8 @@
 import type React from 'react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/lib/i18n';
-import { accountManagersApi } from '@/lib/api';
-import type { AmAssignmentsResponse, AmPerformanceResponse, AmSummary, AmClientKpi, EngagementType } from '@/types';
+import { accountManagersApi, workflowApi } from '@/lib/api';
+import type { AmAssignmentsResponse, AmPerformanceResponse, AmSummary, AmClientKpi, EngagementType, WorkflowOverdueStep } from '@/types';
 import EngagementTypeBadge, { engagementTypeOf } from '@/components/closed-client/EngagementTypeBadge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -18,6 +18,7 @@ import {
   ChevronRight,
   Clock,
   Gauge,
+  ListChecks,
   Loader2,
   PackageCheck,
   Target,
@@ -109,6 +110,9 @@ export default function AccountManagersTab() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [unassignedOnly, setUnassignedOnly] = useState(false);
   const [assignType, setAssignType] = useState<'all' | EngagementType>('all');
+  // Workflow steps past their date, across all clients (null while loading or if it fails).
+  const [overdueSteps, setOverdueSteps] = useState<WorkflowOverdueStep[] | null>(null);
+  const [showAllOverdue, setShowAllOverdue] = useState(false);
 
   const nf = useMemo(() => new Intl.NumberFormat(isAr ? 'ar-EG' : 'en-US'), [isAr]);
   const fmtPct = (v: number | null) => (v == null ? '—' : `${v}%`);
@@ -131,6 +135,15 @@ export default function AccountManagersTab() {
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [month, reloadKey]);
+
+  useEffect(() => {
+    let alive = true;
+    workflowApi
+      .overdue()
+      .then((res) => { if (alive) setOverdueSteps(res.steps); })
+      .catch(() => { if (alive) setOverdueSteps([]); });
+    return () => { alive = false; };
+  }, [reloadKey]);
 
   useEffect(() => {
     let alive = true;
@@ -223,13 +236,56 @@ export default function AccountManagersTab() {
           <>
             {/* Team totals */}
             {team && (
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
                 <StatCard label={L('متوسط Score الفريق', 'Team score')} value={team.score == null ? '—' : String(team.score)} sub={L('من 100', 'out of 100')} icon={Gauge} className={tone(team.score)} />
                 <StatCard label={L('نسبة التسليمات', 'Deliverables done')} value={fmtPct(team.deliverables.rate)} sub={`${nf.format(team.deliverables.delivered)} / ${nf.format(team.deliverables.target)}`} icon={PackageCheck} className={tone(team.deliverables.rate)} />
                 <StatCard label={L('التسليم في الميعاد', 'On-time tasks')} value={fmtPct(team.tasks.onTimeRate)} sub={L(`${team.tasks.overdue} متأخر لسه مفتوح`, `${team.tasks.overdue} overdue still open`)} icon={Timer} className={tone(team.tasks.onTimeRate)} />
                 <StatCard label={L('متوسط وقت الرد', 'Avg reply time')} value={fmtMin(team.avgReplyMinutes)} sub={L(`${team.unansweredThreads} محادثة مستنية رد`, `${team.unansweredThreads} threads awaiting reply`)} icon={Clock} className={replyTone(team.avgReplyMinutes)} />
                 <StatCard label={L('تحقيق أهداف الـ KPI', 'KPI targets reached')} value={fmtPct(team.targetsRate)} sub={L(`${team.clientsWithTargets} عميل ليه أهداف الشهر ده`, `${team.clientsWithTargets} clients with targets this month`)} icon={Target} className={tone(team.targetsRate)} />
+                <StatCard label={L('الخطوات في الميعاد', 'Steps on time')} value={fmtPct(team.workflow?.rate ?? null)} sub={L(`${team.workflow?.onTime ?? 0} من ${team.workflow?.due ?? 0} خطوة الشهر ده`, `${team.workflow?.onTime ?? 0} of ${team.workflow?.due ?? 0} steps this month`)} icon={ListChecks} className={tone(team.workflow?.rate ?? null)} />
               </div>
+            )}
+
+            {/* Overdue workflow steps */}
+            {overdueSteps && overdueSteps.length > 0 && (
+              <Card className="border-red-200 dark:border-red-900">
+                <CardContent className="p-0">
+                  <div className="flex items-center gap-2 px-4 py-3 border-b border-border text-sm font-semibold text-red-600">
+                    <AlertTriangle className="size-4" />
+                    {L(`${overdueSteps.length} خطوة متأخرة عند العملاء`, `${overdueSteps.length} overdue client steps`)}
+                    <span className="text-xs font-normal text-muted-foreground">{L('(النهارده، مش مرتبطة بالشهر اللي فوق)', '(today, not tied to the month above)')}</span>
+                  </div>
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="text-muted-foreground">
+                        <th className="text-start font-semibold px-4 py-2">{L('العميل', 'Client')}</th>
+                        <th className="text-start font-semibold px-2 py-2">{L('الخطوة', 'Step')}</th>
+                        <th className="text-start font-semibold px-2 py-2">{L('مدير الحساب', 'Account manager')}</th>
+                        <th className="text-center font-semibold px-2 py-2">{L('كان ميعادها', 'Was due')}</th>
+                        <th className="text-center font-semibold px-2 py-2">{L('متأخرة', 'Late')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(showAllOverdue ? overdueSteps : overdueSteps.slice(0, 8)).map((o) => (
+                        <tr key={o.id} className="border-t border-border/60">
+                          <td className="px-4 py-2">
+                            <a href={`/dashboard/closed-clients/${o.client_id}`} className="font-medium hover:underline">{o.client_name}</a>
+                          </td>
+                          <td className="px-2 py-2">{isAr ? o.title_ar : o.title_en || o.title_ar}</td>
+                          <td className="px-2 py-2">{o.account_manager_name || <span className="text-amber-600">{L('من غير مدير حساب', 'Unassigned')}</span>}</td>
+                          <td className="px-2 py-2 text-center tabular-nums">{o.due_date}</td>
+                          <td className="px-2 py-2 text-center tabular-nums font-semibold text-red-600">{L(`${o.days_late} يوم`, `${o.days_late}d`)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {overdueSteps.length > 8 && (
+                    <button type="button" onClick={() => setShowAllOverdue((v) => !v)} className="w-full border-t border-border py-2 text-xs font-semibold text-[#1D61E7] hover:bg-muted/40">
+                      {showAllOverdue ? L('عرض أقل', 'Show less') : L(`عرض الكل (${overdueSteps.length})`, `Show all (${overdueSteps.length})`)}
+                    </button>
+                  )}
+                </CardContent>
+              </Card>
             )}
 
             {/* Comparison table */}
@@ -245,6 +301,7 @@ export default function AccountManagersTab() {
                       <th className="text-center font-semibold px-2 py-3">{L('قيمة العقود/شهر', 'MRR')}</th>
                       <th className="text-center font-semibold px-2 py-3">{L('التسليمات', 'Deliverables')}</th>
                       <th className="text-center font-semibold px-2 py-3">{L('في الميعاد', 'On time')}</th>
+                      <th className="text-center font-semibold px-2 py-3">{L('الخطوات', 'Steps')}</th>
                       <th className="text-center font-semibold px-2 py-3">{L('وقت الرد', 'Reply')}</th>
                       <th className="text-center font-semibold px-2 py-3">{L('نمو الـ Reach', 'Reach growth')}</th>
                       <th className="text-center font-semibold px-2 py-3">{L('اجتماعات', 'Meetings')}</th>
@@ -253,7 +310,7 @@ export default function AccountManagersTab() {
                   </thead>
                   <tbody>
                     {ranked.length === 0 && (
-                      <tr><td colSpan={11} className="text-center text-muted-foreground py-10">{L('مفيش موظفين بدور Account Manager', 'No users with the Account Manager role')}</td></tr>
+                      <tr><td colSpan={12} className="text-center text-muted-foreground py-10">{L('مفيش موظفين بدور Account Manager', 'No users with the Account Manager role')}</td></tr>
                     )}
                     {ranked.map((r, i) => {
                       const s = r.summary;
@@ -293,6 +350,10 @@ export default function AccountManagersTab() {
                               <Delta now={s.tasks.onTimeRate} prev={p.tasks.onTimeRate} />
                             </td>
                             <td className="px-2 py-3 text-center">
+                              <span className={`font-semibold tabular-nums ${tone(s.workflow?.rate ?? null)}`}>{fmtPct(s.workflow?.rate ?? null)}</span>
+                              <Delta now={s.workflow?.rate ?? null} prev={p.workflow?.rate ?? null} />
+                            </td>
+                            <td className="px-2 py-3 text-center">
                               <span className={`font-semibold tabular-nums ${replyTone(s.avgReplyMinutes)}`}>{fmtMin(s.avgReplyMinutes)}</span>
                             </td>
                             <td className="px-2 py-3 text-center">
@@ -307,7 +368,7 @@ export default function AccountManagersTab() {
                           </tr>
                           {open && (
                             <tr className="bg-muted/20 border-b border-border">
-                              <td colSpan={11} className="px-4 py-4">
+                              <td colSpan={12} className="px-4 py-4">
                                 {s.missingReports > 0 && (
                                   <div className="text-xs text-amber-700 dark:text-amber-400 mb-3">
                                     {L(
@@ -329,6 +390,7 @@ export default function AccountManagersTab() {
                                         <th className="text-center font-semibold py-2">{L('متأخر مفتوح', 'Overdue')}</th>
                                         <th className="text-center font-semibold py-2">Reach</th>
                                         <th className="text-center font-semibold py-2">{L('أهداف الـ KPI', 'KPI targets')}</th>
+                                        <th className="text-center font-semibold py-2">{L('الخطوات في الميعاد', 'Steps on time')}</th>
                                         <th className="text-center font-semibold py-2">{L('رد الـ DM', 'DM reply')}</th>
                                         <th className="text-center font-semibold py-2">{L('رد شات العميل', 'Client chat reply')}</th>
                                         <th className="text-center font-semibold py-2">{L('اجتماعات', 'Meetings')}</th>
@@ -369,6 +431,13 @@ export default function AccountManagersTab() {
                                               <span className="text-muted-foreground">{L('مستني التقرير', 'Awaiting report')}</span>
                                             ) : (
                                               <span className={`font-semibold ${tone(c.kpiTargets.achievement)}`}>{fmtPct(c.kpiTargets.achievement)}</span>
+                                            )}
+                                          </td>
+                                          <td className="text-center tabular-nums">
+                                            {!c.workflow || c.workflow.due === 0 ? (
+                                              <span className="text-muted-foreground">—</span>
+                                            ) : (
+                                              <span className={`font-semibold ${tone(c.workflow.rate)}`}>{c.workflow.onTime}/{c.workflow.due}</span>
                                             )}
                                           </td>
                                           <td className="text-center tabular-nums">
@@ -422,8 +491,8 @@ export default function AccountManagersTab() {
             {/* How the score works */}
             <div className="text-[11px] text-muted-foreground leading-relaxed">
               {L(
-                `الـ Score من 100 = التسليمات ${data.weights.delivery}% + التسليم في الميعاد ${data.weights.onTime}% + سرعة الرد ${data.weights.response}% + نمو الـ Reach ${data.weights.growth}% + تحقيق أهداف الـ KPI ${data.weights.targets ?? 0}%. أي محور مالوش بيانات في الشهر بيتشال ويتوزع وزنه على الباقي. الرد في ساعة أو أقل = 100، و24 ساعة أو أكتر = 0. نمو صفر = 50، و+50% أو أكتر = 100. تحقيق الأهداف = متوسط نسبة كل رقم من هدفه (أقصاها 100%)، والأهداف بيحطها الأدمن من صفحة العميل. الأسهم بتقارن بالشهر اللي قبله. المقارنة بتحسب العملاء على مدير الحساب الحالي بتاعهم. المشاريع بتظهر لوحدها ومش داخلة في الـ Score.`,
-                `Score out of 100 = deliverables ${data.weights.delivery}% + on-time tasks ${data.weights.onTime}% + reply speed ${data.weights.response}% + reach growth ${data.weights.growth}% + KPI targets reached ${data.weights.targets ?? 0}%. A part with no data that month is dropped and its weight spread over the rest. Replies within 1h score 100, 24h or more score 0. Zero growth scores 50, +50% or more scores 100. KPI targets reached = the average share of each target hit (capped at 100%); the Admin sets targets on the client page. Arrows compare with the previous month. Clients count toward their current account manager. Projects are listed apart and are not in the score.`
+                `الـ Score من 100 = التسليمات ${data.weights.delivery}% + التسليم في الميعاد ${data.weights.onTime}% + سرعة الرد ${data.weights.response}% + نمو الـ Reach ${data.weights.growth}% + تحقيق أهداف الـ KPI ${data.weights.targets ?? 0}% + الخطوات في الميعاد ${data.weights.workflow ?? 0}%. أي محور مالوش بيانات في الشهر بيتشال ويتوزع وزنه على الباقي. الرد في ساعة أو أقل = 100، و24 ساعة أو أكتر = 0. نمو صفر = 50، و+50% أو أكتر = 100. تحقيق الأهداف = متوسط نسبة كل رقم من هدفه (أقصاها 100%)، والأهداف بيحطها الأدمن من صفحة العميل. الخطوات في الميعاد = نسبة خطوات الشغل اللي ميعادها جه في الشهر واتعملت في ميعادها، والخطوات بتتظبط من الإعدادات. الأسهم بتقارن بالشهر اللي قبله. المقارنة بتحسب العملاء على مدير الحساب الحالي بتاعهم. المشاريع بتظهر لوحدها ومش داخلة في الـ Score.`,
+                `Score out of 100 = deliverables ${data.weights.delivery}% + on-time tasks ${data.weights.onTime}% + reply speed ${data.weights.response}% + reach growth ${data.weights.growth}% + KPI targets reached ${data.weights.targets ?? 0}% + workflow steps on time ${data.weights.workflow ?? 0}%. A part with no data that month is dropped and its weight spread over the rest. Replies within 1h score 100, 24h or more score 0. Zero growth scores 50, +50% or more scores 100. KPI targets reached = the average share of each target hit (capped at 100%); the Admin sets targets on the client page. Steps on time = the share of workflow steps due that month that were done by their date; the steps are set in Settings. Arrows compare with the previous month. Clients count toward their current account manager. Projects are listed apart and are not in the score.`
               )}
             </div>
           </>

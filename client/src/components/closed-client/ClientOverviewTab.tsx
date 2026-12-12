@@ -16,6 +16,7 @@ import {
 import { SocialAvatar, PlatformBadge, DeltaBadge } from '@/components/social/SocialPlatformUi';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import ClientKpiTargetsCard from '@/components/closed-client/ClientKpiTargetsCard';
+import ClientWorkflowCard from '@/components/closed-client/ClientWorkflowCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -405,6 +406,8 @@ export default function ClientOverviewTab({
       </div>
 
       {/* Monthly KPI targets (set by the Admin) vs the month's report */}
+      <ClientWorkflowCard clientId={client.id} />
+
       <ClientKpiTargetsCard clientId={client.id} />
 
       {/* Band 2: Basic Key Info & Activity Snapshots */}
