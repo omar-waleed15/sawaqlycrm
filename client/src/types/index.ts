@@ -124,6 +124,7 @@ export interface Client {
   status: 'active' | 'inactive';
   pipeline_stage: 'new_lead' | 'contacted' | 'no_answer' | 'meeting_scheduled' | 'meeting_done' | 'won' | 'lost';
   sales_rep_id?: string;
+  account_manager_id?: string | null;
   meeting_date?: string;
   meeting_attendees?: string[];
   meeting_notes?: string;
@@ -1363,3 +1364,60 @@ export interface TeamModel {
   updated_at?: string;
 }
 
+
+// ── Account Manager KPIs ────────────────────────────────────────────────────
+export interface AmClientKpi {
+  id: string;
+  name: string;
+  company: string | null;
+  logo_url: string | null;
+  status: string;
+  deliverables: { target: number; delivered: number; rate: number | null };
+  tasks: { due: number; onTime: number; late: number; overdue: number; onTimeRate: number | null };
+  results: { reach: number; views: number; interactions: number; followerGrowth: number; messages: number; prevReach: number; reachGrowth: number | null; hasReport: boolean };
+  dmResponse: { avgMinutes: number | null; replies: number; unanswered: number };
+  chatResponse: { avgMinutes: number | null; replies: number; unanswered: number };
+  meetings: number;
+  mrr: number;
+  renewalsThisMonth: number;
+  health: 'good' | 'warning' | 'risk' | 'unknown';
+  score: number | null;
+}
+
+export interface AmSummary {
+  clientsCount: number;
+  activeClients: number;
+  mrr: number;
+  deliverables: { target: number; delivered: number; rate: number | null };
+  tasks: { onTime: number; late: number; overdue: number; onTimeRate: number | null };
+  reach: number;
+  interactions: number;
+  followerGrowth: number;
+  reachGrowth: number | null;
+  avgReplyMinutes: number | null;
+  unansweredThreads: number;
+  meetings: number;
+  renewalsThisMonth: number;
+  atRiskClients: number;
+  missingReports: number;
+  score: number | null;
+}
+
+export interface AmPerformanceRecord {
+  manager: { id: string; name: string; email: string; avatar_url?: string | null };
+  summary: AmSummary;
+  previous: AmSummary;
+  clients: AmClientKpi[];
+}
+
+export interface AmPerformanceResponse {
+  month: string;
+  weights: { delivery: number; onTime: number; response: number; growth: number };
+  managers: AmPerformanceRecord[];
+  team: AmSummary;
+}
+
+export interface AmAssignmentsResponse {
+  clients: Array<{ id: string; name: string; company: string | null; logo_url: string | null; status: string; account_manager_id: string | null }>;
+  managers: Array<{ id: string; name: string; avatar_url?: string | null }>;
+}
